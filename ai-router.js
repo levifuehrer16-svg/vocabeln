@@ -1052,7 +1052,7 @@ async function askGeminiText(promptText, apiKey, model) {
   return out;
 }
 
-async function askClaudeText(promptText, apiKey, model) {
+async function askClaudeText(promptText, apiKey, model, maxTokens = 220) {
   const res = await fetchWithTimeout(
     'https://api.anthropic.com/v1/messages',
     {
@@ -1065,7 +1065,7 @@ async function askClaudeText(promptText, apiKey, model) {
       },
       body: JSON.stringify({
         model,
-        max_tokens: 220,
+        max_tokens: maxTokens,
         messages: [{ role: 'user', content: promptText }],
       }),
     },
@@ -1083,7 +1083,7 @@ async function askClaudeText(promptText, apiKey, model) {
   return out;
 }
 
-async function askOpenAIText(promptText, apiKey, model) {
+async function askOpenAIText(promptText, apiKey, model, maxTokens = 220) {
   const res = await fetchWithTimeout(
     'https://api.openai.com/v1/chat/completions',
     {
@@ -1094,7 +1094,7 @@ async function askOpenAIText(promptText, apiKey, model) {
       },
       body: JSON.stringify({
         model,
-        max_tokens: 220,
+        max_tokens: maxTokens,
         messages: [{ role: 'user', content: promptText }],
       }),
     },
@@ -1253,5 +1253,76 @@ export async function routeFolderSuggestion(vocab, folderOptions = [], settings 
     badge: 'Ordner via Lokaler Themen-Zuordnung',
     stage: 3,
     trace,
+  };
+}
+
+function parseJsonFromAiText(rawText) {
+  const text = String(rawText || '').trim();
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : text;
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    const objMatch = candidate.match(/\{[\s\S]*\}/);
+    if (objMatch) return JSON.parse(objMatch[0]);
+    throw new Error('Ungültiges JSON in KI-Antwort');
+  }
+}
+
+/**
+ * Universeller JSON-Router für die Anti-"Shelf-Help" Engine (Prompts A/B, Extractor, Briefing, Proof).
+ * Versucht Gemini Flash -> Claude Haiku -> GPT-4o-mini -> lokaler Fallback.
+ */
+export async function routeStructuredJson(systemPrompt, userPrompt, settings = {}, localFallbackFn = null) {
+  const trace = [];
+  const sim = settings?.simulateFailure || 'none';
+  const combinedPrompt = `${systemPrompt}\n\n${userPrompt}\n\nAntworte AUSSCHLIESSLICH mit validem JSON ohne Markdown-Erklärung.`;
+
+  if (sim !== 'all_offline' && sim !== 'stage1_2') {
+    const runners = [];
+    if (settings?.geminiApiKey?.trim()) {
+      runners.push({
+        provider: 'Google Gemini',
+        model: 'gemini-2.5-flash',
+        fn: () => askGeminiText(combinedPrompt, settings.geminiApiKey, 'gemini-2.5-flash'),
+      });
+    }
+    if (settings?.anthropicApiKey?.trim()) {
+      runners.push({
+        provider: 'Anthropic',
+        model: 'claude-3-5-haiku-latest',
+        fn: () => askClaudeText(combinedPrompt, settings.anthropicApiKey, 'claude-3-5-haiku-latest', 900),
+      });
+    }
+    if (settings?.openaiApiKey?.trim()) {
+      runners.push({
+        provider: 'OpenAI',
+        model: 'gpt-4o-mini',
+        fn: () => askOpenAIText(combinedPrompt, settings.openaiApiKey, 'gpt-4o-mini', 900),
+      });
+    }
+
+    for (const r of runners) {
+      try {
+        const raw = await r.fn();
+        const data = parseJsonFromAiText(raw);
+        trace.push(`${r.provider} (${r.model}) JSON OK`);
+        return { data, tier: 2, provider: r.provider, model: r.model, logs: trace };
+      } catch (err) {
+        trace.push(`${r.provider} (${r.model}) fehlgeschlagen: ${err.message}`);
+      }
+    }
+  } else {
+    trace.push(`Simulierter Ausfall (${sim}): KI-Router übersprungen`);
+  }
+
+  const data = typeof localFallbackFn === 'function' ? localFallbackFn() : null;
+  trace.push('Lokaler Regel-Evaluator (Fallback Stufe 3) genutzt');
+  return {
+    data,
+    tier: 3,
+    provider: 'Lokale Engine',
+    model: 'rule-based-v1',
+    logs: trace,
   };
 }

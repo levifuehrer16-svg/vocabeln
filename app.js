@@ -8,6 +8,7 @@ import {
   getEnglishBrowserVoices,
 } from './ai-router.js';
 import { createAbiturController } from './abitur.js';
+import { createAntiShelfHelpController } from './anti-shelf-help.js';
 import {
   getRootFolderId,
   findDeepestFolderId,
@@ -172,6 +173,7 @@ let softcodeDefaultSettings = { ...DEFAULT_SETTINGS };
 let state = loadState();
 let ui = {
   activeTab: 'daily',
+  dailyEngineMode: 'ash',
   isFlipped: false,
   showContextHint: false,
   listeningRevealed: false,
@@ -3113,6 +3115,7 @@ function openJsonEditor() {
     customMnemonics: state.customMnemonics || {},
     progress: state.progress || {},
     streak: state.streak || {},
+    antiShelfHelp: antiShelfHelpController.getSnapshot(),
     settings: {
       ...state.settings,
       // Sensible Keys im Editor-Vorschau-Text nicht versehentlich preisgeben, außer sie sind leer
@@ -3197,17 +3200,41 @@ const abiturController = createAbiturController({
   showToast,
 });
 
+const antiShelfHelpController = createAntiShelfHelpController({
+  getAllVocab,
+  getSettings: () => state.settings,
+  updateRouterStatus,
+  showToast,
+  onStatsChanged: () => renderHeaderStats(),
+});
+
 function renderAll() {
   renderHeaderStats();
   if (ui.activeTab !== 'abitur') {
     abiturController.stop();
   }
+  if (ui.activeTab !== 'daily' || ui.dailyEngineMode !== 'ash') {
+    antiShelfHelpController.stop();
+  }
   if (ui.activeTab !== 'daily') {
     stopMicRecognition();
   }
   if (ui.activeTab === 'daily') {
-    renderDailyControls();
-    renderDailyStage();
+    const isAsh = ui.dailyEngineMode === 'ash';
+    const ashStage = document.getElementById('ash-stage');
+    const classicWrap = document.getElementById('classic-daily-wrap');
+    const ashBtn = document.getElementById('mode-ash-btn');
+    const classicBtn = document.getElementById('mode-classic-btn');
+    ashStage?.classList.toggle('hidden', !isAsh);
+    classicWrap?.classList.toggle('hidden', isAsh);
+    ashBtn?.classList.toggle('active', isAsh);
+    classicBtn?.classList.toggle('active', !isAsh);
+    if (isAsh) {
+      antiShelfHelpController.render(ashStage);
+    } else {
+      renderDailyControls();
+      renderDailyStage();
+    }
   } else if (ui.activeTab === 'triage') {
     renderTriage();
   } else if (ui.activeTab === 'folders') {
@@ -3231,6 +3258,15 @@ function wireStaticEvents() {
       stopAllAudio();
       renderAll();
     });
+  });
+
+  document.getElementById('mode-ash-btn')?.addEventListener('click', () => {
+    ui.dailyEngineMode = 'ash';
+    renderAll();
+  });
+  document.getElementById('mode-classic-btn')?.addEventListener('click', () => {
+    ui.dailyEngineMode = 'classic';
+    renderAll();
   });
 
   // Theme Toggle
@@ -4221,6 +4257,7 @@ function wireStaticEvents() {
       recentTriage: state.recentTriage || [],
       streak: state.streak,
       abiturProgress,
+      antiShelfHelp: antiShelfHelpController.getSnapshot(),
     };
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -4263,6 +4300,9 @@ function wireStaticEvents() {
       if (parsed?.abiturProgress && typeof parsed.abiturProgress === 'object') {
         localStorage.setItem('oxford5000_abitur_progress_v1', JSON.stringify(parsed.abiturProgress));
         abiturController.reloadFromStorage();
+      }
+      if (parsed?.antiShelfHelp && typeof parsed.antiShelfHelp === 'object') {
+        antiShelfHelpController.loadSnapshot(parsed.antiShelfHelp);
       }
       persistState();
       ensureDailyDeck(true);
@@ -4402,7 +4442,7 @@ function wireStaticEvents() {
       return;
     }
 
-    if (ui.activeTab === 'daily') {
+    if (ui.activeTab === 'daily' && ui.dailyEngineMode === 'classic') {
       const id = state.dailyDeck?.queue?.[0];
       const w = id ? getVocabById(id) : null;
       if (!w) return;

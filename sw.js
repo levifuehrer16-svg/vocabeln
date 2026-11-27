@@ -1,4 +1,4 @@
-const CACHE_NAME = 'oxford5000-hig-pwa-v1';
+const CACHE_NAME = 'oxford5000-hig-pwa-v2';
 const APP_SHELL = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const APP_SHELL = [
   './app.js',
   './folder-tree.js',
   './ai-router.js',
+  './anti-shelf-help.js',
   './abitur.js',
   './manifest.webmanifest',
   './data/folders.json',

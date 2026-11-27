@@ -135,6 +135,16 @@
     <main class="container">
       <!-- ==================== TAB 1: TÄGLICHES TRAINING ==================== -->
       <section class="tab-view" id="view-daily">
+        <div class="ash-mode-bar">
+          <div class="segmented" role="tablist" aria-label="Trainings-Engine wählen">
+            <button type="button" class="seg-btn active" id="mode-ash-btn">🧠 Anti-Shelf-Help (4-Phasen)</button>
+            <button type="button" class="seg-btn" id="mode-classic-btn">🃏 Klassisches Deck</button>
+          </div>
+        </div>
+
+        <div id="ash-stage"></div>
+
+        <div id="classic-daily-wrap" class="hidden">
         <div class="card panel deck-controls">
           <div class="panel-header">
             <div>
@@ -245,6 +255,7 @@
 
         <!-- Aktive 3D Karteikarte -->
         <div id="daily-stage"></div>
+        </div>
       </section>
 
       <!-- ==================== TAB 2: SCHNELL-CHECK (TRIAGE) ==================== -->
