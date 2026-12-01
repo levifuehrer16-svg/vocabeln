@@ -1,0 +1,1553 @@
+{
+  "listening": [
+    {
+      "id": "abi-list-1",
+      "title": "Podcast: Can Artificial Intelligence Strengthen Local Democracy?",
+      "level": "B2 / C1 · Zentralabitur-Format",
+      "topic": "Science, Technology & Society",
+      "durationHint": "ca. 2:30 Min. · 2 Durchläufe",
+      "maxPlays": 2,
+      "preReadSeconds": 90,
+      "instructions": "You are going to listen to an excerpt from a British radio podcast about citizen assemblies supported by artificial intelligence. First, read all tasks carefully. You will hear the recording TWICE. While listening, complete Tasks 1 to 6.",
+      "audioSegments": [
+        "Host: Welcome back to Civic Futures. Today we ask whether artificial intelligence can actually strengthen local democracy rather than undermine it. Joining me in the studio is Dr Hannah Brooks, a political scientist at the University of Bristol. Hannah, most headlines focus on AI-driven disinformation. Why are you cautiously optimistic?",
+        "Dr Brooks: Well, disinformation is undeniably a serious threat, especially during national elections. However, over the past three years, more than twenty European municipalities have quietly piloted AI-assisted listening tools during town-hall consultations. Instead of hearing only the ten loudest voices in a room, thousands of residents submit short comments online in everyday language.",
+        "Host: And how does the software avoid introducing its own political bias when summarizing those comments?",
+        "Dr Brooks: That is the crucial question. In Bristol and Helsinki, independent civic auditors review the clustering algorithms before any report reaches the city council. The software does not vote or recommend policy; it simply groups recurring concerns — such as safer cycle lanes, affordable childcare, or late-night buses — and flags minority perspectives that would otherwise be overlooked.",
+        "Host: Critics still warn about a digital divide. What about older citizens or households without reliable internet access?",
+        "Dr Brooks: Completely fair point. Successful trials never rely on digital submissions alone. Librarians and community volunteers transcribe handwritten postcards and phone calls directly into the same dataset. Interestingly, when residents saw their own phrasing reflected in the final budget priorities, turnout at the next local referendum jumped by eighteen percent. Technology alone cannot repair trust, of course, but when paired with transparent human oversight, it can make everyday citizens feel genuinely heard."
+      ],
+      "questions": [
+        {
+          "id": "l1-q1",
+          "type": "mc",
+          "points": 2,
+          "prompt": "1. According to Dr Brooks, what is the main difference between headlines about AI and the municipal pilot projects she describes?",
+          "options": [
+            "A) Headlines exaggerate how expensive local election software has become.",
+            "B) Headlines mainly highlight disinformation, whereas municipalities use AI to broaden citizen input.",
+            "C) Municipalities have banned AI during national elections.",
+            "D) Citizen assemblies no longer meet in person anywhere in Europe."
+          ],
+          "correctIndex": 1,
+          "explanation": "Dr Brooks contrasts headline focus on AI-driven disinformation with 20+ European municipalities using AI-assisted listening tools so thousands of residents can submit comments."
+        },
+        {
+          "id": "l1-q2",
+          "type": "mc",
+          "points": 2,
+          "prompt": "2. How do Bristol and Helsinki prevent algorithmic bias in the consultation reports?",
+          "options": [
+            "A) They let the AI vote only on transport budgets.",
+            "B) They exclude anonymous online comments from the final report.",
+            "C) Independent civic auditors inspect the clustering algorithms before council review.",
+            "D) City councillors rewrite every resident comment manually."
+          ],
+          "correctIndex": 2,
+          "explanation": "She explicitly states that independent civic auditors review the clustering algorithms before any report reaches the city council."
+        },
+        {
+          "id": "l1-q3",
+          "type": "mc",
+          "points": 2,
+          "prompt": "3. What specific role does the software play according to Dr Brooks?",
+          "options": [
+            "A) It drafts legally binding laws for the municipality.",
+            "B) It groups recurring issues and highlights minority viewpoints.",
+            "C) It predicts which party will win the next local referendum.",
+            "D) It automatically approves funding for cycle lanes."
+          ],
+          "correctIndex": 1,
+          "explanation": "The software does not vote or recommend policy; it groups recurring concerns and flags minority perspectives."
+        },
+        {
+          "id": "l1-q4",
+          "type": "short",
+          "points": 3,
+          "prompt": "4. Name TWO everyday municipal concerns mentioned by Dr Brooks as examples grouped by the software. (Note-taking)",
+          "keywords": [
+            "cycle",
+            "bike",
+            "childcare",
+            "bus",
+            "buses"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "Any two of: safer cycle lanes / affordable childcare / late-night buses."
+        },
+        {
+          "id": "l1-q5",
+          "type": "short",
+          "points": 3,
+          "prompt": "5. How do successful trials tackle the digital divide for residents without internet access? (Note-taking)",
+          "keywords": [
+            "librarian",
+            "volunteer",
+            "postcard",
+            "handwritten",
+            "phone"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "Librarians and community volunteers transcribe handwritten postcards and phone calls directly into the same dataset."
+        },
+        {
+          "id": "l1-q6",
+          "type": "mc",
+          "points": 2,
+          "prompt": "6. What measurable effect did the transparent pilot have on the following local referendum?",
+          "options": [
+            "A) Turnout rose by 18 percent.",
+            "B) Municipal spending fell by 20 percent.",
+            "C) Turnout declined among younger voters.",
+            "D) The referendum had to be postponed."
+          ],
+          "correctIndex": 0,
+          "explanation": "When residents saw their own phrasing reflected in budget priorities, turnout at the next local referendum jumped by eighteen percent."
+        }
+      ]
+    },
+    {
+      "id": "abi-list-2",
+      "title": "Interview: Rewilding Europe's Concrete Cities",
+      "level": "B2 / C1 · Zentralabitur-Format",
+      "topic": "Environment & Sustainable Urbanization",
+      "durationHint": "ca. 2:20 Min. · 2 Durchläufe",
+      "maxPlays": 2,
+      "preReadSeconds": 90,
+      "instructions": "You will hear an interview with urban ecologist Marcus Reid about 'sponge cities' and urban rewilding. Read the tasks carefully first. You will hear the recording TWICE.",
+      "audioSegments": [
+        "Interviewer: Summers in major European capitals are breaking heat records almost every year. Marcus Reid, as an urban ecologist, you argue that tearing up asphalt may protect cities better than installing more air conditioning. Isn't that wishful thinking?",
+        "Marcus Reid: Not at all — it is basic physics. Dark asphalt absorbs solar radiation all afternoon and releases it at night, creating what we call the urban heat island effect. Air conditioners actually worsen the problem outdoors because they pump hot exhaust straight onto the street. By contrast, a shaded micro-forest or permeable rain garden can cool a city block by up to four degrees Celsius.",
+        "Interviewer: You often mention the concept of a 'sponge city'. What does that look like on an ordinary residential street?",
+        "Marcus Reid: Instead of channelling rainwater swiftly into concrete drains that overflow during cloudbursts, a sponge street absorbs water right where it falls. We replace redundant parking strips with sunken wildflower beds, porous paving stones, and native trees. During flash floods, those green basins store thousands of litres of water, filtering pollutants naturally before the water reaches the groundwater.",
+        "Interviewer: What is the biggest hurdle when convincing local shopkeepers or commuters to accept fewer street-level parking spaces?",
+        "Marcus Reid: Fear of losing business. Yet once a street becomes quieter, greener, and shaded, foot traffic consistently rises. In Rotterdam and Lyon, cafés along newly greened avenues reported a twenty-five percent increase in summer revenue. People simply linger longer where they can breathe fresh air and hear birds instead of engines."
+      ],
+      "questions": [
+        {
+          "id": "l2-q1",
+          "type": "mc",
+          "points": 2,
+          "prompt": "1. Why does Marcus Reid criticize relying primarily on air conditioning during urban heatwaves?",
+          "options": [
+            "A) Air conditioners cannot cool old brick buildings.",
+            "B) They release hot exhaust outdoors, making street temperatures even higher.",
+            "C) They prevent rainwater from draining properly.",
+            "D) They are banned in Rotterdam and Lyon."
+          ],
+          "correctIndex": 1,
+          "explanation": "He explains that air conditioners pump hot exhaust straight onto the street, worsening outdoor heat."
+        },
+        {
+          "id": "l2-q2",
+          "type": "mc",
+          "points": 2,
+          "prompt": "2. By how much can a shaded micro-forest or rain garden cool a city block?",
+          "options": [
+            "A) Up to two degrees Celsius",
+            "B) Up to four degrees Celsius",
+            "C) Up to ten degrees Celsius",
+            "D) Up to twenty-five percent"
+          ],
+          "correctIndex": 1,
+          "explanation": "A shaded micro-forest or permeable rain garden can cool a city block by up to four degrees Celsius."
+        },
+        {
+          "id": "l2-q3",
+          "type": "short",
+          "points": 3,
+          "prompt": "3. Mention TWO physical features used to turn an ordinary street into a 'sponge street'.",
+          "keywords": [
+            "wildflower",
+            "porous",
+            "paving",
+            "tree",
+            "trees",
+            "basin",
+            "rain garden"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "Any two of: sunken wildflower beds, porous paving stones, native trees, green basins."
+        },
+        {
+          "id": "l2-q4",
+          "type": "mc",
+          "points": 2,
+          "prompt": "4. What is the main reason local shopkeepers initially resist removing parking spaces?",
+          "options": [
+            "A) High maintenance fees for wildflower beds",
+            "B) Fear of losing customers and business",
+            "C) Noise from construction work",
+            "D) Lack of shade during winter"
+          ],
+          "correctIndex": 1,
+          "explanation": "Reid identifies 'fear of losing business' as the biggest hurdle."
+        },
+        {
+          "id": "l2-q5",
+          "type": "short",
+          "points": 3,
+          "prompt": "5. What economic outcome did cafés along greened avenues in Rotterdam and Lyon observe?",
+          "keywords": [
+            "25",
+            "twenty-five",
+            "revenue",
+            "increase",
+            "summer",
+            "foot traffic"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "They reported a 25% increase in summer revenue as foot traffic rose and people stayed longer."
+        }
+      ]
+    },
+    {
+      "id": "abi-list-3",
+      "title": "Science Radio: The Hidden Cycle of Microplastics in Our Skies",
+      "level": "B2 / C1 · Zentralabitur-Format",
+      "topic": "Science, Nature & Global Challenges",
+      "durationHint": "ca. 2:15 Min. · 2 Durchläufe",
+      "maxPlays": 2,
+      "preReadSeconds": 90,
+      "instructions": "You will hear a short radio feature about atmospheric microplastics discovered in remote mountain regions. Read Tasks 1 to 5 first. You will hear the recording TWICE.",
+      "audioSegments": [
+        "Presenter: Most people associate plastic pollution with beaches and oceans. Yet atmospheric chemist Dr Clara Mendez recently found synthetic fibres high in the snow of the Pyrenees — more than a hundred kilometres from the nearest major city. Clara, how on earth did plastic climb a mountain?",
+        "Dr Mendez: By hitching a ride on the wind. Every time car tyres wear down on tarmac, or synthetic fleece jackets are washed and dried, microscopic plastic particles break loose. Lighter fibres are lifted high into the troposphere by urban air currents and carried across borders before falling back to earth inside raindrops and snowflakes.",
+        "Presenter: Does that mean rural national parks are no longer truly untouched?",
+        "Dr Mendez: Unfortunately, yes. Our sampling traps collected an average of three hundred and sixty particles per square metre every single day. The encouraging news, however, is that source reduction works remarkably fast. Fitting simple microfiber filters inside new washing machines — a rule already introduced in France — captures up to eighty percent of shed fibres before they ever reach wastewater.",
+        "Presenter: And what role do everyday consumers play alongside legislation?",
+        "Dr Mendez: Choosing natural fibres such as wool or cotton where practical, washing synthetic sportswear at lower temperatures, and driving slightly smoother to cut tyre abrasion all help. Still, lasting progress requires binding industrial standards rather than placing all guilt on individual households."
+      ],
+      "questions": [
+        {
+          "id": "l3-q1",
+          "type": "mc",
+          "points": 2,
+          "prompt": "1. Where did Dr Mendez detect synthetic plastic fibres in her recent research?",
+          "options": [
+            "A) Only along crowded Mediterranean beaches",
+            "B) In high-altitude snow in the Pyrenees far from major cities",
+            "C) Inside deep underground caves",
+            "D) Exclusively near French washing-machine factories"
+          ],
+          "correctIndex": 1,
+          "explanation": "She found synthetic fibres high in the snow of the Pyrenees, over 100 km from the nearest major city."
+        },
+        {
+          "id": "l3-q2",
+          "type": "short",
+          "points": 3,
+          "prompt": "2. Name TWO everyday sources of airborne microplastics mentioned by Dr Mendez.",
+          "keywords": [
+            "tyre",
+            "tire",
+            "fleece",
+            "jacket",
+            "washing",
+            "synthetic"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "Wearing down of car tyres on tarmac, and washing/drying synthetic fleece jackets."
+        },
+        {
+          "id": "l3-q3",
+          "type": "mc",
+          "points": 2,
+          "prompt": "3. How effective are microfiber filters fitted inside new washing machines according to Dr Mendez?",
+          "options": [
+            "A) They capture up to 80 percent of shed fibres.",
+            "B) They eliminate all tyre abrasion.",
+            "C) They capture around 15 percent of fibres.",
+            "D) They have been banned across Europe."
+          ],
+          "correctIndex": 0,
+          "explanation": "She notes that microfiber filters — already required in France — capture up to 80% of shed fibres."
+        },
+        {
+          "id": "l3-q4",
+          "type": "short",
+          "points": 3,
+          "prompt": "4. What is Dr Mendez's conclusion regarding consumer habits versus legislation?",
+          "keywords": [
+            "standard",
+            "industrial",
+            "legislation",
+            "binding",
+            "guilt",
+            "household",
+            "individual"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "Consumer choices help, yet lasting progress requires binding industrial standards instead of placing all guilt on individual households."
+        }
+      ]
+    },
+    {
+      "id": "abi-list-4",
+      "title": "Radio Debate: Life After Brexit — How Young Britons View Europe Today",
+      "level": "B2 / C1 · Zentralabitur-Format",
+      "topic": "United Kingdom, Europe & Youth Identity",
+      "durationHint": "ca. 2:20 Min. · 2 Durchläufe",
+      "maxPlays": 2,
+      "preReadSeconds": 90,
+      "instructions": "You will hear an interview with journalist Samira Patel discussing how British teenagers and university students navigate study and work ties with Europe after Brexit. Read Tasks 1 to 4 first. You will hear the recording TWICE.",
+      "audioSegments": [
+        "Host: Nearly a decade after the Brexit referendum, today's eighteen-year-olds in Britain were still in primary school when the vote took place. Samira Patel, you spent three months interviewing sixth-formers across Manchester, Cardiff, and Edinburgh. What surprised you most?",
+        "Samira Patel: What struck me was how pragmatic young people sound. They rarely replay the bitter political slogans of 2016. Instead, they talk about concrete everyday hurdles: extra visa paperwork for summer hospitality jobs in Spain, higher university tuition in mainland Europe, and the loss of the Erasmus exchange programme.",
+        "Host: Britain did launch its own Turing Scheme to fund global student placements. Has that filled the gap?",
+        "Samira Patel: Partly, yes. The Turing Scheme allows British students to travel as far as Japan, Canada, or Australia, and it offers extra grants for lower-income households. However, unlike Erasmus, it is one-directional: it does not fund European students coming to UK universities. Many British lecturers say campus life feels noticeably less international as a result.",
+        "Host: So do young Britons want to rejoin the EU, or simply negotiate easier youth mobility?",
+        "Samira Patel: Opinion polls consistently show strong support among under-twenties for closer ties, yet most interviewees told me they care less about grand constitutional labels than about practical freedom — a simple two-year youth mobility visa so young British and European citizens can study, intern, and build friendships across the Channel again."
+      ],
+      "questions": [
+        {
+          "id": "l4-q1",
+          "type": "mc",
+          "points": 2,
+          "prompt": "1. How does Samira Patel characterize the attitude of British sixth-formers toward Brexit today?",
+          "options": [
+            "A) They passionately repeat the political slogans of 2016.",
+            "B) They are pragmatic and focus on everyday practical hurdles like visas and exchanges.",
+            "C) They show no interest in travelling abroad.",
+            "D) They believe Brexit never affected university students."
+          ],
+          "correctIndex": 1,
+          "explanation": "She notes they sound pragmatic, rarely replay 2016 slogans, and focus on concrete hurdles such as visa paperwork, tuition, and losing Erasmus."
+        },
+        {
+          "id": "l4-q2",
+          "type": "short",
+          "points": 3,
+          "prompt": "2. State ONE advantage AND ONE limitation of Britain's Turing Scheme compared with Erasmus.",
+          "keywords": [
+            "global",
+            "japan",
+            "canada",
+            "australia",
+            "grant",
+            "lower-income",
+            "one-directional",
+            "european",
+            "international"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "Advantage: funds global placements (e.g. Japan, Canada, Australia) and offers extra grants for lower-income students. Limitation: it is one-directional and does not fund European students coming to UK campuses."
+        },
+        {
+          "id": "l4-q3",
+          "type": "mc",
+          "points": 2,
+          "prompt": "3. What practical solution did most interviewed British students favour?",
+          "options": [
+            "A) Abolishing university tuition fees in Japan",
+            "B) A straightforward two-year youth mobility visa between the UK and Europe",
+            "C) Restricting summer jobs in Spain",
+            "D) Replacing English-language courses in Edinburgh"
+          ],
+          "correctIndex": 1,
+          "explanation": "Most interviewees favoured a simple two-year youth mobility visa so British and European youth can study and intern across the Channel."
+        },
+        {
+          "id": "l4-q4",
+          "type": "short",
+          "points": 3,
+          "prompt": "4. Mention TWO everyday hurdles British students face in Europe according to Samira Patel.",
+          "keywords": [
+            "visa",
+            "paperwork",
+            "tuition",
+            "erasmus",
+            "exchange",
+            "summer"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "Any two of: extra visa paperwork for summer jobs, higher university tuition in mainland Europe, loss of the Erasmus exchange programme."
+        }
+      ]
+    },
+    {
+      "id": "abi-list-5",
+      "title": "US Radio Feature: Is the American Dream Still Alive in the Gig Economy?",
+      "level": "B2 / C1 · Zentralabitur-Format",
+      "topic": "The American Dream & World of Work",
+      "durationHint": "ca. 2:25 Min. · 2 Durchläufe",
+      "maxPlays": 2,
+      "preReadSeconds": 90,
+      "instructions": "You will hear an excerpt from an American radio documentary examining how gig-economy platforms affect upward social mobility. Read Tasks 1 to 4 carefully first. You will hear the recording TWICE.",
+      "audioSegments": [
+        "Narrator: For generations, the American Dream promised that hard work and initiative would lift each generation higher than the last. Today, roughly a third of US workers earn part or all of their income through gig work — driving rideshare cars, delivering groceries, or taking short freelance contracts online. We spoke to labour economist Professor David Morales in Chicago.",
+        "Professor Morales: Platform work genuinely lowers barriers to entry. A student, a parent returning to work, or a newly arrived immigrant can start earning money within forty-eight hours without waiting for a traditional hiring committee. That flexibility is deeply valued by many workers.",
+        "Narrator: Yet critics argue that gig platforms shift almost all financial risk onto individual workers. Is that fair?",
+        "Professor Morales: It is the central trade-off. Independent contractors typically receive no paid sick leave, no employer health insurance, and no guaranteed minimum hourly wage during quiet hours. When your car breaks down or you catch the flu, your income drops to zero overnight. Without portable benefits — savings and healthcare accounts tied to the worker rather than a single employer — gig flexibility can easily turn into chronic insecurity.",
+        "Narrator: Can the original promise of upward mobility survive alongside app-based work?",
+        "Professor Morales: Only if policy catches up with technology. Several states are now experimenting with portable benefit funds financed by a tiny fee on every transaction. That way, workers keep the freedom to choose their own hours while still building a real safety net for the future."
+      ],
+      "questions": [
+        {
+          "id": "l5-q1",
+          "type": "mc",
+          "points": 2,
+          "prompt": "1. According to Professor Morales, what is a key advantage of gig-economy platforms?",
+          "options": [
+            "A) They guarantee full employer health insurance from day one.",
+            "B) They lower entry barriers so newcomers, students, or parents can earn money quickly and flexibly.",
+            "C) They eliminate all taxes for independent contractors.",
+            "D) They have replaced every traditional company in Chicago."
+          ],
+          "correctIndex": 1,
+          "explanation": "He explains that platform work lowers barriers to entry and lets students, returning parents, or immigrants start earning flexibly within 48 hours."
+        },
+        {
+          "id": "l5-q2",
+          "type": "short",
+          "points": 3,
+          "prompt": "2. Name TWO social protections that gig workers typically lack according to Professor Morales.",
+          "keywords": [
+            "sick",
+            "health",
+            "insurance",
+            "minimum",
+            "wage",
+            "leave"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "Any two of: paid sick leave, employer health insurance, guaranteed minimum hourly wage during quiet hours."
+        },
+        {
+          "id": "l5-q3",
+          "type": "mc",
+          "points": 2,
+          "prompt": "3. How do the proposed 'portable benefit funds' work?",
+          "options": [
+            "A) Workers must give up flexible hours completely.",
+            "B) Benefits are tied to the individual worker and funded via a tiny fee on each transaction.",
+            "C) Platforms ban part-time workers from participating.",
+            "D) Only university students qualify for coverage."
+          ],
+          "correctIndex": 1,
+          "explanation": "Portable benefit funds are tied to the worker rather than one employer and financed by a small fee on every transaction."
+        },
+        {
+          "id": "l5-q4",
+          "type": "short",
+          "points": 3,
+          "prompt": "4. What happens to a gig worker's income if their car breaks down or they fall ill?",
+          "keywords": [
+            "zero",
+            "drops",
+            "nothing",
+            "overnight",
+            "insecurity",
+            "no income"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "Their income drops to zero overnight, turning flexibility into chronic financial insecurity."
+        }
+      ]
+    },
+    {
+      "id": "abi-list-6",
+      "title": "Podcast: Crowded Skies — Private Satellites & Orbital Sustainability",
+      "level": "B2 / C1 · Zentralabitur-Format",
+      "topic": "Science, Space Exploration & Global Governance",
+      "durationHint": "ca. 2:35 Min. · 2 Durchläufe",
+      "maxPlays": 2,
+      "preReadSeconds": 90,
+      "instructions": "You are going to listen to an interview with astrophysicist Dr Clara Mensah about private mega-constellations of satellites and space debris. First, read all tasks carefully. You will hear the recording TWICE.",
+      "audioSegments": [
+        "Host: Welcome to Science Frontier. For decades, launching satellites was the preserve of a handful of state space agencies. Today, private companies launch hundreds of miniature broadband satellites every single month. Joining us is Dr Clara Mensah, an orbital-dynamics researcher in Edinburgh. Clara, global satellite internet brings remote schools online — why are astronomers and engineers growing alarmed?",
+        "Dr Mensah: There is no denying the humanitarian benefits of connecting rural hospitals and mountain villages. The problem is sheer congestion in low Earth orbit. Ten years ago, fewer than two thousand active satellites circled our planet. Today there are over ten thousand, and corporate filings propose tens of thousands more. At orbital velocities of twenty-eight thousand kilometres per hour, even a paint fleck or a lost bolt carries the kinetic punch of a cannonball.",
+        "Host: Could a single collision trigger what scientists call the Kessler Syndrome?",
+        "Dr Mensah: Precisely. If one defunct satellite shatters, its fragments can strike neighbouring spacecraft, setting off a chain reaction that renders vital orbital altitudes unusable for generations. That would not merely disrupt high-speed internet; it would jeopardize weather forecasting, GPS navigation, and climate-monitoring satellites that track glacier melt and wildfires.",
+        "Host: Who currently enforces traffic rules up there — is there an international space police?",
+        "Dr Mensah: Not yet, and that regulatory vacuum is our biggest vulnerability. The 1967 Outer Space Treaty established noble principles, but it never envisioned private mega-constellations. What we urgently need is a binding multilateral framework: operators should be required to de-orbit retired satellites within five years rather than twenty-five, share real-time trajectory data openly, and fund active debris-removal missions. Space is a shared global commons, not a frontier for unchecked corporate monopolies."
+      ],
+      "questions": [
+        {
+          "id": "l6-q1",
+          "type": "mc",
+          "points": 2,
+          "prompt": "1. According to Dr Mensah, how has the number of active satellites changed over the past decade?",
+          "options": [
+            "A) It has dropped below two thousand due to stricter treaties.",
+            "B) It has grown from under two thousand to over ten thousand, with tens of thousands more proposed.",
+            "C) Only state agencies are still permitted to launch satellites.",
+            "D) Private companies have stopped launching broadband satellites."
+          ],
+          "correctIndex": 1,
+          "explanation": "She states there were fewer than 2,000 active satellites ten years ago compared with over 10,000 today and tens of thousands more proposed."
+        },
+        {
+          "id": "l6-q2",
+          "type": "mc",
+          "points": 2,
+          "prompt": "2. Why is even a tiny paint fleck or bolt so dangerous in low Earth orbit?",
+          "options": [
+            "A) Because orbital speeds of 28,000 km/h give tiny debris tremendous destructive force.",
+            "B) Because space debris melts solar panels immediately.",
+            "C) Because satellites fly too slowly to dodge asteroids.",
+            "D) Because bolts block radio signals from Edinburgh."
+          ],
+          "correctIndex": 0,
+          "explanation": "At 28,000 km/h, even a paint fleck or lost bolt carries the kinetic impact of a cannonball."
+        },
+        {
+          "id": "l6-q3",
+          "type": "short",
+          "points": 3,
+          "prompt": "3. Name TWO essential everyday services (besides internet) that a collision cascade could jeopardize. (Note-taking)",
+          "keywords": [
+            "weather",
+            "gps",
+            "navigation",
+            "climate",
+            "glacier",
+            "wildfire"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "Any two of: weather forecasting / GPS navigation / climate-monitoring satellites (tracking glacier melt and wildfires)."
+        },
+        {
+          "id": "l6-q4",
+          "type": "mc",
+          "points": 2,
+          "prompt": "4. What limitation of the 1967 Outer Space Treaty does Dr Mensah point out?",
+          "options": [
+            "A) It banned rural schools from using satellite internet.",
+            "B) It was never ratified by European countries.",
+            "C) It laid down noble principles but never foresaw private mega-constellations.",
+            "D) It forces satellites to stay in orbit for fifty years."
+          ],
+          "correctIndex": 2,
+          "explanation": "She notes the 1967 treaty established noble principles but never envisioned private mega-constellations, leaving a regulatory vacuum."
+        },
+        {
+          "id": "l6-q5",
+          "type": "short",
+          "points": 3,
+          "prompt": "5. State TWO concrete measures Dr Mensah proposes for a new multilateral space framework. (Note-taking)",
+          "keywords": [
+            "five years",
+            "5 years",
+            "de-orbit",
+            "trajectory",
+            "data",
+            "debris",
+            "removal",
+            "fund"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "Any two of: de-orbit retired satellites within 5 years (instead of 25) / share real-time trajectory data openly / fund active debris-removal missions."
+        },
+        {
+          "id": "l6-q6",
+          "type": "mc",
+          "points": 2,
+          "prompt": "6. How does Dr Mensah summarize her view of outer space at the very end?",
+          "options": [
+            "A) As a shared global commons rather than a zone for unchecked corporate monopolies.",
+            "B) As a commercial market that should be completely deregulated.",
+            "C) As too expensive to monitor with climate satellites.",
+            "D) As already completely unusable for future generations."
+          ],
+          "correctIndex": 0,
+          "explanation": "Her closing line calls space \"a shared global commons, not a frontier for unchecked corporate monopolies.\""
+        }
+      ]
+    }
+  ],
+  "reading": [
+    {
+      "id": "abi-read-1",
+      "title": "The Right to Disconnect: Why Always-On Culture Is Failing Young Workers",
+      "source": "Adapted opinion article · The European Observer (Abitur-Übungstext)",
+      "level": "B2 / C1 · Zentralabitur-Format",
+      "topic": "World of Work & Digital Society",
+      "paragraphs": [
+        "When Elena started her first graduate job at a London consultancy two years ago, she took pride in answering emails within minutes — even at ten o'clock on Sunday evenings. Her laptop sat open beside the dinner table, glowing like an impatient supervisor. At first, her responsiveness earned praise during Monday briefings. Within six months, however, the constant stream of notifications had quietly eroded her sleep, her concentration, and her enthusiasm for the profession she had studied four years to enter.",
+        "Elena's experience illustrates a paradox of modern knowledge work. Flexible digital tools were originally promised as instruments of liberation: employees could work from anywhere, avoid exhausting commutes, and tailor schedules around family life. Yet without clear boundaries, flexibility frequently mutates into perpetual availability. A 2025 pan-European labour survey found that nearly sixty percent of workers under thirty check work messages outside contracted hours at least four times a week, mostly out of unspoken fear of appearing uncommitted.",
+        "In response, several countries — including France, Belgium, Ireland, and Australia — have introduced a legal 'right to disconnect'. Far from banning evening work outright, these frameworks oblige employers and staff representatives to establish transparent rules on when employees may legitimately ignore non-urgent messages without facing subtle career penalties. Crucially, the legislation shifts the burden of boundary-setting away from vulnerable junior staff onto company leadership.",
+        "Sceptics from business federations argue that rigid cut-off rules clash with global time zones and entrepreneurial agility. If a client in Singapore needs an urgent revision, they contend, strict silence policies could put European firms at a competitive disadvantage. Yet early evidence from firms that adopted clear after-hours protocols tells a surprisingly different story. Rather than slowing down, teams became more deliberate: managers stopped firing off half-formed midnight requests, meetings grew shorter, and employee retention rose significantly.",
+        "Ultimately, the debate over disconnecting is less about technology than about workplace trust. True productivity is not measured by the speed of a late-night reply, but by the depth of thought brought to complex problems during working hours. Protecting uninterrupted rest is therefore not an anti-business luxury — it is the very foundation of sustainable innovation."
+      ],
+      "tasks": [
+        {
+          "id": "r1-q1",
+          "operator": "Comprehension · Multiple Choice",
+          "points": 2,
+          "type": "mc",
+          "prompt": "1. What initial effect did Elena's habit of answering late-night emails have at her workplace? (Paragraph 1)",
+          "options": [
+            "A) Her manager immediately told her to switch off her laptop.",
+            "B) It first brought her recognition during Monday meetings, before harming her well-being.",
+            "C) It allowed her to finish her university studies faster.",
+            "D) It forced her colleagues to resign."
+          ],
+          "correctIndex": 1,
+          "explanation": "Paragraph 1 states that her responsiveness initially 'earned praise during Monday briefings', before eroding her sleep, concentration, and enthusiasm."
+        },
+        {
+          "id": "r1-q2",
+          "operator": "Comprehension · Multiple Choice",
+          "points": 2,
+          "type": "mc",
+          "prompt": "2. According to the 2025 survey (Paragraph 2), why do most young workers check messages outside working hours?",
+          "options": [
+            "A) Because their contracts explicitly require Sunday shifts.",
+            "B) Because they prefer avoiding commuting.",
+            "C) Out of an unspoken fear of seeming lacking in commitment.",
+            "D) Because they receive double overtime pay."
+          ],
+          "correctIndex": 2,
+          "explanation": "Paragraph 2 notes they do so 'mostly out of unspoken fear of appearing uncommitted'."
+        },
+        {
+          "id": "r1-q3",
+          "operator": "Outline (AFB I)",
+          "points": 4,
+          "type": "short",
+          "prompt": "3. Outline the main purpose of 'right to disconnect' laws as presented in Paragraph 3. (Refer to both rules and responsibility.)",
+          "keywords": [
+            "rules",
+            "transparent",
+            "ignore",
+            "penalties",
+            "leadership",
+            "employer",
+            "junior"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "The laws do not ban evening work completely, but require employers and staff representatives to set transparent rules allowing workers to ignore non-urgent messages without career penalties, shifting responsibility for setting boundaries from junior staff to company leadership."
+        },
+        {
+          "id": "r1-q4",
+          "operator": "Analyse (AFB II)",
+          "points": 4,
+          "type": "short",
+          "prompt": "4. Analyse ONE stylistic device used in Paragraph 1 ('glowing like an impatient supervisor') or Paragraph 2 ('mutates into perpetual availability') and explain its effect on the reader.",
+          "keywords": [
+            "simile",
+            "metaphor",
+            "personification",
+            "pressure",
+            "control",
+            "surveillance",
+            "negative",
+            "contrast"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "Simile / personification ('glowing like an impatient supervisor'): compares the laptop to a watching boss, conveying constant psychological pressure and intrusion into private life. OR Metaphor ('mutates'): evokes a harmful biological transformation, showing how promising flexibility turns toxic without boundaries."
+        },
+        {
+          "id": "r1-q5",
+          "operator": "Evaluate (AFB III)",
+          "points": 3,
+          "type": "mc",
+          "prompt": "5. How does the author refute the business federations' criticism in Paragraph 4?",
+          "options": [
+            "A) By claiming European firms should stop working with Asian clients.",
+            "B) By citing evidence from companies where clear rules led to more focused communication, shorter meetings, and higher staff retention.",
+            "C) By arguing that young workers should accept lower salaries for shorter hours.",
+            "D) By recommending that smartphones be banned inside offices."
+          ],
+          "correctIndex": 1,
+          "explanation": "In Paragraph 4, early evidence shows teams became more deliberate, midnight requests stopped, meetings shortened, and employee retention rose."
+        }
+      ]
+    },
+    {
+      "id": "abi-read-2",
+      "title": "Fast Fashion's Hidden Geography: Why Repair Is Becoming Radical Again",
+      "source": "Adapted feature article · Global Currents Quarterly (Abitur-Übungstext)",
+      "level": "B2 / C1 · Zentralabitur-Format",
+      "topic": "Globalization & Consumption",
+      "paragraphs": [
+        "Walk down almost any European high street on a Saturday afternoon and the storefronts whisper the same seductive promise: a brand-new jacket for less than the price of a cinema ticket. Over the past twenty years, global clothing production has roughly doubled, while the average number of times a garment is worn before being discarded has fallen by more than a third. What feels effortlessly cheap at the checkout counter carries an astonishing ecological and social invoice elsewhere on the planet.",
+        "Behind a fifteen-euro T-shirt lies a sprawling supply chain spanning three continents. Cotton grown in water-scarce regions is spun, dyed with synthetic chemicals, stitched under relentless delivery deadlines, and flown or shipped thousands of kilometres to satisfy micro-trends that expire in weeks. Even garments dropped dutifully into charity bins rarely enjoy a tidy second life: vast quantities of low-grade synthetic clothing end up exported to overflowing open-air markets and landfills in West Africa and South America.",
+        "Yet a quiet counter-movement is gaining momentum — particularly among Generation Z consumers. Across university campuses and neighbourhood libraries, volunteer-run 'repair cafés' are teaching young people how to darn woollen jumpers, replace broken zips, and alter thrift-store finds. Simultaneously, several European lawmakers have begun debating extended producer responsibility schemes that would require fashion brands to fund the recycling of every item they place on the market.",
+        "Choosing to mend a frayed cuff or buy a durable second-hand coat will not topple industrial overproduction overnight. Still, repair changes a consumer's relationship with material objects. Instead of treating clothes as disposable wrappers, mending restores patience, craft, and accountability — turning a seemingly mundane needle and thread into an understated act of global citizenship."
+      ],
+      "tasks": [
+        {
+          "id": "r2-q1",
+          "operator": "Comprehension · Multiple Choice",
+          "points": 2,
+          "type": "mc",
+          "prompt": "1. Which long-term trend in clothing consumption does Paragraph 1 highlight?",
+          "options": [
+            "A) Production has halved while prices have doubled.",
+            "B) Global output has roughly doubled while garments are worn far fewer times.",
+            "C) European high streets have completely replaced physical stores with online shops.",
+            "D) Cinema tickets have become cheaper than winter jackets."
+          ],
+          "correctIndex": 1,
+          "explanation": "Paragraph 1 states that production roughly doubled while the average number of wears before discarding fell by more than a third."
+        },
+        {
+          "id": "r2-q2",
+          "operator": "Comprehension · Multiple Choice",
+          "points": 2,
+          "type": "mc",
+          "prompt": "2. What misconception about donated clothes does Paragraph 2 challenge?",
+          "options": [
+            "A) That cotton grows naturally in Europe.",
+            "B) That clothes placed in charity bins automatically get reused neatly — many low-grade items end up in overseas landfills.",
+            "C) That synthetic clothes are more expensive than wool.",
+            "D) That micro-trends last for several years."
+          ],
+          "correctIndex": 1,
+          "explanation": "Paragraph 2 points out that garments dropped into charity bins rarely enjoy a tidy second life and often end up in landfills in West Africa and South America."
+        },
+        {
+          "id": "r2-q3",
+          "operator": "Outline (AFB I)",
+          "points": 4,
+          "type": "short",
+          "prompt": "3. Outline BOTH grassroots (citizen-led) and political responses to fast fashion mentioned in Paragraph 3.",
+          "keywords": [
+            "repair",
+            "café",
+            "cafe",
+            "volunteer",
+            "lawmaker",
+            "producer",
+            "recycling",
+            "brand"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "Grassroots: volunteer-run repair cafés at campuses and libraries teach mending and altering thrift-store clothes. Political: European lawmakers debate extended producer responsibility laws requiring brands to pay for recycling their products."
+        },
+        {
+          "id": "r2-q4",
+          "operator": "Analyse (AFB II)",
+          "points": 4,
+          "type": "short",
+          "prompt": "4. Explain the metaphor 'carries an astonishing ecological and social invoice' (Paragraph 1) in the context of the article.",
+          "keywords": [
+            "cost",
+            "price",
+            "hidden",
+            "environment",
+            "worker",
+            "planet",
+            "pay"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "The financial metaphor ('invoice') contrasts the low retail price paid by shoppers with the hidden environmental damage and poor working conditions ('costs') paid by ecosystems and workers elsewhere."
+        }
+      ]
+    },
+    {
+      "id": "abi-read-3",
+      "title": "Algorithmic Gatekeepers: Should Software Help Decide Who Enters University?",
+      "source": "Adapted commentary · Higher Education Review (Abitur-Übungstext)",
+      "level": "B2 / C1 · Zentralabitur-Format",
+      "topic": "Education, Ethics & Artificial Intelligence",
+      "paragraphs": [
+        "Each spring, admissions offices at leading universities face a mountain of tens of thousands of applications, each accompanied by grade transcripts, personal essays, and teacher references. Overwhelmed by volume, several institutions in North America and Britain have begun testing predictive algorithms designed to flag candidates most likely to thrive academically. Supporters present these systems as an antidote to exhausted human readers whose judgment may waver late on a Friday afternoon.",
+        "Yet automated screening rests on a fragile assumption: that historical admissions data represent an objective gold standard. If a university historically admitted disproportionately wealthy applicants from well-funded private schools, an algorithm trained on past cohorts will quietly treat postal codes, extracurricular sailing clubs, or polished vocabulary as proxies for 'academic potential'. Instead of eradicating human prejudice, opaque scoring models risk laundering old inequalities into seemingly neutral percentages.",
+        "Advocates reply that carefully audited software can actually widen access by spotting high-achieving students from under-resourced districts whose grades sit far above their school average. In pilot programmes where algorithms highlight contextual achievement rather than raw test scores alone, first-generation enrolment rose modestly — provided human committees still read shortlisted essays in full.",
+        "Technology should therefore serve as a magnifying glass, never a gavel. University admission is not merely a forecasting exercise; it is a human decision about what kind of intellectual community a society wishes to build. Any tool that ranks a teenager's future must remain transparent, contestable, and subordinate to accountable human judgment."
+      ],
+      "tasks": [
+        {
+          "id": "r3-q1",
+          "operator": "Comprehension · Multiple Choice",
+          "points": 2,
+          "type": "mc",
+          "prompt": "1. Why have some universities started testing predictive admissions software? (Paragraph 1)",
+          "options": [
+            "A) Because students stopped writing personal essays.",
+            "B) To cope with huge application volumes and reduce inconsistent tired human reading.",
+            "C) Because governments banned teacher references.",
+            "D) To eliminate tuition fees completely."
+          ],
+          "correctIndex": 1,
+          "explanation": "Paragraph 1 mentions massive application volume and the hope of offsetting tired, wavering human judgment."
+        },
+        {
+          "id": "r3-q2",
+          "operator": "Outline (AFB I)",
+          "points": 4,
+          "type": "short",
+          "prompt": "2. Explain why algorithms trained on historical admissions data can reinforce social inequality (Paragraph 2).",
+          "keywords": [
+            "wealthy",
+            "private",
+            "postal",
+            "historical",
+            "prejudice",
+            "inequalit",
+            "proxies"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "Because historical data often favour wealthy private-school applicants, the software treats indicators like postal codes or elite extracurriculars as proxies for academic potential, disguising old prejudices as neutral percentages."
+        },
+        {
+          "id": "r3-q3",
+          "operator": "Analyse (AFB II)",
+          "points": 4,
+          "type": "short",
+          "prompt": "3. Analyse the metaphor 'a magnifying glass, never a gavel' (Paragraph 4) and its communicative function.",
+          "keywords": [
+            "tool",
+            "assist",
+            "judge",
+            "final",
+            "decision",
+            "human",
+            "inspect",
+            "contrast"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "The contrast between 'magnifying glass' (a helpful inspection tool that reveals hidden talent) and 'gavel' (a judge's final verdict) vividly argues that AI may support humans in spotting context, but must never make final life-shaping decisions."
+        },
+        {
+          "id": "r3-q4",
+          "operator": "Comprehension · Multiple Choice",
+          "points": 2,
+          "type": "mc",
+          "prompt": "4. Under what condition did contextual algorithms help first-generation enrolment in Paragraph 3?",
+          "options": [
+            "A) Only when essays were discarded completely",
+            "B) When software highlighted contextual achievement and human committees still read shortlisted essays in full",
+            "C) When private schools were excluded from applying",
+            "D) Only for computer science degrees"
+          ],
+          "correctIndex": 1,
+          "explanation": "Paragraph 3 emphasizes highlighting contextual achievement while ensuring human committees still read shortlisted essays in full."
+        }
+      ]
+    },
+    {
+      "id": "abi-read-4",
+      "title": "Editing the Blueprint: Where Should Medicine Draw the Line on Gene Editing?",
+      "source": "Adapted science essay · BioEthics Today (Abitur-Übungstext)",
+      "level": "B2 / C1 · Zentralabitur-Format",
+      "topic": "Science, Bioethics & Genetic Engineering",
+      "paragraphs": [
+        "For generations, inherited blood disorders such as sickle-cell disease meant lifelong hospital visits and agonizing pain with no prospect of a permanent cure. Over the past few years, however, precision gene-editing tools like CRISPR have begun rewriting that grim forecast. By acting like microscopic molecular scissors, clinicians can now correct a single faulty DNA sequence inside a patient's own bone-marrow cells, offering lasting relief after a single course of treatment.",
+        "Unsurprisingly, these breakthroughs have reignited one of modern science's fiercest ethical debates. Bioethicists draw a sharp boundary between somatic gene therapy — which alters cells only in an individual consenting patient — and germline editing, which modifies embryos so that genetic changes pass permanently to future generations. While curing an existing life-threatening illness commands broad consensus, altering human heredity raises troubling questions about unintended long-term mutations and consent for unborn children.",
+        "Equally pressing is the question of global justice. Current approved gene therapies carry price tags exceeding one million euros per patient, putting them far beyond reach for public health systems in low-income countries where sickle-cell disease is most prevalent. If revolutionary genetic medicine remains an exclusive privilege of wealthy nations, cutting-edge biology could widen health inequalities rather than narrow them.",
+        "Navigating this frontier requires neither blind techno-optimism nor blanket prohibition. Transparent international treaties, publicly funded clinical research, and inclusive citizen panels are vital so that society — not merely venture-capital markets — decides how far humanity should go in editing its own biological blueprint."
+      ],
+      "tasks": [
+        {
+          "id": "r4-q1",
+          "operator": "Comprehension · Multiple Choice",
+          "points": 2,
+          "type": "mc",
+          "prompt": "1. How does the author explain the mechanism of CRISPR gene editing in Paragraph 1?",
+          "options": [
+            "A) It replaces a patient's entire immune system with synthetic blood.",
+            "B) It works like microscopic molecular scissors to fix a faulty DNA sequence in the patient's own cells.",
+            "C) It prevents doctors from using bone-marrow cells.",
+            "D) It requires lifelong weekly hospital visits."
+          ],
+          "correctIndex": 1,
+          "explanation": "Paragraph 1 compares CRISPR to 'microscopic molecular scissors' correcting a single faulty DNA sequence inside a patient's own bone-marrow cells."
+        },
+        {
+          "id": "r4-q2",
+          "operator": "Outline (AFB I)",
+          "points": 4,
+          "type": "short",
+          "prompt": "2. Outline the key difference between somatic gene therapy and germline editing as explained in Paragraph 2.",
+          "keywords": [
+            "individual",
+            "patient",
+            "embryo",
+            "future",
+            "generation",
+            "heredity",
+            "permanent",
+            "consent"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "Somatic therapy alters cells only in one consenting individual patient, whereas germline editing modifies embryos so changes are inherited permanently by future generations who cannot consent."
+        },
+        {
+          "id": "r4-q3",
+          "operator": "Comprehension · Multiple Choice",
+          "points": 2,
+          "type": "mc",
+          "prompt": "3. What global justice concern does Paragraph 3 raise?",
+          "options": [
+            "A) Sickle-cell disease only occurs in wealthy European countries.",
+            "B) Million-euro treatment costs make gene therapy unaffordable where the disease is most common, risking wider health inequality.",
+            "C) Public health systems have already made CRISPR free worldwide.",
+            "D) Scientists refuse to share research on blood disorders."
+          ],
+          "correctIndex": 1,
+          "explanation": "Paragraph 3 points out price tags above €1 million put therapy beyond reach in low-income nations where sickle-cell disease is most prevalent."
+        },
+        {
+          "id": "r4-q4",
+          "operator": "Analyse (AFB II)",
+          "points": 4,
+          "type": "short",
+          "prompt": "4. Analyse the author's tone and balanced argumentative strategy in Paragraph 4 ('neither blind techno-optimism nor blanket prohibition').",
+          "keywords": [
+            "balanced",
+            "moderate",
+            "contrast",
+            "extreme",
+            "society",
+            "democratic",
+            "transparent",
+            "treaties"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "The parallel antithesis ('neither ... nor ...') rejects both reckless enthusiasm and total bans, establishing a measured, responsible tone that calls for democratic oversight (treaties, public research, citizen panels) over purely commercial interests."
+        }
+      ]
+    },
+    {
+      "id": "abi-read-5",
+      "title": "Why Shakespeare Still Speaks to the Smartphone Generation",
+      "source": "Adapted culture essay · Stage & Society Review (Abitur-Übungstext)",
+      "level": "B2 / C1 · Zentralabitur-Format",
+      "topic": "Shakespeare, Literature & Modern Relevance",
+      "paragraphs": [
+        "Every autumn, countless sixth-formers groan as they open a battered paperback of Macbeth or Othello and confront four-hundred-year-old syntax peppered with footnotes. To a generation fluent in three-second video clips, Elizabethan blank verse can initially feel like deciphering a locked museum cabinet. Why, students understandably ask, should twenty-first-century curricula still devote months to a playwright who died before electricity existed?",
+        "Yet the moment Shakespeare leaves the silent classroom desk and steps onto a live stage — or into a bold modern film adaptation — the distance evaporates. Stripped of ruffled collars, his plots read like urgent contemporary headlines: Macbeth dissects how unchecked political ambition corrodes conscience; Othello exposes how calculated disinformation and racial prejudice can poison love; and The Tempest asks who truly holds moral legitimacy over colonized land.",
+        "Equally vital is the playwright's refusal to hand audiences tidy moral slogans. Unlike algorithmic social feeds that push viewers toward instant outrage and binary heroes or villains, Shakespeare forces us to sit inside psychological ambiguity. Even ruthless schemers like Iago or Lady Macbeth reveal unsettling flashes of vulnerability, inviting spectators to examine the thin line between persuasion and manipulation in their own lives.",
+        "Keeping Shakespeare alive therefore does not mean worshipping dusty heritage uncritically. Rather, reinterpreting his plays through diverse voices, contemporary settings, and lively debate turns old ink into a sharp mirror — reminding young readers that while tools and screens transform at breathtaking speed, human ambition, jealousy, and the hunger for justice remain stubbornly timeless."
+      ],
+      "tasks": [
+        {
+          "id": "r5-q1",
+          "operator": "Comprehension · Multiple Choice",
+          "points": 2,
+          "type": "mc",
+          "prompt": "1. Why do many students initially struggle with Shakespeare according to Paragraph 1?",
+          "options": [
+            "A) Because modern cinemas refuse to adapt his plays.",
+            "B) Because 400-year-old syntax and footnotes feel distant and difficult compared with fast digital media.",
+            "C) Because his plays are too short to study in depth.",
+            "D) Because Elizabethan actors did not speak English."
+          ],
+          "correctIndex": 1,
+          "explanation": "Paragraph 1 contrasts four-hundred-year-old syntax and footnotes with a generation fluent in three-second video clips."
+        },
+        {
+          "id": "r5-q2",
+          "operator": "Outline (AFB I)",
+          "points": 4,
+          "type": "short",
+          "prompt": "2. Outline TWO contemporary themes that the author connects to specific Shakespeare plays in Paragraph 2.",
+          "keywords": [
+            "ambition",
+            "macbeth",
+            "disinformation",
+            "prejudice",
+            "othello",
+            "coloniz",
+            "tempest",
+            "power"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "Any two: Macbeth explores corrupting political ambition; Othello shows how disinformation and racial prejudice destroy trust; The Tempest raises questions about colonial power and legitimacy."
+        },
+        {
+          "id": "r5-q3",
+          "operator": "Comprehension · Multiple Choice",
+          "points": 2,
+          "type": "mc",
+          "prompt": "3. How does Paragraph 3 contrast Shakespeare with modern social-media feeds?",
+          "options": [
+            "A) Social media is slower and more nuanced than Elizabethan drama.",
+            "B) Social feeds encourage instant outrage and simple black-and-white labels, whereas Shakespeare confronts audiences with psychological ambiguity.",
+            "C) Shakespeare always tells viewers exactly who the hero and villain are.",
+            "D) Lady Macbeth never shows any vulnerability."
+          ],
+          "correctIndex": 1,
+          "explanation": "Paragraph 3 contrasts algorithmic feeds pushing binary outrage with Shakespeare's psychological ambiguity."
+        },
+        {
+          "id": "r5-q4",
+          "operator": "Analyse (AFB II)",
+          "points": 4,
+          "type": "short",
+          "prompt": "4. Analyse the contrasting metaphors 'a locked museum cabinet' (Paragraph 1) and 'a sharp mirror' (Paragraph 4).",
+          "keywords": [
+            "past",
+            "dead",
+            "distant",
+            "alive",
+            "reflect",
+            "self",
+            "modern",
+            "contrast",
+            "relevance"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "'Locked museum cabinet' evokes something closed-off, dusty, and inaccessible in the past, whereas 'sharp mirror' conveys lively, penetrating self-reflection showing readers their own modern society and emotions."
+        }
+      ]
+    },
+    {
+      "id": "abi-read-6",
+      "title": "Beyond the Nine-to-Five: Could a Universal Basic Income Safeguard Dignity in an Automated Economy?",
+      "source": "Adapted economics essay · The Atlantic Policy Review (Abitur-Übungstext)",
+      "level": "B2 / C1 · Zentralabitur-Format",
+      "topic": "Economy, Automation & Social Justice",
+      "paragraphs": [
+        "For nearly a century, modern welfare states have rested on a straightforward bargain: citizens earn a living through steady full-time employment, and social insurance catches those temporarily displaced by illness or downturns. Yet as generative artificial intelligence and autonomous logistics rapidly reshape not only factory floors but also accounting, legal drafting, and customer support, economists increasingly ask whether that traditional bargain is beginning to fracture.",
+        "Against this backdrop, Universal Basic Income (UBI) — a regular, unconditional cash payment granted to every resident regardless of employment status — has migrated from fringe utopian seminars into mainstream policy pilots from Finland to Kenya and Germany. Proponents contend that a modest financial floor would cushion workers during career transitions, empower caregivers whose unpaid domestic labour goes unrewarded by markets, and replace humiliating bureaucratic means-testing with simple universal dignity. In pilot studies, recipients did not abandon work en masse; instead, many reported lower chronic stress, better mental health, and greater confidence to retrain or launch small enterprises.",
+        "Sceptics, however, raise formidable fiscal and social objections. Paying every adult a liveable stipend unconditionally would necessitate sweeping tax overhauls — potentially targeting wealth, carbon emissions, or automated corporate profits — or risk crowding out vital public services such as schools, public transit, and hospitals. Others worry that severing income entirely from work might erode social cohesion if citizens feel divided between productive contributors and passive recipients, or trigger localized inflation in tight housing markets.",
+        "Perhaps the stark binary between sweeping UBI and the status quo obscures more pragmatic avenues. Rather than viewing cash transfers as a magic panacea, progressive policymakers increasingly advocate combining targeted basic security with robust universal public services — affordable housing, lifelong vocational training, and accessible healthcare. Ensuring that technological abundance translates into shared human flourishing will ultimately depend less on a single cheque than on the democratic rules governing how societies distribute both productivity and time."
+      ],
+      "tasks": [
+        {
+          "id": "r6-q1",
+          "type": "mc",
+          "operator": "Comprehension · Multiple Choice",
+          "points": 2,
+          "prompt": "1. Why does the author suggest the traditional welfare-state bargain is starting to fracture (Paragraph 1)?",
+          "options": [
+            "A) Because factories have completely disappeared from Europe.",
+            "B) Because AI and automation are now reshaping white-collar sectors like law and accounting as well as manual jobs.",
+            "C) Because workers no longer want full-time employment.",
+            "D) Because social insurance has been abolished in Finland and Germany."
+          ],
+          "correctIndex": 1,
+          "explanation": "Paragraph 1 notes that generative AI and autonomous logistics are reshaping both factory floors and white-collar areas like accounting, legal drafting, and customer support."
+        },
+        {
+          "id": "r6-q2",
+          "type": "short",
+          "operator": "Outline (AFB I)",
+          "points": 4,
+          "prompt": "2. Outline TWO positive effects or arguments in favour of UBI mentioned in Paragraph 2.",
+          "keywords": [
+            "transition",
+            "caregiver",
+            "bureaucr",
+            "dignity",
+            "stress",
+            "mental health",
+            "retrain",
+            "enterprise",
+            "cushion"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "Any two: cushions workers during career transitions; supports unpaid caregivers; replaces humiliating bureaucracy with dignity; pilots showed lower stress, better mental health, and more confidence to retrain or start businesses."
+        },
+        {
+          "id": "r6-q3",
+          "type": "mc",
+          "operator": "Comprehension · Multiple Choice",
+          "points": 2,
+          "prompt": "3. Which fiscal risk do sceptics highlight in Paragraph 3?",
+          "options": [
+            "A) Funding UBI could require major tax reforms or risk diverting money from schools, transit, and hospitals.",
+            "B) Recipients in Finland refused to accept unconditional payments.",
+            "C) Housing prices would automatically collapse nationwide.",
+            "D) Automated corporations already pay too much tax."
+          ],
+          "correctIndex": 0,
+          "explanation": "Paragraph 3 states unconditional stipends would require sweeping tax overhauls or risk crowding out vital public services like schools, transit, and hospitals."
+        },
+        {
+          "id": "r6-q4",
+          "type": "short",
+          "operator": "Analyse (AFB II)",
+          "points": 4,
+          "prompt": "4. Analyse how the author achieves a nuanced, persuasive conclusion in Paragraph 4 (e.g. rejecting a false binary and using the phrase \"magic panacea\").",
+          "keywords": [
+            "binary",
+            "pragmatic",
+            "panacea",
+            "balanc",
+            "combine",
+            "public services",
+            "democratic",
+            "nuanced"
+          ],
+          "minKeywords": 2,
+          "modelAnswer": "The author avoids polarization by dismissing the \"stark binary\" and warning UBI is no \"magic panacea\", instead advocating a pragmatic combination of basic security, strong public services, and democratic rules for sharing productivity and time."
+        }
+      ]
+    }
+  ],
+  "mediation": [
+    {
+      "id": "abi-med-1",
+      "title": "Sprachmittlung (DE → EN): Smartphone-freie Schulen — Befreiung oder Bevormundung?",
+      "level": "B2 / C1 · Zentralabitur-Format",
+      "topic": "Education & Digital Media",
+      "wordTarget": "180–230 Wörter",
+      "situation": "Your British exchange partner Liam writes to you for a school blog article on European education debates. He has heard that several German federal states and schools are introducing strict smartphone bans during the school day and asks what arguments are being discussed in Germany.",
+      "taskPrompt": "Write an email to Liam in English (approx. 180–230 words). Based on the German article below, outline the main reasons in favour of smartphone-free schools, summarize the key counter-arguments, and explain the compromise approach suggested by media educators. Do NOT translate word-for-word — mediate clearly and appropriately for a British teenager!",
+      "germanSourceTitle": "Weniger Scrollen, mehr Pause: Warum immer mehr Schulen Handys verbannen",
+      "germanSource": "In zahlreichen deutschen Schulen gilt seit diesem Schuljahr eine neue Regel: Sobald das Schultor passiert wird, verschwinden Smartphones in abschließbaren Taschen oder Schließfächern. Befürworter verweisen auf internationale Bildungsstudien, wonach bereits die bloße Anwesenheit eines Handys auf dem Pult die Konzentrationsfähigkeit messbar senkt. Lehrkräfte berichten zudem, dass Schülerinnen und Schüler in den Pausen wieder deutlich häufiger miteinander sprechen, Tischtennis spielen oder gemeinsam lachen, statt schweigend auf Bildschirme zu starren. Auch Fälle von heimlichen Fotoaufnahmen und Cybermobbing auf dem Schulhof seien spürbar zurückgegangen.\n\nGleichzeitig regt sich Kritik von Elternverbänden und Schülervertretungen. Viele Eltern argumentieren, ihre Kinder müssten auf dem Schulweg im Notfall erreichbar bleiben — besonders im ländlichen Raum bei unzuverlässigen Busverbindungen. Jugendliche wiederum beklagen, pauschale Verbote bereiteten sie nicht auf einen verantwortungsvollen Umgang mit digitalen Medien vor; statt Kontrolle brauche es mehr praxisnahe Medienbildung im Unterricht.\n\nMedienpädagoginnen schlagen deshalb einen Mittelweg vor: klare handyfreie Zonen im Unterricht und auf dem Pausenhof für jüngere Jahrgänge, kombiniert mit gezielten digitalen Projektstunden sowie schrittweiser Eigenverantwortung in der Oberstufe. Entscheidend sei, dass Schülerinnen und Schüler an der Ausarbeitung der Schulregeln aktiv beteiligt werden.",
+      "checklist": [
+        {
+          "label": "Passende Textsorte & Adressat (freundliche E-Mail an britischen Austauschpartner Liam)",
+          "keywords": [
+            "hi liam",
+            "dear liam",
+            "best",
+            "cheers",
+            "hope you"
+          ]
+        },
+        {
+          "label": "Pro-Argument 1: Bessere Konzentration im Unterricht (Studien)",
+          "keywords": [
+            "concentrat",
+            "focus",
+            "distract",
+            "stud"
+          ]
+        },
+        {
+          "label": "Pro-Argument 2: Mehr soziale Interaktion in Pausen & weniger Cybermobbing/heimliche Fotos",
+          "keywords": [
+            "break",
+            "talk",
+            "social",
+            "cyberbull",
+            "photo",
+            "bully"
+          ]
+        },
+        {
+          "label": "Contra-Argument 1: Erreichbarkeit auf dem Schulweg / Notfälle (Eltern)",
+          "keywords": [
+            "parent",
+            "emergenc",
+            "bus",
+            "way to school",
+            "reach"
+          ]
+        },
+        {
+          "label": "Contra-Argument 2: Fehlende Vorbereitung auf verantwortungsvolle Mediennutzung (Schüler)",
+          "keywords": [
+            "responsib",
+            "media literacy",
+            "digital",
+            "prepare",
+            "ban"
+          ]
+        },
+        {
+          "label": "Kompromiss der Medienpädagogen: Handyfreie Zonen für Jüngere + Medienprojekte + Mitbestimmung in der Oberstufe",
+          "keywords": [
+            "compromise",
+            "middle ground",
+            "zone",
+            "older",
+            "involve",
+            "participat",
+            "rule"
+          ]
+        }
+      ],
+      "usefulPhrases": [
+        "At the moment, there is a heated debate in Germany about...",
+        "Supporters point out that according to international studies...",
+        "Another major advantage mentioned by teachers is that...",
+        "On the other hand, parents and student representatives raise several concerns...",
+        "As a middle ground, media educators suggest combining ... with ...",
+        "Crucially, they emphasize that students should have a say in..."
+      ],
+      "modelAnswer": "Hi Liam,\n\nGreat to hear about your school blog project! Smartphone bans in schools are indeed a major topic across Germany right now.\n\nMany schools now require students to lock their phones away during the entire school day. Supporters cite international studies showing that even having a phone visible on a desk reduces concentration. Teachers also observe that breaks have become much livelier again, with pupils chatting and playing together instead of staring at screens. In addition, incidents of secret filming and cyberbullying on school grounds have dropped noticeably.\n\nHowever, critics raise valid objections. Parents worry about emergencies on the way to school, especially in rural areas with unreliable buses. Meanwhile, student representatives argue that blanket bans fail to teach young people how to use digital media responsibly, calling for practical media literacy lessons instead.\n\nAs a compromise, media educators recommend phone-free zones during lessons and breaks for younger years, paired with structured digital project hours and greater independence for older students. Above all, they stress that pupils should actively help shape these school rules so they actually feel fair.\n\nHope this helps for your article — let me know what students in the UK think!\n\nBest,\nAlex"
+    },
+    {
+      "id": "abi-med-2",
+      "title": "Sprachmittlung (DE → EN): Autofreie Innenstädte — Lebensqualität oder Belastung für Pendler?",
+      "level": "B2 / C1 · Zentralabitur-Format",
+      "topic": "Sustainable Cities & Mobility",
+      "wordTarget": "180–230 Wörter",
+      "situation": "You are participating in an international youth forum on 'Cities of Tomorrow' in Dublin. Before the panel discussion, the moderator asks you to post a concise summary in English on the forum's online board explaining how German cities debate car-free city centres.",
+      "taskPrompt": "Write a forum post in English (approx. 180–230 words). Using the German source text below, present the goals and benefits of car-free city centres, outline the worries voiced by commuters and local businesses, and summarize what conditions experts consider necessary for a successful transition.",
+      "germanSourceTitle": "Platz für Menschen statt Blech: Streit um autofreie Innenstädte",
+      "germanSource": "Immer mehr deutsche Groß- und Mittelstädte testen verkehrsberuhigte oder vollständig autofreie Innenstädte. Wo früher vierspurige Straßen den Takt vorgaben, entstehen begrünte Plätze, Außengastronomie und geschützte Radwege. Stadtplaner betonen drei wesentliche Vorteile: Die Luftqualität verbessert sich messbar, Verkehrslärm sinkt drastisch und die Verkehrssicherheit für Kinder sowie ältere Menschen steigt deutlich. Gleichzeitig werden Innenstädte für Familien wieder attraktiver, was dem stationären Einzelhandel langfristig neue Laufkundschaft bringen soll.\n\nDennoch stoßen entsprechende Pilotprojekte häufig auf heftigen Gegenwind. Handwerksbetriebe und Lieferdienste befürchten erhebliche Zeitverluste, wenn Zufahrten gesperrt werden. Berufspendler aus dem Umland beklagen, dass Busse und Regionalbahnen oft überfüllt oder unpünktlich seien und somit noch keine verlässliche Alternative zum eigenen Auto darstellten. Manche Händler sorgen sich zudem um ausbleibende Umsätze bei größeren Einkäufen.\n\nVerkehrsexperten sind sich daher einig: Eine autofreie Innenstadt gelingt nur, wenn der öffentliche Nahverkehr zuvor spürbar ausgebaut wird — mit dichteren Takten, bezahlbaren Tickets und Park-and-Ride-Anlagen am Stadtrand. Zudem bräuchten Handwerker, Menschen mit Mobilitätseinschränkungen und Anwohner unbürokratische Ausnahmegenehmigungen.",
+      "checklist": [
+        {
+          "label": "Passende Textsorte (sachlich-engagierter Forenbeitrag für internationales Jugendforum)",
+          "keywords": [
+            "forum",
+            "cities",
+            "germany",
+            "german",
+            "debate"
+          ]
+        },
+        {
+          "label": "Vorteile: bessere Luft, weniger Lärm, höhere Sicherheit für Kinder/Ältere, begrünte Plätze",
+          "keywords": [
+            "air quality",
+            "noise",
+            "safe",
+            "green",
+            "cycl",
+            "bike"
+          ]
+        },
+        {
+          "label": "Sorgen von Handwerkern/Lieferdiensten & Einzelhandel (Zeitverlust, größere Einkäufe)",
+          "keywords": [
+            "deliver",
+            "craft",
+            "trades",
+            "shop",
+            "retail",
+            "business"
+          ]
+        },
+        {
+          "label": "Kritik der Pendler aus dem Umland (unzuverlässiger/überfüllter ÖPNV)",
+          "keywords": [
+            "commut",
+            "train",
+            "bus",
+            "crowded",
+            "unreliable",
+            "public transport"
+          ]
+        },
+        {
+          "label": "Bedingungen für Erfolg: Ausbau ÖPNV, Park-and-Ride & Ausnahmen für Handwerker/Anwohner/Mobilitätseingeschränkte",
+          "keywords": [
+            "park-and-ride",
+            "ticket",
+            "exception",
+            "exempt",
+            "disab",
+            "resident",
+            "expand",
+            "improv"
+          ]
+        }
+      ],
+      "usefulPhrases": [
+        "Across Germany, a growing number of cities are experimenting with...",
+        "Urban planners highlight several tangible benefits, including...",
+        "Nevertheless, these pilot schemes often meet strong resistance from...",
+        "Commuters from surrounding suburbs point out that...",
+        "Transport experts therefore agree that car-free centres can only succeed if...",
+        "Moreover, practical exemptions are essential for..."
+      ],
+      "modelAnswer": "Hello everyone,\n\nIn preparation for our panel on 'Cities of Tomorrow', here is an overview of the current debate surrounding car-free city centres in Germany.\n\nA growing number of German cities are replacing multi-lane roads with green squares, outdoor cafés, and protected cycle lanes. Urban planners highlight clear benefits: air quality improves noticeably, traffic noise drops sharply, and streets become far safer for children and older residents. In the long run, livelier pedestrian areas are also meant to attract more foot traffic for local shops.\n\nYet these trials frequently face criticism. Local tradespeople and delivery drivers fear costly delays if access is restricted, while some retailers worry customers will struggle to transport bulky purchases. Meanwhile, commuters from surrounding areas argue that regional trains and buses are still too crowded or unreliable to replace private cars.\n\nTransport experts therefore stress that car-free centres only work if public transport is upgraded first — through more frequent services, affordable fares, and convenient Park-and-Ride hubs on the outskirts. Equally important are straightforward exemptions for residents, delivery services, tradespeople, and people with limited mobility.\n\nLooking forward to comparing our countries' approaches on the panel!"
+    },
+    {
+      "id": "abi-med-3",
+      "title": "Sprachmittlung (DE → EN): Gesellschaftliches Pflichtjahr nach dem Schulabschluss?",
+      "level": "B2 / C1 · Zentralabitur-Format",
+      "topic": "Civic Engagement & Youth",
+      "wordTarget": "180–230 Wörter",
+      "situation": "Your Australian friend Maya is researching youth volunteering programmes worldwide for a university seminar. She asks you why Germany is debating a mandatory social year for school leavers.",
+      "taskPrompt": "Write an email to Maya in English (approx. 180–230 words). Summarize the main arguments in favour of a mandatory social year in Germany, explain why youth councils and economists criticize the idea, and present the alternative proposal discussed at the end of the German article.",
+      "germanSourceTitle": "Ein Jahr für das Gemeinwohl: Braucht Deutschland ein soziales Pflichtjahr?",
+      "germanSource": "Seit Monaten wird in Deutschland intensiv über die Einführung eines verpflichtenden Gesellschaftsjahres für junge Menschen nach dem Schulabschluss diskutiert. Befürworterinnen aus Politik und Wohlfahrtsverbänden argumentieren, ein solcher Dienst im Pflegeheim, im Naturschutz oder bei der Feuerwehr stärke den gesellschaftlichen Zusammenhalt. Junge Erwachsene aus ganz unterschiedlichen Lebenswelten kämen miteinander ins Gespräch, übernähmen Verantwortung und entdeckten oft neue berufliche Perspektiven.\n\nJugendorganisationen und Wirtschaftsexperten halten jedoch entschieden dagegen. Ein Zwangsdienst greife tief in die persönliche Freiheit junger Menschen ein, die bereits durch die Pandemiejahre belastet worden seien. Außerdem löse ein Pflichtjahr nicht den strukturellen Fachkräftemangel in Kliniken oder Kitas, sondern verzögere den Einstieg in Ausbildung und Studium unnötig.\n\nAls überzeugende Alternative fordern viele Verbände statt Zwang einen massiven Ausbau der bestehenden Freiwilligendienste (FSJ und BFD): deutlich höheres Taschengeld, kostenfreie Nutzung des Nahverkehrs, bezahlbaren Wohnraum und eine bessere Anrechnung auf Studienplätze.",
+      "checklist": [
+        {
+          "label": "Passende E-Mail-Form an australische Freundin Maya",
+          "keywords": [
+            "hi maya",
+            "dear maya",
+            "best",
+            "cheers",
+            "seminar"
+          ]
+        },
+        {
+          "label": "Pro: Stärkt gesellschaftlichen Zusammenhalt, Austausch verschiedener Lebenswelten, Verantwortung & Berufsorientierung",
+          "keywords": [
+            "cohesion",
+            "solidarity",
+            "together",
+            "responsib",
+            "career",
+            "care",
+            "environment"
+          ]
+        },
+        {
+          "label": "Contra 1: Eingriff in persönliche Freiheit junger Menschen (Jugendverbände)",
+          "keywords": [
+            "freedom",
+            "compulsory",
+            "mandatory",
+            "youth",
+            "liberty",
+            "pandemic"
+          ]
+        },
+        {
+          "label": "Contra 2: Löst Fachkräftemangel nicht & verzögert Ausbildung/Studium (Ökonomen)",
+          "keywords": [
+            "shortage",
+            "skilled",
+            "delay",
+            "university",
+            "apprenticeship",
+            "training"
+          ]
+        },
+        {
+          "label": "Alternative: Freiwilligendienste attraktiver machen (mehr Taschengeld, kostenloser ÖPNV, Wohnraum, Studienplatz-Anrechnung)",
+          "keywords": [
+            "voluntary",
+            "allowance",
+            "stipend",
+            "public transport",
+            "housing",
+            "credit",
+            "bonus"
+          ]
+        }
+      ],
+      "usefulPhrases": [
+        "There is currently a lively debate in Germany over whether to introduce...",
+        "Supporters from politics and charity organizations argue that...",
+        "Youth councils and economists, however, strongly oppose a compulsory model...",
+        "They point out that it would neither solve ... nor ...",
+        "Instead of making service mandatory, many associations propose strengthening voluntary programmes by..."
+      ],
+      "modelAnswer": "Hi Maya,\n\nSounds like a fascinating seminar topic! Here is a quick overview of the current German debate about a mandatory social year after finishing school.\n\nSupporters from politics and welfare organizations argue that spending a year working in care homes, environmental conservation, or volunteer fire brigades would strengthen social cohesion. They believe it brings young people from different backgrounds together, encourages civic responsibility, and often helps them discover new career paths.\n\nYouth organizations and economists, however, strongly reject the idea. They criticize a compulsory year as a major restriction on personal freedom, especially for a generation already affected by the pandemic. Economists also warn that it would not fix structural staff shortages in hospitals or nurseries, while unnecessarily delaying university studies and vocational training.\n\nInstead of making service mandatory, many associations advocate upgrading Germany's existing voluntary programmes. Their proposals include a significantly higher monthly allowance, free public transport, affordable housing, and extra credit when applying for competitive university courses.\n\nHope this gives you useful material for your paper!\n\nBest,\nAlex"
+    },
+    {
+      "id": "abi-med-4",
+      "title": "Sprachmittlung (DE → EN): Künstliche Intelligenz im Schulunterricht — Lernhilfe oder Gefahr?",
+      "level": "B2 / C1 · Zentralabitur-Format",
+      "topic": "Artificial Intelligence & Education",
+      "wordTarget": "180–230 Wörter",
+      "situation": "Your American pen pal Jordan is preparing a short presentation on how European schools respond to AI chatbots like ChatGPT in classrooms and exams. Jordan asks you to summarize the German discussion.",
+      "taskPrompt": "Write an email to Jordan in English (approx. 180–230 words). Based on the German article below, outline the opportunities AI tools offer for individualized learning, explain the main risks criticized by teachers, and summarize how German schools plan to modernize exam formats.",
+      "germanSourceTitle": "Schreiben lassen oder selber denken? Wie KI das Klassenzimmer verändert",
+      "germanSource": "Seit generative KI-Programme innerhalb von Sekunden Aufsätze, Zusammenfassungen und Fremdsprachentexte erstellen können, stehen deutsche Schulen vor einem tiefgreifenden Wandel. Bildungsforscher sehen darin enorme Chancen: Eine KI könne wie ein geduldiger digitaler Nachhilfelehrer funktionieren, der komplexe Matheaufgaben Schritt für Schritt erklärt, Vokabeln trainiert oder sofortiges Feedback zu Grammatikfehlern gibt — gerade für Jugendliche, deren Familien sich keine private Nachhilfe leisten können.\n\nGleichzeitig warnen Lehrkräfte vor schwerwiegenden Risiken. Wenn Schülerinnen und Schüler Hausarbeiten unkritisch generieren lassen, verkümmerten das eigene Schreiben, die Argumentationsfähigkeit und das kritische Quellenprüfen. Zudem lieferten Sprachmodelle gelegentlich frei erfundene Fakten, die für Ungeübte täuschend echt wirkten, und es bleibe fraglich, wie Datenschutz im Schulalltag verlässlich eingehalten werden könne.\n\nStatt auf wirkungslose Verbote setzen viele Kultusministerien deshalb auf neue Prüfungsformate: mehr mündliche Verteidigungen von Projektarbeiten, offene Aufgaben mit dokumentiertem Arbeitsprozess sowie gezielte Unterrichtseinheiten, in denen KI-Antworten kritisch auf Fehler und Vorurteile überprüft werden.",
+      "checklist": [
+        {
+          "label": "Passende E-Mail-Form an US-Brieffreund Jordan",
+          "keywords": [
+            "hi jordan",
+            "dear jordan",
+            "best",
+            "cheers",
+            "presentation"
+          ]
+        },
+        {
+          "label": "Chancen: individueller digitaler Tutor, Schritt-für-Schritt-Erklärungen, sofortiges Feedback & Chancengleichheit (ohne teure Nachhilfe)",
+          "keywords": [
+            "tutor",
+            "feedback",
+            "step",
+            "afford",
+            "equal",
+            "explain",
+            "grammar"
+          ]
+        },
+        {
+          "label": "Risiko 1: Verlust eigener Schreib-, Argumentations- und Recherchefähigkeiten",
+          "keywords": [
+            "writing",
+            "critical",
+            "skill",
+            "argument",
+            "think",
+            "homework",
+            "essay"
+          ]
+        },
+        {
+          "label": "Risiko 2: Erfundene Fakten (Halluzinationen) & Datenschutz-Bedenken",
+          "keywords": [
+            "fake",
+            "invent",
+            "false",
+            "hallucinat",
+            "privacy",
+            "data protection"
+          ]
+        },
+        {
+          "label": "Neue Prüfungsformate: mündliche Verteidigung, Prozessdokumentation & kritisches Prüfen von KI-Antworten",
+          "keywords": [
+            "oral",
+            "defend",
+            "process",
+            "exam",
+            "bias",
+            "fact-check",
+            "evaluate",
+            "ban"
+          ]
+        }
+      ],
+      "usefulPhrases": [
+        "German schools are currently rethinking both teaching and exams in light of AI...",
+        "Education researchers highlight the potential of AI as a personal digital tutor...",
+        "This could especially benefit students who cannot afford private tutoring...",
+        "Teachers, however, caution that over-reliance on chatbots could weaken...",
+        "Another major concern involves invented facts and strict data privacy rules...",
+        "Rather than enforcing ineffective bans, ministries are shifting toward..."
+      ],
+      "modelAnswer": "Hi Jordan,\n\nGood luck with your presentation! Generative AI is definitely one of the biggest debates in German schools right now.\n\nEducation researchers see real opportunities for individualized learning. Used well, AI can act like a patient personal tutor that explains difficult maths problems step by step, helps practise vocabulary, and gives instant grammar feedback — which is particularly valuable for students whose families cannot afford private tutoring.\n\nHowever, teachers warn of serious risks. If students let chatbots generate essays uncritically, essential skills such as independent writing, clear argumentation, and fact-checking could decline. Moreover, AI models sometimes invent convincing-sounding false information, and schools still struggle to guarantee strict data privacy.\n\nInstead of imposing bans that are easy to bypass, many German education ministries are adapting exam formats. They are introducing more oral defences of project work, grading the documented creative process alongside the final text, and teaching students to verify AI outputs critically for errors and hidden bias.\n\nHope this helps for your slides — let me know how US schools are handling it!\n\nBest,\nAlex"
+    },
+    {
+      "id": "abi-med-5",
+      "title": "Sprachmittlung (DE → EN): Die Vier-Tage-Woche — Zukunftsmodell oder Wirtschaftsrisiko?",
+      "level": "B2 / C1 · Zentralabitur-Format",
+      "topic": "World of Work & Economy",
+      "wordTarget": "180–230 Wörter",
+      "situation": "You are doing a summer internship at an English-language business podcast in Dublin. Your editor asks you to write a brief English briefing note summarizing the results and debate around Germany's four-day working week trials.",
+      "taskPrompt": "Write a concise briefing note in English (approx. 180–230 words). Based on the German article below, summarize the encouraging findings from German pilot companies, outline the key objections raised by employers' associations and specific sectors, and explain why economists suggest flexible sector-specific models instead of a universal law.",
+      "germanSourceTitle": "Weniger Tage, gleiche Leistung? Was der deutsche Test zur Vier-Tage-Woche zeigt",
+      "germanSource": "In einem bundesweiten Pilotprojekt haben 45 deutsche Unternehmen ein halbes Jahr lang die Vier-Tage-Woche bei vollem Lohnausgleich erprobt. Die wissenschaftliche Begleitstudie liefert bemerkenswerte Ergebnisse: Über 70 Prozent der teilnehmenden Betriebe wollen das Modell fortführen. Durch straffere Besprechungen, weniger Ablenkungen und klarere Arbeitsabläufe blieb die Produktivität stabil oder stieg sogar leicht an. Gleichzeitig berichteten die Beschäftigten von deutlich weniger Stress, besserem Schlaf und einer spürbar niedrigeren Zahl an Krankheitstagen.\n\nArbeitgeberverbände warnen jedoch vor voreiliger Euphorie. Was in Softwarefirmen, Agenturen oder Verwaltungen gut funktioniere, lasse sich kaum auf Krankenhäuser, Pflegeheime, das Handwerk oder die Gastronomie übertragen — Branchen, in denen persönliche Präsenz unverzichtbar sei und ohnehin akuter Fachkräftemangel herrsche. Eine pauschale Arbeitszeitverkürzung bei vollem Lohn drohe dort die Personalkosten massiv in die Höhe zu treiben.\n\nArbeitsmarktexpertinnen plädieren deshalb gegen eine starre gesetzliche Pflicht, aber für mehr tarifliche und betriebliche Flexibilität: Wo Effizienzgewinne möglich sind, könne die Vier-Tage-Woche ein starker Magnet im Wettbewerb um junge Talente sein; in Präsenzberufen bräuchte es hingegen verlässliche Schichtpläne und gezielte Entlastung.",
+      "checklist": [
+        {
+          "label": "Sachliches englisches Briefing-Format für die Podcast-Redaktion",
+          "keywords": [
+            "briefing",
+            "summary",
+            "germany",
+            "four-day",
+            "pilot",
+            "trial"
+          ]
+        },
+        {
+          "label": "Positive Studienergebnisse: >70% machen weiter, stabile/höhere Produktivität durch effizientere Meetings & Abläufe",
+          "keywords": [
+            "70",
+            "productiv",
+            "meeting",
+            "workflow",
+            "continue",
+            "45"
+          ]
+        },
+        {
+          "label": "Vorteile für Beschäftigte: weniger Stress, besserer Schlaf, weniger Krankheitstage",
+          "keywords": [
+            "stress",
+            "sleep",
+            "sick",
+            "health",
+            "well-being",
+            "absence"
+          ]
+        },
+        {
+          "label": "Einwände der Arbeitgeber: nicht übertragbar auf Pflege/Kliniken/Handwerk/Gastronomie, Fachkräftemangel & hohe Kosten",
+          "keywords": [
+            "hospital",
+            "care",
+            "craft",
+            "skilled",
+            "shortage",
+            "cost",
+            "presence",
+            "sector"
+          ]
+        },
+        {
+          "label": "Empfehlung der Experten: kein starres Gesetz, sondern branchenspezifische Flexibilität & Entlastung bei Schichtarbeit",
+          "keywords": [
+            "law",
+            "flexible",
+            "talent",
+            "shift",
+            "sector",
+            "mandatory"
+          ]
+        }
+      ],
+      "usefulPhrases": [
+        "Briefing Note: Germany's Four-Day Week Pilot Study",
+        "A nationwide trial involving 45 German companies produced striking results...",
+        "Productivity remained stable largely because teams streamlined meetings and workflows...",
+        "However, employers' associations caution that these findings cannot simply be generalized...",
+        "In sectors facing acute labour shortages, such as healthcare and trades...",
+        "Labour economists therefore advocate sector-specific flexibility rather than a blanket legal mandate..."
+      ],
+      "modelAnswer": "Briefing Note: Germany's Four-Day Working Week Debate\n\nA six-month nationwide pilot study involving 45 German companies testing a four-day week at full pay yielded encouraging results. Over 70 percent of participating firms chose to continue the model. By cutting unnecessary meetings, reducing distractions, and streamlining workflows, companies maintained or even slightly increased productivity. Employees meanwhile reported lower stress levels, better sleep, and noticeably fewer sick days.\n\nNevertheless, employers' associations warn against hasty generalizations. While software firms, agencies, and offices can compress tasks effectively, sectors relying on physical presence — such as hospitals, care homes, skilled trades, and hospitality — face severe staff shortages. Cutting working hours at full pay in these areas could push labour costs sharply higher.\n\nLabour economists therefore oppose a rigid nationwide law in favour of tailored solutions. Where efficiency gains are realistic, a four-day week can serve as a powerful tool to attract young talent; in shift-based essential professions, however, reliable schedules and targeted relief measures are needed instead."
+    },
+    {
+      "id": "abi-med-6",
+      "title": "Sprachmittlung (DE → EN): Bezahlbares Wohnen in Großstädten — Mietpreisbremse, Neubau oder Genossenschaften?",
+      "level": "B2 / C1 · Zentralabitur-Format",
+      "topic": "Society, Housing Crisis & Urban Policy",
+      "wordTarget": "180–230 Wörter",
+      "situation": "Your Canadian friend Priya is writing a comparative university seminar paper on affordable housing in major European and North American cities. She asks you to explain why rents in German metropolitan areas have surged and what policy solutions are currently being debated.",
+      "taskPrompt": "Write an informative email to Priya in English (approx. 180–230 words). Based on the German article below, outline the main causes of the housing shortage in German cities, summarize the debate around rent caps (\"Mietpreisbremse\") versus new construction, and explain why housing experts highlight cooperatives (\"Genossenschaften\") as a promising long-term model.",
+      "germanSourceTitle": "Wohnen wird zum Luxusgut: Wie deutsche Großstädte um bezahlbare Mieten ringen",
+      "germanSource": "In Metropolen wie München, Berlin, Hamburg oder Frankfurt geben viele Haushalte inzwischen weit über ein Drittel ihres Nettoeinkommens für die Miete aus. Besonders Studierende, junge Familien sowie Beschäftigte in Pflege- und Erziehungsberufen finden kaum noch bezahlbare Wohnungen in der Nähe ihres Arbeitsplatzes. Fachleute nennen mehrere Ursachen: Durch Zuzug in die Ballungsräume und eine wachsende Zahl von Einpersonenhaushalten steigt die Nachfrage seit Jahren deutlich schneller als das Angebot. Zugleich haben hohe Baukosten, gestiegene Zinsen und langwierige Genehmigungsverfahren den Wohnungsneubau zuletzt stark ausgebremst.\n\nÜber die richtige Gegenstrategie wird politisch heftig gestritten. Mieterverbände fordern eine strengere Mietpreisbremse ohne Schlupflöcher, da rasant steigende Bestandsmieten gewachsene Nachbarschaften verdrängten. Immobilienverbände und viele Ökonomen wenden dagegen ein, harte Mietdeckel schreckten Investoren ab und führten dazu, dass noch weniger neue Wohnungen entstünden — langfristig helfe nur schnelleres, unbürokratischeres Bauen sowie Nachverdichtung, etwa durch das Aufstocken bestehender Gebäude.\n\nStadtentwicklungsforscher verweisen deshalb verstärkt auf gemeinnützige Wohnungsbaugenossenschaften und kommunale Wohnungsunternehmen. Da diese nicht auf kurzfristige Maximalrendite ausgerichtet sind, bleiben ihre Mieten dauerhaft moderat, während Mieterinnen und Mieter langfristige Planungssicherheit genießen. Entscheidend sei jedoch, dass Städte ihre verbliebenen Grundstücke nicht an den Meistbietenden verkaufen, sondern gezielt nach sozialem Nutzen vergeben.",
+      "checklist": [
+        {
+          "label": "Passende Textsorte & Adressat (freundlich-informative E-Mail an kanadische Freundin Priya)",
+          "keywords": [
+            "hi priya",
+            "dear priya",
+            "best",
+            "cheers",
+            "seminar",
+            "paper"
+          ]
+        },
+        {
+          "label": "Ursachen der Wohnungsnot: Zuzug, mehr Single-Haushalte, hohe Baukosten/Zinsen & langsame Genehmigungen",
+          "keywords": [
+            "demand",
+            "single",
+            "interest rate",
+            "construction cost",
+            "permit",
+            "bureaucr"
+          ]
+        },
+        {
+          "label": "Betroffene Gruppen & Belastung (> 1/3 Nettoeinkommen; Studierende, Familien, Pflege-/Erziehungskräfte)",
+          "keywords": [
+            "third",
+            "income",
+            "student",
+            "nurse",
+            "care",
+            "famil"
+          ]
+        },
+        {
+          "label": "Debatte Mietpreisbremse vs. Neubau/Nachverdichtung (Verdrängung vs. Investoren-Abschreckung)",
+          "keywords": [
+            "rent cap",
+            "rent control",
+            "loophole",
+            "investor",
+            "new housing",
+            "build",
+            "storey",
+            "floor"
+          ]
+        },
+        {
+          "label": "Langfristige Lösung: Genossenschaften/kommunale Gesellschaften (keine Maximalrendite) & soziale Grundstücksvergabe",
+          "keywords": [
+            "cooperative",
+            "co-op",
+            "municipal",
+            "profit",
+            "public land",
+            "highest bidder",
+            "social"
+          ]
+        }
+      ],
+      "usefulPhrases": [
+        "In major German cities, housing affordability has become one of the most pressing social issues...",
+        "Experts attribute the shortage to a combination of rising demand and sluggish construction...",
+        "While tenants’ associations advocate stricter rent caps without loopholes, economists counter that...",
+        "As a sustainable long-term alternative, urban researchers point to non-profit housing cooperatives...",
+        "Crucially, municipalities are urged to allocate public land based on social value rather than selling to the highest bidder."
+      ],
+      "modelAnswer": "Hi Priya,\n\nYour seminar paper sounds really timely — affordable housing is currently one of the fiercest debates in Germany too!\n\nIn cities like Berlin, Munich, and Hamburg, many residents now spend well over a third of their net income on rent, hitting students, young families, and essential workers such as nurses and childcare staff particularly hard. Experts point to two converging pressures: surging demand driven by urbanization and a growing number of single-person households, alongside a sharp drop in new construction caused by soaring building costs, higher interest rates, and slow planning permits.\n\nPoliticians remain divided over the best remedy. Tenants’ groups call for a tighter rent cap without loopholes to prevent long-standing residents from being priced out of their neighbourhoods. Conversely, economists and property associations argue that strict caps deter investors and worsen shortages in the long run, advocating faster, less bureaucratic construction and adding extra storeys to existing buildings instead.\n\nAs a durable third path, urban researchers highlight municipal housing companies and non-profit housing cooperatives. Because they do not chase short-term maximum profits, they keep rents permanently affordable and offer real security. However, this only works if cities stop selling public land to the highest bidder and allocate plots based on social benefit instead.\n\nGood luck with your paper — let me know how Canada compares!\n\nBest,\nAlex"
+    }
+  ]
+}
