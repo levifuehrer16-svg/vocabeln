@@ -1,0 +1,39 @@
+name: Deploy V2 to Firebase Hosting (vocabeln-850b9)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'V2/**'
+      - '.github/workflows/firebase-hosting.yml'
+  pull_request:
+    paths:
+      - 'V2/**'
+      - '.github/workflows/firebase-hosting.yml'
+
+jobs:
+  deploy_live:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_VOCABELN_850B9 }}'
+          entryPoint: './V2'
+          channelId: live
+          projectId: vocabeln-850b9
+
+  deploy_preview:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_VOCABELN_850B9 }}'
+          entryPoint: './V2'
+          projectId: vocabeln-850b9

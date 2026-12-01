@@ -1,0 +1,21 @@
+{
+  "dailyLimit": 10,
+  "selectedLevels": ["A1", "A2", "B1", "B2", "C1"],
+  "prioritizeLearning": true,
+  "geminiApiKey": "",
+  "openaiApiKey": "",
+  "anthropicApiKey": "",
+  "elevenlabsApiKey": "",
+  "simulateFailure": "none",
+  "speechLang": "en-GB",
+  "speechRate": 0.95,
+  "preferredVoiceName": "",
+  "autoLoadImage": false,
+  "autoSpeak": false,
+  "listeningMode": false,
+  "reverseDirection": false,
+  "clozeMode": false,
+  "micMode": false,
+  "dailyFolderId": "ALL",
+  "theme": "light"
+}
