@@ -118,7 +118,16 @@ function containsTargetWordOrStem(text, targetWord) {
 }
 
 function speakWithBrowser(text, lang = 'en-US') {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text) return;
+  if (typeof window === 'undefined' || !text) return;
+  if (window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
+    try {
+      window.AndroidTTS.speak(String(text), lang);
+      return;
+    } catch {
+      // fall back to Web Speech API
+    }
+  }
+  if (!('speechSynthesis' in window)) return;
   try {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
@@ -138,6 +147,14 @@ function speakFrench(text) {
   if (typeof window === 'undefined' || !text) return;
   const clean = String(text).trim();
   if (!clean) return;
+  if (window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
+    try {
+      window.AndroidTTS.speak(clean, 'fr-FR');
+      return;
+    } catch {
+      // fall through
+    }
+  }
   try {
     const audio = new Audio(`/api/tts?lang=fr-FR&text=${encodeURIComponent(clean.slice(0, 420))}`);
     audio.onerror = () => speakWithBrowser(clean, 'fr-FR');

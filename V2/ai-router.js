@@ -78,6 +78,13 @@ export function stopAllAudio() {
     }
     currentAudioEl = null;
   }
+  if (typeof window !== 'undefined' && window.AndroidTTS && typeof window.AndroidTTS.stop === 'function') {
+    try {
+      window.AndroidTTS.stop();
+    } catch {
+      // ignore
+    }
+  }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
@@ -399,11 +406,19 @@ export async function speakBrowserFallback(
   { lang = 'en-GB', rate = 0.95, preferredVoiceName = '' } = {}
 ) {
   stopAllAudio();
+  const safeLang = lang === 'en-US' ? 'en-US' : lang === 'fr-FR' ? 'fr-FR' : 'en-GB';
+  if (typeof window !== 'undefined' && window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
+    try {
+      window.AndroidTTS.speak(String(text || ''), safeLang);
+      return `Audio via Android-TTS (${safeLang})`;
+    } catch {
+      // fall through to Web Speech API
+    }
+  }
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     return 'Audio nicht unterstützt';
   }
 
-  const safeLang = lang === 'en-US' ? 'en-US' : 'en-GB';
   const englishVoices = await getEnglishBrowserVoices(safeLang);
 
   return new Promise((resolve) => {

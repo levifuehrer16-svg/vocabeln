@@ -148,6 +148,13 @@ export function createDopamineFeedController({
       clearInterval(playbackTimer);
       playbackTimer = null;
     }
+    if (typeof window !== 'undefined' && window.AndroidTTS && typeof window.AndroidTTS.stop === 'function') {
+      try {
+        window.AndroidTTS.stop();
+      } catch {
+        // ignore
+      }
+    }
     if (currentAudioEl) {
       try {
         currentAudioEl.pause();
@@ -263,12 +270,24 @@ export function createDopamineFeedController({
   }
 
   /**
-   * Speaks or plays audio for a clip (supports ElevenLabs/MP3 audioUrl -> /api/tts -> Web Speech API fallback).
+   * Speaks or plays audio for a clip (supports ElevenLabs/MP3 audioUrl -> native AndroidTTS -> /api/tts -> Web Speech API fallback).
    */
   function startClipAudio(clip) {
     if (store.muted || !clip) return;
     const fullText = (clip.segments || []).map((s) => s.text).join(' ');
     const voiceLang = clip.speaker?.voiceLang || (clip.language === 'fr' ? 'fr-FR' : 'en-GB');
+    const isEmbeddedDataAudio = typeof clip.audioUrl === 'string' && clip.audioUrl.startsWith('data:audio/');
+
+    // Inside Android APK: use native offline Android TextToSpeech unless ElevenLabs MP3 is embedded
+    if (!isEmbeddedDataAudio && typeof window !== 'undefined' && window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
+      try {
+        window.AndroidTTS.speak(fullText, voiceLang);
+        return;
+      } catch {
+        // fall through
+      }
+    }
+
     const url =
       clip.audioUrl || `/api/tts?lang=${encodeURIComponent(voiceLang)}&text=${encodeURIComponent(fullText.slice(0, 420))}`;
 
@@ -309,6 +328,14 @@ export function createDopamineFeedController({
   function speakSingleWord(word, language) {
     if (!word) return;
     const lang = language === 'fr' ? 'fr-FR' : 'en-GB';
+    if (typeof window !== 'undefined' && window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
+      try {
+        window.AndroidTTS.speak(String(word), lang);
+        return;
+      } catch {
+        // fall through
+      }
+    }
     try {
       const audio = new Audio(`/api/tts?lang=${lang}&text=${encodeURIComponent(word)}`);
       audio.onerror = () => {
@@ -398,6 +425,13 @@ export function createDopamineFeedController({
     if (currentAudioEl) {
       try {
         currentAudioEl.pause();
+      } catch {
+        // ignore
+      }
+    }
+    if (typeof window !== 'undefined' && window.AndroidTTS && typeof window.AndroidTTS.stop === 'function') {
+      try {
+        window.AndroidTTS.stop();
       } catch {
         // ignore
       }
@@ -518,6 +552,144 @@ export function createDopamineFeedController({
    * Triggers Component 4: KI-Content-Pipeline (`POST /api/feed/generate`)
    * using the user's current wobbly/tapped words & highest-gravity favorite topics.
    */
+  function buildOfflinePersonalizedClip(targetLang, wobblyWords, favoriteTopics, userLevel) {
+    const isFr = targetLang === 'fr';
+    const topic = favoriteTopics?.[0] || 'alltag';
+    const w1 = wobblyWords?.[0] || (isFr ? 'carrément' : 'low-key');
+    const w2 = wobblyWords?.[1] || (isFr ? 'franchement' : 'fair enough');
+    const id = `local-${targetLang}-${Date.now()}`;
+    if (isFr) {
+      return {
+        id,
+        language: 'fr',
+        speaker: {
+          handle: '@chloe.lyon',
+          name: 'Chloé',
+          city: 'Lyon',
+          accent: 'Französisch (Rhône-Alpes)',
+          avatar: '🎙️',
+          moodTag: 'Offline KI-Mix',
+        },
+        visual: {
+          gradient: 'linear-gradient(155deg, #17153b 0%, #2e236c 52%, #433d8b 100%)',
+          accentColor: '#c8acd6',
+          sceneEmoji: '🥐',
+        },
+        durationSec: 13,
+        topicTags: [topic, 'alltag', 'storytelling'],
+        difficultyScore: 0.56,
+        cefrLevel: userLevel || 'B2',
+        targetLemmas: [w1, w2].filter(Boolean),
+        isAiGenerated: true,
+        segments: [
+          {
+            startSec: 0,
+            endSec: 4.5,
+            text: `Franchement, ce matin j'étais ${w1} surprise en ouvrant mon téléphone !`,
+            translationDe: `Ehrlich gesagt war ich heute Morgen total überrascht, als ich mein Handy aufmachte!`,
+            glossary: {
+              [w1]: {
+                translationDe: store.userVocabStatus?.[`fr:${normalizeLemmaKey(w1)}`]?.translationDe || 'Wackel-Vokabel im echten Kontext',
+                contextNote: 'Automatisch aus deinen angetippten Wörtern neu in einen Alltags-Clip gemischt.',
+                level: userLevel || 'B2',
+              },
+            },
+          },
+          {
+            startSec: 4.5,
+            endSec: 9.0,
+            text: `On parlait justement de ${w2} au café du coin avec mes potes.`,
+            translationDe: `Wir haben gerade noch mit meinen Freunden im Café um die Ecke genau darüber gesprochen.`,
+            glossary: {
+              [w2]: {
+                translationDe: store.userVocabStatus?.[`fr:${normalizeLemmaKey(w2)}`]?.translationDe || 'Wackel-Vokabel (Spaced Repetition)',
+                contextNote: 'Unsichtbare Wiederholung durch eine neue Sprecherin in einem neuen Kontext.',
+                level: userLevel || 'B2',
+              },
+              potes: {
+                translationDe: 'Kumpels / Freunde',
+                contextNote: 'Alltags-Slang — viel häufiger als das Lehrbuchwort « amis ».',
+                level: 'B1',
+              },
+            },
+          },
+          {
+            startSec: 9.0,
+            endSec: 13.0,
+            text: `Bref, tu vois le genre — c'est ça qui rend la langue vivante !`,
+            translationDe: `Kurz gesagt, du weißt schon, was ich meine — genau das macht die Sprache lebendig!`,
+            glossary: {
+              bref: {
+                translationDe: 'kurz gesagt / jedenfalls',
+                contextNote: 'Super-natürliches französisches Füllwort am Ende einer Story.',
+                level: 'B1',
+              },
+            },
+          },
+        ],
+      };
+    }
+
+    return {
+      id,
+      language: 'en',
+      speaker: {
+        handle: '@sam.london',
+        name: 'Sam',
+        city: 'London',
+        accent: 'British (London)',
+        avatar: '🎧',
+        moodTag: 'Offline AI Mix',
+      },
+      visual: {
+        gradient: 'linear-gradient(155deg, #0f172a 0%, #1e3a5f 55%, #0ea5e9 100%)',
+        accentColor: '#7dd3fc',
+        sceneEmoji: '☕',
+      },
+      durationSec: 13,
+      topicTags: [topic, 'alltag', 'humor'],
+      difficultyScore: 0.56,
+      cefrLevel: userLevel || 'B2',
+      targetLemmas: [w1, w2].filter(Boolean),
+      isAiGenerated: true,
+      segments: [
+        {
+          startSec: 0,
+          endSec: 4.5,
+          text: `Honestly, I was ${w1} impressed when my flatmate pulled that off this morning.`,
+          translationDe: `Ehrlich gesagt war ich ziemlich beeindruckt, als mein Mitbewohner das heute Morgen hinbekommen hat.`,
+          glossary: {
+            [w1]: {
+              translationDe: store.userVocabStatus?.[`en:${normalizeLemmaKey(w1)}`]?.translationDe || 'Wackel-Vokabel im echten Kontext',
+              contextNote: 'Automatisch aus deinen angetippten Wörtern neu gemischt (Offline-Modus).',
+              level: userLevel || 'B2',
+            },
+          },
+        },
+        {
+          startSec: 4.5,
+          endSec: 9.0,
+          text: `I thought, ${w2}, that's actually way smoother than I expected.`,
+          translationDe: `Ich dachte: Okay, fair enough — das lief tatsächlich viel glatter als erwartet.`,
+          glossary: {
+            [w2]: {
+              translationDe: store.userVocabStatus?.[`en:${normalizeLemmaKey(w2)}`]?.translationDe || 'Wackel-Vokabel (Spaced Repetition)',
+              contextNote: 'Unsichtbare Wiederholung durch einen neuen Sprecher.',
+              level: userLevel || 'B2',
+            },
+          },
+        },
+        {
+          startSec: 9.0,
+          endSec: 13.0,
+          text: `Anyway, grab a coffee and keep swiping — you've got this!`,
+          translationDe: `Jedenfalls, schnapp dir einen Kaffee und wisch weiter — du schaffst das!`,
+          glossary: {},
+        },
+      ],
+    };
+  }
+
   async function generatePersonalizedAiClip() {
     if (isGeneratingClip) return;
     isGeneratingClip = true;
@@ -539,26 +711,45 @@ export function createDopamineFeedController({
     const settings = getSettings?.() || {};
 
     try {
-      const res = await fetch('/api/feed/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          language: targetLang,
-          wobblyWords,
-          favoriteTopics: favoriteTopics.length ? favoriteTopics : ['alltag', 'humor'],
-          userLevel: store.userLevel,
-          apiKeys: {
-            openai: settings.openaiApiKey || '',
-            gemini: settings.geminiApiKey || '',
-            anthropic: settings.anthropicApiKey || '',
-            elevenlabs: settings.elevenlabsApiKey || '',
-          },
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok || !json.clip) {
-        throw new Error(json.error || `HTTP ${res.status}`);
+      let json = null;
+      try {
+        const res = await fetch('/api/feed/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            language: targetLang,
+            wobblyWords,
+            favoriteTopics: favoriteTopics.length ? favoriteTopics : ['alltag', 'humor'],
+            userLevel: store.userLevel,
+            apiKeys: {
+              openai: settings.openaiApiKey || '',
+              gemini: settings.geminiApiKey || '',
+              anthropic: settings.anthropicApiKey || '',
+              elevenlabs: settings.elevenlabsApiKey || '',
+            },
+          }),
+        });
+        const parsed = await res.json();
+        if (res.ok && parsed?.clip) {
+          json = parsed;
+        }
+      } catch {
+        // Offline APK / static hosting: fall back seamlessly to local generator below
       }
+
+      if (!json) {
+        json = {
+          clip: buildOfflinePersonalizedClip(
+            targetLang,
+            wobblyWords,
+            favoriteTopics.length ? favoriteTopics : ['alltag', 'humor'],
+            store.userLevel
+          ),
+          llmProvider: 'local-offline',
+          ttsProvider: typeof window !== 'undefined' && window.AndroidTTS ? 'Android-TTS' : 'Browser-TTS',
+        };
+      }
+
       const normalized = normalizeFeedClip(json.clip, targetLang);
       if (!normalized) throw new Error('Ungültiges Clip-Format');
 
