@@ -1,4 +1,4 @@
-const CACHE_NAME = 'oxford5000-hig-pwa-v4';
+const CACHE_NAME = 'oxford5000-hig-pwa-v5';
 const APP_SHELL = [
   './',
   './index.html',
@@ -12,6 +12,9 @@ const APP_SHELL = [
   './feed-schema-data.js',
   './feed-recommender.js',
   './dopamine-feed.js',
+  './daily-loop.js',
+  './vocab-podcast.js',
+  './backup-sync.js',
   './firebase-config.js',
   './abitur.js',
   './manifest.webmanifest',

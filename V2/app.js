@@ -10,6 +10,9 @@ import {
 import { createAbiturController } from './abitur.js';
 import { createAntiShelfHelpController } from './anti-shelf-help.js';
 import { createDopamineFeedController } from './dopamine-feed.js';
+import { createDailyLoopController } from './daily-loop.js';
+import { createVocabPodcastController } from './vocab-podcast.js';
+import { createBackupSyncController } from './backup-sync.js';
 import { initFirebaseApp } from './firebase-config.js';
 import {
   getRootFolderId,
@@ -899,6 +902,10 @@ function renderHeaderStats() {
   document.getElementById('mastery-bar-fill').style.width = `${pct}%`;
   document.getElementById('unseen-pill').textContent = String(unseen);
   document.getElementById('total-pill').textContent = String(vocab.length);
+  const loopPill = document.getElementById('loop-pill');
+  if (loopPill && typeof dailyLoopController !== 'undefined') {
+    loopPill.textContent = String(dailyLoopController.getStats().optedInCount);
+  }
   const reviewedToday =
     state.streak.todayDate === getTodayKey() ? state.streak.reviewedToday || 0 : 0;
   const streakChipEl = document.getElementById('streak-chip');
@@ -914,7 +921,7 @@ function renderHeaderStats() {
   document.querySelectorAll('.nav-tab').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === ui.activeTab);
   });
-  ['daily', 'triage', 'folders', 'manager', 'abitur', 'feed'].forEach((tab) => {
+  ['daily', 'triage', 'folders', 'manager', 'loop', 'podcast', 'abitur', 'feed'].forEach((tab) => {
     document.getElementById(`view-${tab}`)?.classList.toggle('hidden', ui.activeTab !== tab);
   });
 
@@ -2140,7 +2147,7 @@ function renderTriage() {
 
 function renderManager() {
   const vocab = getAllVocab();
-  const counts = { all: vocab.length, new: 0, learning: 0, mastered: 0, hard: 0, active: 0 };
+  const counts = { all: vocab.length, new: 0, learning: 0, mastered: 0, hard: 0, active: 0, loop: 0 };
   const byLevel = Object.fromEntries(CEFR_LEVELS.map((l) => [l, { total: 0, mastered: 0 }]));
 
   for (const w of vocab) {
@@ -2149,6 +2156,7 @@ function renderManager() {
     counts[st] = (counts[st] || 0) + 1;
     if ((entry?.timesAgain || 0) > 0 && st !== 'mastered') counts.hard++;
     if (entry?.vocabScope === 'active') counts.active++;
+    if (typeof dailyLoopController !== 'undefined' && dailyLoopController.isOptedIn(w.id)) counts.loop++;
     if (byLevel[w.level]) {
       byLevel[w.level].total++;
       if (st === 'mastered') byLevel[w.level].mastered++;
@@ -2158,7 +2166,7 @@ function renderManager() {
   const totalMasteryPct = vocab.length ? Math.round((counts.mastered / vocab.length) * 100) : 0;
   document.getElementById(
     'manager-summary'
-  ).textContent = `${vocab.length} Oxford-5000-Vokabeln geladen · ${counts.mastered} gemeistert (${totalMasteryPct}%) · ${counts.learning} am Lernen`;
+  ).textContent = `${vocab.length} Oxford-5000-Vokabeln geladen · ${counts.mastered} gemeistert (${totalMasteryPct}%) · ${counts.loop} im Daily Loop`;
 
   const resetBtn = document.getElementById('reset-mastered-btn');
   resetBtn.classList.toggle('hidden', counts.mastered === 0);
@@ -2194,6 +2202,7 @@ function renderManager() {
   // Status Filter Tabs
   const statuses = [
     { id: 'all', label: 'Alle' },
+    { id: 'loop', label: '🔁 Daily Loop' },
     { id: 'new', label: 'Neu' },
     { id: 'learning', label: 'Am Lernen' },
     { id: 'active', label: '🎯 Aktiv' },
@@ -2223,7 +2232,9 @@ function renderManager() {
   const filtered = vocab.filter((w) => {
     const entry = state.progress[w.id];
     const st = entry?.status || 'new';
-    if (ui.managerStatus === 'hard') {
+    if (ui.managerStatus === 'loop') {
+      if (!(typeof dailyLoopController !== 'undefined' && dailyLoopController.isOptedIn(w.id))) return false;
+    } else if (ui.managerStatus === 'hard') {
       if (!((entry?.timesAgain || 0) > 0 && st !== 'mastered')) return false;
     } else if (ui.managerStatus === 'active') {
       if (entry?.vocabScope !== 'active') return false;
@@ -2284,6 +2295,15 @@ function renderManager() {
     );
     markActiveBtn.textContent = `🎯 Alle als Aktiv (${notYetActive})`;
   }
+  const addLoopBtn = document.getElementById('add-filtered-loop-btn');
+  if (addLoopBtn && typeof dailyLoopController !== 'undefined') {
+    const notYetLoop = filtered.filter((w) => !dailyLoopController.isOptedIn(w.id)).length;
+    addLoopBtn.classList.toggle(
+      'hidden',
+      !hasCustomFilter || filtered.length === 0 || ui.managerStatus === 'loop' || notYetLoop === 0
+    );
+    addLoopBtn.textContent = `🔁 Gefilterte in Loop (${Math.min(notYetLoop, 30)})`;
+  }
   const clearFiltersBtn = document.getElementById('clear-filters-btn');
   if (clearFiltersBtn) {
     clearFiltersBtn.classList.toggle('hidden', !hasCustomFilter);
@@ -2333,6 +2353,20 @@ function renderManager() {
                 </div>
               </div>
               <div class="btn-row">
+                <button
+                  type="button"
+                  class="btn btn-sm ${
+                    typeof dailyLoopController !== 'undefined' && dailyLoopController.isOptedIn(w.id)
+                      ? 'btn-primary'
+                      : 'btn-secondary'
+                  } loop-row-btn"
+                  data-id="${escapeHtml(w.id)}"
+                  title="Extra gewollte Vokabel in deinen täglichen Closed-Loop aufnehmen oder entfernen"
+                >${
+                  typeof dailyLoopController !== 'undefined' && dailyLoopController.isOptedIn(w.id)
+                    ? '🔁 Im Loop'
+                    : '+ In Loop'
+                }</button>
                 <button
                   type="button"
                   class="btn btn-sm ${
@@ -2405,6 +2439,14 @@ function renderManager() {
   document.getElementById('load-more-words-btn')?.addEventListener('click', () => {
     ui.managerVisibleCount += 40;
     renderManager();
+  });
+
+  listEl.querySelectorAll('.loop-row-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      dailyLoopController.toggleOptIn(btn.dataset.id);
+      renderManager();
+      renderHeaderStats();
+    });
   });
 
   listEl.querySelectorAll('.scope-row-btn').forEach((btn) => {
@@ -3219,6 +3261,126 @@ const dopamineFeedController = createDopamineFeedController({
   showToast,
 });
 
+function collectUnifiedBackupSnapshot() {
+  let abiturProgress = null;
+  try {
+    const rawAbi = localStorage.getItem('oxford5000_abitur_progress_v1');
+    if (rawAbi) abiturProgress = JSON.parse(rawAbi);
+  } catch {
+    // ignore
+  }
+  return {
+    schemaVersion: 2,
+    exportedAt: new Date().toISOString(),
+    progress: state.progress,
+    customWords: state.customWords,
+    customMnemonics: state.customMnemonics || {},
+    recentTriage: state.recentTriage || [],
+    streak: state.streak,
+    abiturProgress,
+    antiShelfHelp: antiShelfHelpController.getSnapshot(),
+    dopamineFeed: dopamineFeedController.getSnapshot(),
+    dailyLoop: dailyLoopController.getSnapshot(),
+  };
+}
+
+function applyUnifiedBackupSnapshot(parsed, sourceLabel = 'Backup') {
+  if (!parsed || typeof parsed !== 'object') return;
+  if (parsed.progress && typeof parsed.progress === 'object') {
+    state.progress = { ...state.progress, ...parsed.progress };
+  }
+  if (Array.isArray(parsed.customWords)) {
+    const ids = new Set(state.customWords.map((w) => w.id));
+    for (const cw of parsed.customWords) {
+      if (cw?.id && !ids.has(cw.id)) state.customWords.push(cw);
+    }
+  }
+  if (parsed.customMnemonics && typeof parsed.customMnemonics === 'object') {
+    state.customMnemonics = {
+      ...(state.customMnemonics || {}),
+      ...parsed.customMnemonics,
+    };
+  }
+  if (Array.isArray(parsed.recentTriage)) {
+    state.recentTriage = parsed.recentTriage;
+  }
+  if (parsed.streak) state.streak = parsed.streak;
+  if (parsed.abiturProgress && typeof parsed.abiturProgress === 'object') {
+    localStorage.setItem('oxford5000_abitur_progress_v1', JSON.stringify(parsed.abiturProgress));
+    abiturController.reloadFromStorage();
+  }
+  if (parsed.antiShelfHelp && typeof parsed.antiShelfHelp === 'object') {
+    antiShelfHelpController.loadSnapshot(parsed.antiShelfHelp);
+  }
+  if (parsed.dopamineFeed && typeof parsed.dopamineFeed === 'object') {
+    dopamineFeedController.loadSnapshot(parsed.dopamineFeed);
+  }
+  if (parsed.dailyLoop && typeof parsed.dailyLoop === 'object') {
+    dailyLoopController.loadSnapshot(parsed.dailyLoop);
+  }
+  persistState();
+  ensureDailyDeck(true);
+  renderAll();
+  dailyLoopController.syncSamsungWidget();
+  updateRouterStatus('Lernstand erfolgreich wiederhergestellt', 1, [`Geladen aus ${sourceLabel}`]);
+}
+
+const backupSyncController = createBackupSyncController({
+  collectFullSnapshot: collectUnifiedBackupSnapshot,
+  applyFullSnapshot: applyUnifiedBackupSnapshot,
+  hasMeaningfulLocalProgress: () => {
+    const pCount = Object.keys(state.progress || {}).length;
+    const loopCount = dailyLoopController.getStats().optedInCount;
+    return pCount > 0 || loopCount > 0 || (state.customWords?.length || 0) > 0;
+  },
+  showToast,
+  updateRouterStatus,
+});
+
+const dailyLoopController = createDailyLoopController({
+  getAllVocab,
+  onSpeakWord: (text, lang) => {
+    if (typeof window !== 'undefined' && window.AndroidTTS?.speak) {
+      window.AndroidTTS.speak(String(text || ''), lang || 'en-GB');
+      return;
+    }
+    routeTTS(text, { ...state.settings, speechLang: lang || state.settings.speechLang }).catch(() => {});
+  },
+  onStartPodcast: (items) => {
+    vocabPodcastController.launchWithCustomItems(items);
+    ui.activeTab = 'podcast';
+    renderAll();
+  },
+  onGoToWordList: () => {
+    ui.activeTab = 'manager';
+    renderAll();
+  },
+  onAutoSaveBackup: (opts) => backupSyncController.saveLearningState(opts),
+  showToast,
+  onStateChanged: () => renderHeaderStats(),
+});
+
+const vocabPodcastController = createVocabPodcastController({
+  getAllVocab,
+  getUserProgress: () => state.progress || {},
+  getDailyLoopItems: () => dailyLoopController.getTodayLoopItems(),
+  getAllLoopItems: () => dailyLoopController.getOptedInItems(),
+  getSettings: () => state.settings,
+  onPodcastCompleted: () => dailyLoopController.markPodcastListened(),
+  showToast,
+});
+
+if (typeof window !== 'undefined') {
+  window.__openAppTab = (tabName) => {
+    const allowed = new Set(['daily', 'triage', 'folders', 'manager', 'loop', 'podcast', 'abitur', 'feed']);
+    if (allowed.has(tabName)) {
+      ui.activeTab = tabName;
+      stopAllAudio();
+      renderAll();
+    }
+  };
+}
+
 function renderAll() {
   renderHeaderStats();
   if (ui.activeTab !== 'abitur') {
@@ -3229,6 +3391,9 @@ function renderAll() {
   }
   if (ui.activeTab !== 'feed') {
     dopamineFeedController.stop();
+  }
+  if (ui.activeTab !== 'podcast') {
+    vocabPodcastController.stop();
   }
   if (ui.activeTab !== 'daily') {
     stopMicRecognition();
@@ -3255,6 +3420,10 @@ function renderAll() {
     renderFolders();
   } else if (ui.activeTab === 'manager') {
     renderManager();
+  } else if (ui.activeTab === 'loop') {
+    dailyLoopController.render(document.getElementById('loop-stage'));
+  } else if (ui.activeTab === 'podcast') {
+    vocabPodcastController.render(document.getElementById('podcast-stage'));
   } else if (ui.activeTab === 'abitur') {
     abiturController.render();
   } else if (ui.activeTab === 'feed') {
@@ -4257,78 +4426,32 @@ function wireStaticEvents() {
   });
   document.getElementById('run-fallback-test-btn').addEventListener('click', runFallbackDiagnostics);
 
+  document.getElementById('quick-save-progress-btn')?.addEventListener('click', () => {
+    backupSyncController.saveLearningState({ silent: false, downloadInBrowser: true });
+  });
+
+  document.getElementById('add-filtered-loop-btn')?.addEventListener('click', () => {
+    const ids = (ui.lastFilteredIds || []).filter((id) => !dailyLoopController.isOptedIn(id)).slice(0, 30);
+    dailyLoopController.bulkAddToLoop(ids);
+    renderManager();
+    renderHeaderStats();
+  });
+
   document.getElementById('export-progress-btn').addEventListener('click', () => {
-    let abiturProgress = null;
-    try {
-      const rawAbi = localStorage.getItem('oxford5000_abitur_progress_v1');
-      if (rawAbi) abiturProgress = JSON.parse(rawAbi);
-    } catch {
-      // ignore
-    }
-    const backup = {
-      exportedAt: new Date().toISOString(),
-      progress: state.progress,
-      customWords: state.customWords,
-      customMnemonics: state.customMnemonics || {},
-      recentTriage: state.recentTriage || [],
-      streak: state.streak,
-      abiturProgress,
-      antiShelfHelp: antiShelfHelpController.getSnapshot(),
-      dopamineFeed: dopamineFeedController.getSnapshot(),
-    };
-    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `oxford5000-progress-backup-${getTodayKey()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('💾 Komplettes Backup (Vokabeln + Abitur-Katalog) gespeichert');
+    backupSyncController.saveLearningState({ silent: false, downloadInBrowser: true });
   });
 
   const progressFileInput = document.getElementById('import-progress-file');
   document.getElementById('import-progress-btn').addEventListener('click', () => {
-    progressFileInput.click();
+    backupSyncController.triggerLoadFromBackup(progressFileInput);
   });
   progressFileInput.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
       const parsed = JSON.parse(await file.text());
-      if (parsed?.progress && typeof parsed.progress === 'object') {
-        state.progress = { ...state.progress, ...parsed.progress };
-      }
-      if (Array.isArray(parsed?.customWords)) {
-        const ids = new Set(state.customWords.map((w) => w.id));
-        for (const cw of parsed.customWords) {
-          if (cw?.id && !ids.has(cw.id)) state.customWords.push(cw);
-        }
-      }
-      if (parsed?.customMnemonics && typeof parsed.customMnemonics === 'object') {
-        state.customMnemonics = {
-          ...(state.customMnemonics || {}),
-          ...parsed.customMnemonics,
-        };
-      }
-      if (Array.isArray(parsed?.recentTriage)) {
-        state.recentTriage = parsed.recentTriage;
-      }
-      if (parsed?.streak) state.streak = parsed.streak;
-      if (parsed?.abiturProgress && typeof parsed.abiturProgress === 'object') {
-        localStorage.setItem('oxford5000_abitur_progress_v1', JSON.stringify(parsed.abiturProgress));
-        abiturController.reloadFromStorage();
-      }
-      if (parsed?.antiShelfHelp && typeof parsed.antiShelfHelp === 'object') {
-        antiShelfHelpController.loadSnapshot(parsed.antiShelfHelp);
-      }
-      if (parsed?.dopamineFeed && typeof parsed.dopamineFeed === 'object') {
-        dopamineFeedController.loadSnapshot(parsed.dopamineFeed);
-      }
-      persistState();
-      ensureDailyDeck(true);
-      renderAll();
-      updateRouterStatus('Backup erfolgreich wiederhergestellt', 1, [`Geladen aus ${file.name}`]);
-      showToast('📂 Backup inkl. Abitur-Katalog wiederhergestellt');
+      applyUnifiedBackupSnapshot(parsed, file.name);
+      showToast('📂 Backup inkl. Daily Loop & Abitur-Katalog wiederhergestellt');
     } catch (err) {
       updateRouterStatus(`Backup-Fehler: ${err.message}`, 3, [err.message]);
     } finally {
@@ -4635,7 +4758,23 @@ async function init() {
     }
 
     ensureDailyDeck(false);
+
+    // Honor deep-link tab when launched from the Samsung One UI Home-Screen Widget (?tab=loop or ?tab=podcast)
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const deepTab = params.get('tab') || (window.location.hash || '').replace(/^#/, '');
+      if (['daily', 'triage', 'folders', 'manager', 'loop', 'podcast', 'abitur', 'feed'].includes(deepTab)) {
+        ui.activeTab = deepTab;
+      }
+    } catch {
+      // ignore
+    }
+
+    // Auto-restore saved learning state if this is a fresh/newly installed app
+    await backupSyncController.tryAutoRestoreOnStartup().catch(() => {});
+
     renderAll();
+    dailyLoopController.syncSamsungWidget();
   } catch (err) {
     document.getElementById('daily-stage').innerHTML = `
       <div class="card state-card">
