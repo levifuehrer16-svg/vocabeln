@@ -3,15 +3,23 @@ package com.vocabeln.app;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.AssetManager;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
@@ -23,9 +31,14 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
+import org.json.JSONObject;
+
 import java.io.BufferedInputStream;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -43,6 +56,8 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
     private static final int PREFERRED_PORT = 18509;
     private static final int REQ_RECORD_AUDIO = 1001;
+    private static final int REQ_PICK_BACKUP = 1002;
+    private static final String BACKUP_FILENAME = "Vocabeln_Lernstand.json";
 
     private WebView webView;
     private LocalAssetServer localServer;
@@ -62,13 +77,33 @@ public class MainActivity extends Activity {
             getWindow().setNavigationBarColor(Color.parseColor("#0A0F1E"));
         }
 
-        // Start native Android TextToSpeech engine (works 100% offline for FR / EN / DE)
+        // Start native Android TextToSpeech engine (100% offline for DE / EN / FR + Podcast callbacks)
         textToSpeech = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
                 ttsReady = true;
                 try {
                     textToSpeech.setLanguage(Locale.forLanguageTag("fr-FR"));
                     textToSpeech.setSpeechRate(0.95f);
+                    textToSpeech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                        @Override
+                        public void onStart(String utteranceId) {
+                        }
+
+                        @Override
+                        public void onDone(String utteranceId) {
+                            notifyJsTtsDone(utteranceId);
+                        }
+
+                        @Override
+                        public void onError(String utteranceId) {
+                            notifyJsTtsDone(utteranceId);
+                        }
+
+                        @Override
+                        public void onError(String utteranceId, int errorCode) {
+                            notifyJsTtsDone(utteranceId);
+                        }
+                    });
                 } catch (Exception ignored) {
                 }
             }
@@ -112,7 +147,10 @@ public class MainActivity extends Activity {
         settings.setDisplayZoomControls(false);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
 
+        // Expose native Android bridges to the V2 web app
         webView.addJavascriptInterface(new AndroidTtsBridge(), "AndroidTTS");
+        webView.addJavascriptInterface(new AndroidBackupBridge(), "AndroidBackup");
+        webView.addJavascriptInterface(new AndroidWidgetBridge(), "AndroidWidget");
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -123,7 +161,6 @@ public class MainActivity extends Activity {
                 if ("127.0.0.1".equals(host) || "localhost".equals(host)) {
                     return false;
                 }
-                // Open external links (e.g., Google Calendar deep links) in system browser/app
                 try {
                     Intent intent = new Intent(Intent.ACTION_VIEW, uri);
                     startActivity(intent);
@@ -161,7 +198,69 @@ public class MainActivity extends Activity {
         });
 
         if (actualPort > 0) {
-            webView.loadUrl("http://127.0.0.1:" + actualPort + "/index.html");
+            String initialTab = extractRequestedTab(getIntent());
+            String query = (initialTab != null && !initialTab.isEmpty()) ? ("?tab=" + initialTab) : "";
+            webView.loadUrl("http://127.0.0.1:" + actualPort + "/index.html" + query);
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String tab = extractRequestedTab(intent);
+        if (tab != null && !tab.isEmpty() && webView != null) {
+            final String safeTab = tab.replaceAll("[^a-zA-Z0-9_-]", "");
+            runOnUiThread(() -> {
+                if (webView != null) {
+                    webView.evaluateJavascript("window.__openAppTab && window.__openAppTab('" + safeTab + "');", null);
+                }
+            });
+        }
+    }
+
+    private String extractRequestedTab(Intent intent) {
+        if (intent == null) return null;
+        return intent.getStringExtra(VocabelnWidgetProvider.EXTRA_OPEN_TAB);
+    }
+
+    private void notifyJsTtsDone(final String utteranceId) {
+        if (utteranceId == null || webView == null) return;
+        final String safeId = utteranceId.replaceAll("[^a-zA-Z0-9_-]", "");
+        runOnUiThread(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(
+                        "window.__onAndroidTtsDone && window.__onAndroidTtsDone('" + safeId + "');",
+                        null
+                );
+            }
+        });
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_PICK_BACKUP && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            Uri uri = data.getData();
+            try (InputStream in = getContentResolver().openInputStream(uri);
+                 ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                if (in != null) {
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) != -1) bos.write(buf, 0, n);
+                    final String json = new String(bos.toByteArray(), StandardCharsets.UTF_8);
+                    final String jsArg = JSONObject.quote(json);
+                    runOnUiThread(() -> {
+                        if (webView != null) {
+                            webView.evaluateJavascript(
+                                    "window.__onAndroidBackupPicked && window.__onAndroidBackupPicked(" + jsArg + ");",
+                                    null
+                            );
+                        }
+                    });
+                }
+            } catch (Exception ignored) {
+            }
         }
     }
 
@@ -227,11 +326,18 @@ public class MainActivity extends Activity {
 
     /**
      * Native JavaScript bridge exposed as `window.AndroidTTS` inside the WebView.
+     * Supports single utterance playback AND chained Podcast segment callbacks.
      */
     private class AndroidTtsBridge {
         @JavascriptInterface
         public void speak(final String text, final String langTag) {
+            speakWithCallback(text, langTag, 0.95f, "vocabeln_" + System.currentTimeMillis());
+        }
+
+        @JavascriptInterface
+        public void speakWithCallback(final String text, final String langTag, final float rate, final String utteranceId) {
             if (!ttsReady || textToSpeech == null || text == null || text.trim().isEmpty()) {
+                notifyJsTtsDone(utteranceId);
                 return;
             }
             runOnUiThread(() -> {
@@ -240,22 +346,23 @@ public class MainActivity extends Activity {
                     Locale locale = Locale.forLanguageTag(safeLang);
                     int avail = textToSpeech.setLanguage(locale);
                     if (avail == TextToSpeech.LANG_MISSING_DATA || avail == TextToSpeech.LANG_NOT_SUPPORTED) {
-                        if (safeLang.toLowerCase(Locale.ROOT).startsWith("fr")) {
+                        String lower = safeLang.toLowerCase(Locale.ROOT);
+                        if (lower.startsWith("fr")) {
                             textToSpeech.setLanguage(Locale.FRENCH);
-                        } else if (safeLang.toLowerCase(Locale.ROOT).startsWith("de")) {
+                        } else if (lower.startsWith("de")) {
                             textToSpeech.setLanguage(Locale.GERMAN);
                         } else {
                             textToSpeech.setLanguage(Locale.UK);
                         }
                     }
-                    textToSpeech.setSpeechRate(0.95f);
-                    textToSpeech.speak(
-                            text,
-                            TextToSpeech.QUEUE_FLUSH,
-                            null,
-                            "vocabeln_" + System.currentTimeMillis()
-                    );
+                    float safeRate = Math.max(0.65f, Math.min(1.5f, rate > 0 ? rate : 0.95f));
+                    textToSpeech.setSpeechRate(safeRate);
+                    String uid = (utteranceId == null || utteranceId.isEmpty())
+                            ? ("vocabeln_" + System.currentTimeMillis())
+                            : utteranceId;
+                    textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, null, uid);
                 } catch (Exception ignored) {
+                    notifyJsTtsDone(utteranceId);
                 }
             });
         }
@@ -278,8 +385,159 @@ public class MainActivity extends Activity {
     }
 
     /**
+     * Native JavaScript bridge exposed as `window.AndroidWidget`.
+     * Pushes live Daily Loop words and streak to the Samsung One UI Home-Screen Widget.
+     */
+    private class AndroidWidgetBridge {
+        @JavascriptInterface
+        public void updateWidget(String word, String translation, String progressText, String wordsJson) {
+            try {
+                SharedPreferences prefs = getSharedPreferences(VocabelnWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
+                prefs.edit()
+                        .putString(VocabelnWidgetProvider.KEY_WORD, word != null ? word : "Vocabeln V2")
+                        .putString(VocabelnWidgetProvider.KEY_TRANSLATION, translation != null ? translation : "")
+                        .putString(VocabelnWidgetProvider.KEY_PROGRESS, progressText != null ? progressText : "Daily Loop")
+                        .putString(VocabelnWidgetProvider.KEY_WORDS_JSON, wordsJson != null ? wordsJson : "[]")
+                        .putInt(VocabelnWidgetProvider.KEY_WORD_INDEX, 0)
+                        .apply();
+                VocabelnWidgetProvider.updateAllWidgets(MainActivity.this);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    /**
+     * Native JavaScript bridge exposed as `window.AndroidBackup`.
+     * Writes `Vocabeln_Lernstand.json` into Android's shared Downloads folder (`MediaStore.Downloads`)
+     * so a newly installed app can automatically discover & restore the saved learning progress.
+     */
+    private class AndroidBackupBridge {
+        @JavascriptInterface
+        public String saveSnapshot(String jsonContent) {
+            JSONObject res = new JSONObject();
+            try {
+                byte[] bytes = jsonContent.getBytes(StandardCharsets.UTF_8);
+                String location = "App-Speicher";
+
+                // 1. Save into public Downloads/Vocabeln_Lernstand.json via MediaStore (Android 10+ / API 29+, zero permissions!)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentResolver cr = getContentResolver();
+                    Uri collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                    // Remove previous file with exact name owned by app so it updates cleanly in place
+                    try {
+                        cr.delete(collection, MediaStore.MediaColumns.DISPLAY_NAME + "=?", new String[]{BACKUP_FILENAME});
+                    } catch (Exception ignored) {
+                    }
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, BACKUP_FILENAME);
+                    values.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
+                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    Uri itemUri = cr.insert(collection, values);
+                    if (itemUri != null) {
+                        try (OutputStream out = cr.openOutputStream(itemUri, "wt")) {
+                            if (out != null) {
+                                out.write(bytes);
+                                out.flush();
+                                location = "Downloads/" + BACKUP_FILENAME;
+                            }
+                        }
+                    }
+                }
+
+                // 2. Also keep an app-external fallback copy
+                File extDir = getExternalFilesDir(null);
+                if (extDir != null) {
+                    File f = new File(extDir, BACKUP_FILENAME);
+                    try (FileOutputStream fos = new FileOutputStream(f)) {
+                        fos.write(bytes);
+                        fos.flush();
+                    }
+                }
+
+                res.put("ok", true);
+                res.put("location", location);
+            } catch (Exception e) {
+                try {
+                    res.put("ok", false);
+                    res.put("error", e.getMessage());
+                } catch (Exception ignored) {
+                }
+            }
+            return res.toString();
+        }
+
+        @JavascriptInterface
+        public String readLatestSnapshot() {
+            // 1. Try MediaStore Downloads first (survives uninstall & visible to fresh install!)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentResolver cr = getContentResolver();
+                String[] projection = new String[]{MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_MODIFIED};
+                String selection = MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?";
+                String[] args = new String[]{"Vocabeln_Lernstand%.json"};
+                try (Cursor cursor = cr.query(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        projection,
+                        selection,
+                        args,
+                        MediaStore.MediaColumns.DATE_MODIFIED + " DESC"
+                )) {
+                    if (cursor != null && cursor.moveToFirst()) {
+                        long id = cursor.getLong(0);
+                        Uri uri = Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, String.valueOf(id));
+                        try (InputStream in = cr.openInputStream(uri);
+                             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                            if (in != null) {
+                                byte[] buf = new byte[16384];
+                                int n;
+                                while ((n = in.read(buf)) != -1) bos.write(buf, 0, n);
+                                String text = new String(bos.toByteArray(), StandardCharsets.UTF_8);
+                                if (text.trim().startsWith("{")) {
+                                    return text;
+                                }
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+
+            // 2. Fallback to app-external directory
+            try {
+                File extDir = getExternalFilesDir(null);
+                if (extDir != null) {
+                    File f = new File(extDir, BACKUP_FILENAME);
+                    if (f.exists() && f.length() > 2) {
+                        try (FileInputStream fis = new FileInputStream(f);
+                             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                            byte[] buf = new byte[16384];
+                            int n;
+                            while ((n = fis.read(buf)) != -1) bos.write(buf, 0, n);
+                            return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+            return "";
+        }
+
+        @JavascriptInterface
+        public void openBackupPicker() {
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                    intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "text/plain", "*/*"});
+                    startActivityForResult(intent, REQ_PICK_BACKUP);
+                } catch (Exception ignored) {
+                }
+            });
+        }
+    }
+
+    /**
      * Lightweight loopback HTTP server (127.0.0.1) serving bundled PWA assets from `assets/www/`.
-     * Enables full ES Modules, fetch(), localStorage persistence, and zero file:// CORS issues.
      */
     private static class LocalAssetServer {
         private final AssetManager assets;
@@ -351,7 +609,6 @@ public class MainActivity extends Activity {
                 String method = parts[0].toUpperCase(Locale.ROOT);
                 String rawTarget = parts[1];
 
-                // Consume headers
                 int contentLength = 0;
                 String line;
                 while ((line = reader.readLine()) != null && !line.isEmpty()) {
@@ -373,14 +630,12 @@ public class MainActivity extends Activity {
                     }
                 }
 
-                // Strip query string (?v=...) and decode URL path
                 int qIdx = rawTarget.indexOf('?');
                 String cleanPath = qIdx >= 0 ? rawTarget.substring(0, qIdx) : rawTarget;
                 cleanPath = URLDecoder.decode(cleanPath, "UTF-8");
 
                 OutputStream out = s.getOutputStream();
 
-                // Lightweight local API endpoints for offline APK compatibility
                 if ("POST".equals(method) && "/api/feed/telemetry".equals(cleanPath)) {
                     sendResponse(out, 200, "OK", "application/json; charset=utf-8",
                             "{\"ok\":true,\"offline\":true}".getBytes(StandardCharsets.UTF_8));

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Vocabeln V2</string>
+    <string name="widget_description">Zeigt deine nächste Daily-Loop-Vokabel, deinen Streak und startet Loop oder Podcast direkt vom Startbildschirm.</string>
+</resources>

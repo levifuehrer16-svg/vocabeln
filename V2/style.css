@@ -4469,3 +4469,301 @@ kbd {
     font-size: 0.96rem;
   }
 }
+
+/* ============================================================================
+   DAILY CLOSED-LOOP & TTS VOKABEL-PODCAST STUDIO (V2.1)
+   ============================================================================ */
+.dl-shell,
+.pod-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.dl-kicker {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--primary, #6366f1);
+}
+
+.dl-steps-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.9rem;
+}
+
+@media (max-width: 680px) {
+  .dl-steps-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.dl-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 14px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.25));
+  background: var(--surface-2, rgba(148, 163, 184, 0.08));
+  font-size: 0.84rem;
+}
+
+.dl-step span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  background: rgba(99, 102, 241, 0.16);
+  color: var(--primary, #6366f1);
+  margin-bottom: 0.2rem;
+}
+
+.dl-step.done {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.1);
+}
+
+.dl-step.done span {
+  background: #10b981;
+  color: #fff;
+}
+
+.dl-step.active {
+  border-color: rgba(99, 102, 241, 0.55);
+}
+
+.dl-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+}
+
+.dl-progress-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+
+.dl-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6366f1, #10b981);
+  transition: width 0.28s ease;
+}
+
+.dl-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.9rem;
+}
+
+.dl-flashcard {
+  text-align: center;
+  padding: 2rem 1.25rem;
+  border-radius: 18px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.25));
+  background: var(--surface-2, rgba(99, 102, 241, 0.05));
+}
+
+.dl-prompt-label {
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.72;
+  margin-bottom: 0.5rem;
+}
+
+.dl-prompt-word {
+  font-size: clamp(1.6rem, 4vw, 2.3rem);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.dl-answer-box {
+  margin-top: 1.2rem;
+  padding-top: 1rem;
+  border-top: 1px dashed var(--border, rgba(148, 163, 184, 0.35));
+}
+
+.dl-answer-main {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--primary, #6366f1);
+}
+
+.dl-answer-example {
+  margin: 0.45rem 0 0;
+  font-style: italic;
+  font-size: 0.94rem;
+}
+
+.dl-rate-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+}
+
+@media (max-width: 600px) {
+  .dl-rate-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dl-empty,
+.dl-complete-card {
+  text-align: center;
+  padding: 2rem 1.25rem;
+}
+
+.dl-bottom-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (max-width: 760px) {
+  .dl-bottom-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dl-quick-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.dl-quick-add-form input {
+  width: 100%;
+  padding: 0.58rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.3));
+  background: var(--surface, transparent);
+  color: inherit;
+}
+
+.dl-opted-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.dl-opted-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 12px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.22));
+  background: var(--surface-2, rgba(148, 163, 184, 0.06));
+  font-size: 0.88rem;
+}
+
+.pod-config-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.9rem;
+}
+
+@media (max-width: 760px) {
+  .pod-config-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pod-player-card {
+  background: linear-gradient(145deg, rgba(99, 102, 241, 0.1), rgba(16, 185, 129, 0.06));
+}
+
+.pod-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.65rem;
+}
+
+.pod-now-label {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--primary, #6366f1);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.pod-now-text {
+  font-size: 1.12rem;
+  font-weight: 600;
+  line-height: 1.45;
+  margin-top: 0.3rem;
+}
+
+.pod-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+
+.pod-transcript-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.pod-seg-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 0.18rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 12px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.22));
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  width: 100%;
+}
+
+.pod-seg-row.active {
+  border-color: var(--primary, #6366f1);
+  background: rgba(99, 102, 241, 0.14);
+}
+
+.pod-seg-tag {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--primary, #6366f1);
+}
+
+.pod-seg-text {
+  font-size: 0.88rem;
+  line-height: 1.4;
+}

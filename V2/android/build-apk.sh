@@ -19,7 +19,7 @@ D8="${BUILD_TOOLS}/d8"
 ZIPALIGN="${BUILD_TOOLS}/zipalign"
 APKSIGNER="${BUILD_TOOLS}/apksigner"
 
-echo "=== Vocabeln V2 Android APK Builder ==="
+echo "=== Vocabeln V2.1 Android APK Builder ==="
 echo "V2 dir:      ${V2_DIR}"
 echo "Android SDK: ${ANDROID_SDK}"
 
@@ -38,7 +38,7 @@ cp "${V2_DIR}/icons/icon-512.png" "${SCRIPT_DIR}/res/mipmap-xxxhdpi/ic_launcher.
 cp "${V2_DIR}/icons/icon-192.png" "${SCRIPT_DIR}/res/mipmap-xhdpi/ic_launcher.png"
 
 # 2. Bundle all runtime web assets into build/assets/www/
-echo "[1/7] Staging V2 web assets..."
+echo "[1/7] Staging V2.1 web assets..."
 WEB_FILES=(
   "index.html"
   "style.css"
@@ -47,6 +47,8 @@ WEB_FILES=(
   "abitur-tasks.json"
   "ai-router.js"
   "anti-shelf-help.js"
+  "backup-sync.js"
+  "daily-loop.js"
   "dopamine-feed.js"
   "feed-recommender.js"
   "feed-schema-data.js"
@@ -56,6 +58,7 @@ WEB_FILES=(
   "french-grammar.js"
   "manifest.webmanifest"
   "sw.js"
+  "vocab-podcast.js"
   "vocab.json"
 )
 for f in "${WEB_FILES[@]}"; do
@@ -67,7 +70,7 @@ cp -r "${V2_DIR}/data" "${ASSETS_WWW}/data"
 cp -r "${V2_DIR}/icons" "${ASSETS_WWW}/icons"
 
 # 3. Compile Android resources with aapt2
-echo "[2/7] Compiling Android resources..."
+echo "[2/7] Compiling Android resources (incl. Samsung Widget layouts)..."
 "${AAPT2}" compile --dir "${SCRIPT_DIR}/res" -o "${BUILD_DIR}/compiled_res/res.zip"
 
 # 4. Link resources & assets into base APK + generate R.java
@@ -79,19 +82,20 @@ echo "[3/7] Linking resources and bundling assets..."
   --java "${BUILD_DIR}/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 35 \
-  --version-code 2 \
-  --version-name "2.0.0" \
+  --version-code 3 \
+  --version-name "2.1.0" \
   -o "${BUILD_DIR}/unaligned.apk" \
   "${BUILD_DIR}/compiled_res/res.zip"
 
-# 5. Compile Java sources
-echo "[4/7] Compiling MainActivity.java..."
+# 5. Compile Java sources (MainActivity + Samsung Widget Provider)
+echo "[4/7] Compiling MainActivity.java & VocabelnWidgetProvider.java..."
 javac \
   --release 11 \
   -Xlint:all \
   -classpath "${PLATFORM_JAR}" \
   -d "${BUILD_DIR}/classes" \
   "${BUILD_DIR}/gen/com/vocabeln/app/R.java" \
+  "${SCRIPT_DIR}/src/com/vocabeln/app/VocabelnWidgetProvider.java" \
   "${SCRIPT_DIR}/src/com/vocabeln/app/MainActivity.java"
 
 # 6. Convert Java bytecode to Dalvik Executable (classes.dex)
@@ -110,15 +114,20 @@ done < <(find "${BUILD_DIR}/classes" -name '*.class' -print0)
 # Inject classes.dex into unaligned APK
 (cd "${BUILD_DIR}/dex" && zip -q -u "${BUILD_DIR}/unaligned.apk" classes.dex)
 
-# 7. Align APK and sign with v2/v3 APK signature scheme
+# 7. Align APK and sign with persistent keystore so future updates install in-place without losing progress
 echo "[6/7] Aligning APK..."
 "${ZIPALIGN}" -f -p 4 "${BUILD_DIR}/unaligned.apk" "${BUILD_DIR}/aligned.apk"
 
-KEYSTORE_PATH="/tmp/vocabeln-v2-signing.keystore"
+KEYSTORE_PATH="${VOCABELN_KEYSTORE_PATH:-${HOME}/.vocabeln-v2-signing.keystore}"
+LEGACY_KEYSTORE="/tmp/vocabeln-v2-signing.keystore"
+if [[ ! -f "${KEYSTORE_PATH}" && -f "${LEGACY_KEYSTORE}" ]]; then
+  cp "${LEGACY_KEYSTORE}" "${KEYSTORE_PATH}"
+fi
+
 KEY_ALIAS="vocabeln_v2"
 KEY_PASS="vocabeln2026"
 if [[ ! -f "${KEYSTORE_PATH}" ]]; then
-  echo "Generating self-signed Android signing keystore..."
+  echo "Generating persistent self-signed Android signing keystore at ${KEYSTORE_PATH}..."
   keytool -genkeypair \
     -v \
     -keystore "${KEYSTORE_PATH}" \
@@ -131,7 +140,7 @@ if [[ ! -f "${KEYSTORE_PATH}" ]]; then
     -dname "CN=Vocabeln V2, OU=App, O=Vocabeln, L=Munich, ST=Bavaria, C=DE" >/dev/null 2>&1
 fi
 
-echo "[7/7] Signing APK (v1 + v2 + v3)..."
+echo "[7/7] Signing APK (v2 + v3)..."
 "${APKSIGNER}" sign \
   --ks "${KEYSTORE_PATH}" \
   --ks-key-alias "${KEY_ALIAS}" \
@@ -143,5 +152,5 @@ echo "[7/7] Signing APK (v1 + v2 + v3)..."
 rm -f "${OUT_APK}.idsig"
 
 echo ""
-echo "✅ APK built & signed successfully: ${OUT_APK}"
+echo "✅ APK v2.1.0 built & signed successfully: ${OUT_APK}"
 ls -lh "${OUT_APK}"

@@ -1,0 +1,283 @@
+[
+  {
+    "id": "f-root",
+    "name": "Oxford 5000",
+    "parentId": null,
+    "icon": "📚"
+  },
+  {
+    "id": "f-a1",
+    "name": "A1 · Grundlagen",
+    "parentId": "f-root",
+    "icon": "🟢",
+    "matchLevel": "A1"
+  },
+  {
+    "id": "f-a2",
+    "name": "A2 · Aufbau",
+    "parentId": "f-root",
+    "icon": "🔵",
+    "matchLevel": "A2"
+  },
+  {
+    "id": "f-b1",
+    "name": "B1 · Mittelstufe",
+    "parentId": "f-root",
+    "icon": "🟣",
+    "matchLevel": "B1"
+  },
+  {
+    "id": "f-b2",
+    "name": "B2 · Oberstufe",
+    "parentId": "f-root",
+    "icon": "🟠",
+    "matchLevel": "B2"
+  },
+  {
+    "id": "f-c1",
+    "name": "C1 · Abitur & Akademie",
+    "parentId": "f-root",
+    "icon": "🔴",
+    "matchLevel": "C1"
+  },
+  {
+    "id": "f-a1-home",
+    "name": "Alltag & Zuhause",
+    "parentId": "f-a1",
+    "icon": "🏠",
+    "matchLevel": "A1",
+    "isLevelDefault": true
+  },
+  {
+    "id": "f-a1-food",
+    "name": "Essen & Trinken",
+    "parentId": "f-a1",
+    "icon": "🍎",
+    "matchLevel": "A1",
+    "matchKeywords": ["food", "eat", "drink", "bread", "apple", "banana", "breakfast", "dinner", "chicken", "cookie", "garlic", "coffee", "milk", "kitchen", "fridge", "meal", "sugar", "salt", "vegetable", "fruit"]
+  },
+  {
+    "id": "f-a1-travel",
+    "name": "Reisen & Orte",
+    "parentId": "f-a1",
+    "icon": "🧭",
+    "matchLevel": "A1",
+    "matchKeywords": ["travel", "train", "bus", "city", "road", "map", "countryside", "hotel", "bridge", "airport", "journey", "ticket", "park", "street", "station", "flight", "beach", "island"]
+  },
+  {
+    "id": "f-a2-work",
+    "name": "Arbeit & Berufe",
+    "parentId": "f-a2",
+    "icon": "💼",
+    "matchLevel": "A2",
+    "matchKeywords": ["job", "work", "cashier", "carpenter", "butcher", "office", "salary", "auction", "company", "business", "interview", "career", "employer", "manager", "factory", "colleague"]
+  },
+  {
+    "id": "f-a2-culture",
+    "name": "Freizeit & Kultur",
+    "parentId": "f-a2",
+    "icon": "🎭",
+    "matchLevel": "A2",
+    "isLevelDefault": true
+  },
+  {
+    "id": "f-a2-health",
+    "name": "Gesundheit & Körper",
+    "parentId": "f-a2",
+    "icon": "🩺",
+    "matchLevel": "A2",
+    "matchKeywords": ["hospital", "doctor", "ambulance", "ankle", "cough", "bleed", "health", "medicine", "body", "beard", "sleep", "pain", "fever", "clinic", "injury", "illness", "nurse"]
+  },
+  {
+    "id": "f-b1-media",
+    "name": "Kommunikation & Medien",
+    "parentId": "f-b1",
+    "icon": "📡",
+    "matchLevel": "B1",
+    "matchKeywords": ["news", "media", "message", "speak", "chat", "talk", "report", "headline", "write", "email", "censor", "comment", "broadcast", "journal", "podcast", "network", "publish"]
+  },
+  {
+    "id": "f-b1-society",
+    "name": "Gesellschaft & Bildung",
+    "parentId": "f-b1",
+    "icon": "🎓",
+    "matchLevel": "B1",
+    "isLevelDefault": true
+  },
+  {
+    "id": "f-b1-nature",
+    "name": "Natur & Umwelt",
+    "parentId": "f-b1",
+    "icon": "🌿",
+    "matchLevel": "B1",
+    "matchKeywords": ["climate", "forest", "river", "ocean", "nature", "plant", "animal", "energy", "weather", "environment", "green", "ecology", "species", "mountain", "valley", "wildlife"]
+  },
+  {
+    "id": "f-b1-weather",
+    "name": "Wetter & Landschaft",
+    "parentId": "f-b1-nature",
+    "icon": "🌦️",
+    "matchLevel": "B1",
+    "matchKeywords": ["wind", "ice", "sand", "raindrop", "sunshine", "grass", "storm", "glacier", "snow", "cloud", "meadow", "coast"]
+  },
+  {
+    "id": "f-b2-biz",
+    "name": "Business & Recht",
+    "parentId": "f-b2",
+    "icon": "⚖️",
+    "matchLevel": "B2",
+    "matchKeywords": ["enterprise", "budget", "fiscal", "tax", "audit", "monetary", "mortgage", "monopoly", "merchandise", "merchant", "marketplace", "manufacture", "merger"]
+  },
+  {
+    "id": "f-b2-finance",
+    "name": "Finanzen & Märkte",
+    "parentId": "f-b2-biz",
+    "icon": "💳",
+    "matchLevel": "B2",
+    "matchKeywords": ["price", "priceless", "profitable", "payable", "payment", "profit", "capital", "credit", "investment", "currency", "tariff", "inflation"]
+  },
+  {
+    "id": "f-b2-contracts",
+    "name": "Verträge",
+    "parentId": "f-b2-biz",
+    "icon": "📑",
+    "matchLevel": "B2",
+    "matchKeywords": ["contract", "treaty", "negotiation", "negotiable", "concession", "obligation", "memorandum"]
+  },
+  {
+    "id": "f-b2-clauses",
+    "name": "Klauseln",
+    "parentId": "f-b2-contracts",
+    "icon": "🔍",
+    "matchLevel": "B2",
+    "matchKeywords": ["clause", "law", "legal", "court", "exempt", "fraud", "accountable", "liability", "loophole", "litigation", "mandatory", "mandate", "jurisdiction", "arbitration", "plaintiff", "defendant", "statute", "verdict", "precedent", "breach", "indictment", "misconduct"]
+  },
+  {
+    "id": "f-b2-abstract",
+    "name": "Abstrakte Verben",
+    "parentId": "f-b2-clauses",
+    "icon": "⚡",
+    "matchLevel": "B2",
+    "matchPos": "Verb",
+    "matchKeywords": ["contract", "law", "legal", "court", "clause", "treaty", "enforce", "exempt", "fraud", "audit", "fiscal", "obligation", "violat", "abolish", "forbid", "amend", "liability", "litigation", "indemnify", "impugn", "mandate", "arbitration", "breach", "negotiate", "necessitate", "notify", "nominate", "mobilize"]
+  },
+  {
+    "id": "f-b2-pol",
+    "name": "Politik & Gesellschaft",
+    "parentId": "f-b2",
+    "icon": "🏛️",
+    "matchLevel": "B2",
+    "isLevelDefault": true
+  },
+  {
+    "id": "f-b2-demo",
+    "name": "Demokratie & Staat",
+    "parentId": "f-b2-pol",
+    "icon": "🗳️",
+    "matchLevel": "B2",
+    "matchKeywords": ["democra", "vote", "election", "parliament", "citizen", "rights", "justice", "policy", "diplomacy", "government", "ideology", "freedom", "inequality", "manifesto", "mediation", "militia", "monarch", "monarchy", "municipal", "nationalism", "nationalist", "neutrality", "nominee"]
+  },
+  {
+    "id": "f-b2-eco",
+    "name": "Umwelt & Klima",
+    "parentId": "f-b2-pol",
+    "icon": "🌍",
+    "matchLevel": "B2",
+    "matchKeywords": ["climate", "emission", "ecological", "habitat", "extinct", "conservation", "solar", "biodiv", "drought", "pollution", "degrade", "biodegradable", "marine", "migration", "moisture", "mineral"]
+  },
+  {
+    "id": "f-b2-tech",
+    "name": "Wissenschaft & Technik",
+    "parentId": "f-b2",
+    "icon": "🔬",
+    "matchLevel": "B2",
+    "matchKeywords": ["science", "tech", "digital", "data", "algorithm", "research", "lab", "energy", "nuclear", "genetic", "experiment", "analysis", "diagnose", "microbe", "microscope", "mechanical", "malfunction", "molecule", "mutate", "mutation", "navigation", "navigate", "module"]
+  },
+  {
+    "id": "f-b2-ai",
+    "name": "KI & Digitalisierung",
+    "parentId": "f-b2-tech",
+    "icon": "🤖",
+    "matchLevel": "B2",
+    "matchKeywords": ["ai", "algorithm", "digital", "data", "automation", "software", "cyber", "network", "virtual", "optical", "operational"]
+  },
+  {
+    "id": "f-b2-health",
+    "name": "Gesundheit & Ernährung",
+    "parentId": "f-b2-tech",
+    "icon": "🧬",
+    "matchLevel": "B2",
+    "matchKeywords": ["health", "obesity", "nutrient", "nutrition", "nutritious", "nurture", "medical", "diet", "therapy", "mental", "numb"]
+  },
+  {
+    "id": "f-c1-rhet",
+    "name": "Rhetorik & Analyse",
+    "parentId": "f-c1",
+    "icon": "✒️",
+    "matchLevel": "C1"
+  },
+  {
+    "id": "f-c1-arg",
+    "name": "Argumentation & Logik",
+    "parentId": "f-c1-rhet",
+    "icon": "🧠",
+    "matchLevel": "C1",
+    "matchKeywords": ["rhetor", "argument", "logic", "essay", "equivocal", "cogent", "explicate", "misconstrue", "misrepresent", "militate", "negate", "negation", "neologism", "monologue", "metaphorical"]
+  },
+  {
+    "id": "f-c1-tone",
+    "name": "Stilmittel & Ton",
+    "parentId": "f-c1-arg",
+    "icon": "🎭",
+    "matchLevel": "C1",
+    "matchKeywords": ["tone", "irony", "euphemism", "caricature", "flippant", "facetious", "histrionic", "florid", "bombastic", "diatribe", "derogatory", "melodramatic", "menacing", "mordant", "mockery", "glib", "grandiloquent", "hackneyed"]
+  },
+  {
+    "id": "f-c1-concepts",
+    "name": "Abstrakte Konzepte",
+    "parentId": "f-c1-tone",
+    "icon": "💎",
+    "matchLevel": "C1",
+    "matchKeywords": ["abstract", "concept", "paradox", "fallac", "nuance", "dissonance", "dichotomy", "conundrum", "hegemony", "complacency", "maxim", "mantra", "materialism", "metaphysics", "microcosm", "multiplicity", "nexus", "modality", "manifestation", "nihilism"]
+  },
+  {
+    "id": "f-c1-science",
+    "name": "Wissenschaftstheorie",
+    "parentId": "f-c1-concepts",
+    "icon": "🔭",
+    "matchLevel": "C1",
+    "matchKeywords": ["prognosis", "prognosticate", "proliferate", "proliferation", "hypothesis", "empirical", "theory", "axiom", "method", "quantum", "research"]
+  },
+  {
+    "id": "f-c1-ethics",
+    "name": "Ethik, Recht & Macht",
+    "parentId": "f-c1",
+    "icon": "⚖️",
+    "matchLevel": "C1",
+    "matchKeywords": ["ethic", "law", "court", "justice", "power", "regime", "despot", "authoritarian", "dissident", "exonerat", "exculpate", "culpable", "fraudulent", "embezzle", "collusion", "draconian", "sovereign", "clemency", "arbitration", "abdicate", "magistrate", "malpractice", "liability", "loophole", "litigation", "jurisdiction", "mandate", "impugn", "marginalize", "mercenary", "memorandum", "mediator", "misdemeanor", "negligence", "negligent", "nepotism", "multilateral", "multinational", "neoliberal", "militarism", "militancy", "mutiny"]
+  },
+  {
+    "id": "f-c1-diplo",
+    "name": "Diplomatie & Weltpolitik",
+    "parentId": "f-c1-ethics",
+    "icon": "🌐",
+    "matchLevel": "C1",
+    "matchKeywords": ["diplom", "treaty", "sovereign", "multilateral", "nonpartisan", "oligarchy", "sanction", "geopolit", "foreign", "embassy", "accord"]
+  },
+  {
+    "id": "f-c1-lit",
+    "name": "Literatur & Kultur",
+    "parentId": "f-c1",
+    "icon": "📖",
+    "matchLevel": "C1",
+    "isLevelDefault": true
+  },
+  {
+    "id": "f-c1-art",
+    "name": "Kunst, Poesie & Stil",
+    "parentId": "f-c1-lit",
+    "icon": "🎨",
+    "matchLevel": "C1",
+    "matchKeywords": ["poetry", "poetic", "portrait", "potpourri", "pastiche", "art", "aesthetic", "sculpture", "painting", "gallery"]
+  }
+]

@@ -52,6 +52,15 @@
             <span class="nav-tab-label">Wortliste</span>
             <span class="tab-pill subtle" id="total-pill">0</span>
           </button>
+          <button type="button" class="nav-tab" data-tab="loop">
+            <span class="nav-tab-icon" aria-hidden="true">🔁</span>
+            <span class="nav-tab-label">Loop</span>
+            <span class="tab-pill" id="loop-pill">0</span>
+          </button>
+          <button type="button" class="nav-tab" data-tab="podcast">
+            <span class="nav-tab-icon" aria-hidden="true">🎙️</span>
+            <span class="nav-tab-label">Podcast</span>
+          </button>
           <button type="button" class="nav-tab" data-tab="abitur">
             <span class="nav-tab-icon" aria-hidden="true">🎓</span>
             <span class="nav-tab-label">Abitur</span>
@@ -63,6 +72,14 @@
         </nav>
 
         <div class="topbar-actions">
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            id="quick-save-progress-btn"
+            title="Lernstand sofort in Downloads/Vocabeln_Lernstand.json speichern (neue App erkennt ihn automatisch)"
+          >
+            💾 <span class="hide-on-phone">Lernstand speichern</span>
+          </button>
           <button
             type="button"
             class="btn btn-primary btn-sm hidden pwa-install-pill"
@@ -470,6 +487,14 @@
             </button>
             <button
               type="button"
+              class="btn btn-primary btn-sm hidden"
+              id="add-filtered-loop-btn"
+              title="Alle aktuell gefilterten Vokabeln in deinen täglichen Closed-Loop aufnehmen"
+            >
+              🔁 Gefilterte in Loop
+            </button>
+            <button
+              type="button"
               class="link-btn hidden"
               id="clear-filters-btn"
               title="Alle Wortliste-Filter zurücksetzen"
@@ -526,6 +551,16 @@
       <!-- ==================== TAB 6: DOPAMIN AUDIO/VIDEO SWIPE-FEED ==================== -->
       <section class="tab-view hidden" id="view-feed">
         <div id="feed-stage"></div>
+      </section>
+
+      <!-- ==================== TAB 7: DAILY CLOSED-LOOP (NUR GEWOLLTE VOCs) ==================== -->
+      <section class="tab-view hidden" id="view-loop">
+        <div id="loop-stage"></div>
+      </section>
+
+      <!-- ==================== TAB 8: TTS VOKABEL-PODCAST STUDIO ==================== -->
+      <section class="tab-view hidden" id="view-podcast">
+        <div id="podcast-stage"></div>
       </section>
 
       <footer class="shortcuts-footer">
