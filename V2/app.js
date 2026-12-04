@@ -13,6 +13,7 @@ import { createDopamineFeedController } from './dopamine-feed.js';
 import { createDailyLoopController } from './daily-loop.js';
 import { createVocabPodcastController } from './vocab-podcast.js';
 import { createBackupSyncController } from './backup-sync.js';
+import { FRENCH_ABITUR_SEED_CARDS } from './french-abitur-data.js';
 import { initFirebaseApp } from './firebase-config.js';
 import {
   getRootFolderId,
@@ -174,6 +175,7 @@ function highlightTargetWord(sentence, word) {
 
 let baseFolders = [];
 let baseVocab = [];
+let baseFrenchVocab = [];
 let softcodeDefaultSettings = { ...DEFAULT_SETTINGS };
 let state = loadState();
 let ui = {
@@ -185,7 +187,7 @@ let ui = {
   imageLoadingFor: null,
   showPromptDetails: false,
   lastAudioBadge: '',
-  lastRouterBadge: 'AI-Router bereit · Wörterbuch-MP3 + Online-Englisch-TTS + Pollinations aktiv',
+  lastRouterBadge: 'TTS & Lern-Engine bereit',
   lastRouterStage: 1,
   lastRouterTrace: ['System gestartet — Bereit für automatische Multi-Modell-Fallbacks.'],
   liveMnemonics: {}, // { [wordId]: { text, badge } }
@@ -204,11 +206,13 @@ let ui = {
   clozeInput: '',
   clozeVerdict: null, // { ok: boolean, message: string }
   managerQuery: '',
+  managerLangMode: 'split', // 'split' (EN + FR Spalten) | 'en' | 'fr'
   managerStatus: 'all',
   managerLevel: 'ALL',
   managerPos: 'ALL',
   managerSort: 'default',
   managerVisibleCount: 40,
+  managerFrVisibleCount: 40,
   expandedWordId: null,
 };
 
@@ -419,8 +423,98 @@ function getAllVocab() {
   return out;
 }
 
+function getFrenchVocab() {
+  const deleted = new Set(state.deletedWordIds || []);
+  const overrides = state.wordOverrides || {};
+  const map = new Map();
+  for (const w of baseFrenchVocab || []) {
+    if (!deleted.has(w.id)) {
+      map.set(w.id, { ...w, language: 'fr' });
+    }
+  }
+  const seenWords = new Set(Array.from(map.values()).map((w) => String(w.word || '').toLowerCase()));
+  for (const fc of FRENCH_ABITUR_SEED_CARDS || []) {
+    const term = fc.target_expression || fc.word || '';
+    if (!term || deleted.has(fc.id) || seenWords.has(term.toLowerCase())) continue;
+    seenWords.add(term.toLowerCase());
+    map.set(fc.id, {
+      id: fc.id,
+      language: 'fr',
+      word: term,
+      ipa: '',
+      pos: 'Konnektor',
+      level: 'C1',
+      translation: fc.meaning_de || fc.translation || '',
+      synonyms: fc.french_synonyms || [],
+      example: fc.reference_sentence || '',
+      exampleDe: '',
+      mnemonic: fc.grammar_trigger ? `Grammatik: ${fc.grammar_trigger}` : '',
+      category: fc.abitur_topic || 'Abitur',
+    });
+  }
+  for (const cw of state.customWords || []) {
+    if (cw?.id && cw.language === 'fr' && !deleted.has(cw.id)) {
+      map.set(cw.id, { ...cw, language: 'fr' });
+    }
+  }
+  const out = [];
+  for (const w of map.values()) {
+    const ov = overrides[w.id];
+    out.push(ov ? { ...w, ...ov, id: w.id, language: 'fr' } : w);
+  }
+  return out;
+}
+
 function getVocabById(id) {
-  return getAllVocab().find((w) => w.id === id) || null;
+  return getAllVocab().find((w) => w.id === id) || getFrenchVocab().find((w) => w.id === id) || null;
+}
+
+function speakLanguageText(text, langTag = 'en-GB', rate = 0.95) {
+  const clean = String(text || '').trim();
+  if (!clean) return;
+  const safeRate = Math.max(0.65, Math.min(1.4, Number(rate) || 0.95));
+  const targetLang = langTag || (state.settings?.speechLang === 'en-US' ? 'en-US' : 'en-GB');
+
+  // 1. Native Android High-Quality Neural TTS (with custom rate support!)
+  if (typeof window !== 'undefined' && window.AndroidTTS) {
+    try {
+      if (typeof window.AndroidTTS.speakWithRate === 'function') {
+        window.AndroidTTS.speakWithRate(clean, targetLang, safeRate);
+        return;
+      }
+      if (typeof window.AndroidTTS.speak === 'function') {
+        window.AndroidTTS.speak(clean, targetLang);
+        return;
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  // 2. French or Slow Browser Web Speech API
+  if (targetLang.toLowerCase().startsWith('fr') || Math.abs(safeRate - 0.95) > 0.12) {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(clean);
+        u.lang = targetLang;
+        u.rate = safeRate;
+        const voices = window.speechSynthesis.getVoices() || [];
+        const prefix = targetLang.slice(0, 2).toLowerCase();
+        const best =
+          voices.find((v) => v.lang?.toLowerCase().replace('_', '-') === targetLang.toLowerCase()) ||
+          voices.find((v) => v.lang?.toLowerCase().startsWith(prefix));
+        if (best) u.voice = best;
+        window.speechSynthesis.speak(u);
+        return;
+      } catch {
+        // fall through
+      }
+    }
+  }
+
+  // 3. Default Oxford multi-stage router for English
+  routeTTS(clean, { ...state.settings, speechLang: targetLang, speechRate: safeRate }).catch(() => {});
 }
 
 function bumpStreak() {
@@ -898,10 +992,11 @@ function renderHeaderStats() {
   }
   const pct = vocab.length ? Math.round((mastered / vocab.length) * 100) : 0;
 
+  const frCount = getFrenchVocab().length;
   document.getElementById('mastery-counter').textContent = `${mastered}/${vocab.length}`;
   document.getElementById('mastery-bar-fill').style.width = `${pct}%`;
   document.getElementById('unseen-pill').textContent = String(unseen);
-  document.getElementById('total-pill').textContent = String(vocab.length);
+  document.getElementById('total-pill').textContent = String(vocab.length + frCount);
   const loopPill = document.getElementById('loop-pill');
   if (loopPill && typeof dailyLoopController !== 'undefined') {
     loopPill.textContent = String(dailyLoopController.getStats().optedInCount);
@@ -925,10 +1020,15 @@ function renderHeaderStats() {
     document.getElementById(`view-${tab}`)?.classList.toggle('hidden', ui.activeTab !== tab);
   });
 
-  // Theme
+  // Theme (crisp monochrome SVG Sun/Moon pictograms, zero emojis)
   document.documentElement.setAttribute('data-theme', state.settings.theme || 'light');
-  document.getElementById('theme-toggle').textContent =
-    state.settings.theme === 'dark' ? '☀️' : '🌙';
+  const themeBtn = document.getElementById('theme-toggle');
+  if (themeBtn) {
+    themeBtn.innerHTML =
+      state.settings.theme === 'dark'
+        ? '<svg class="lg-svg sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'
+        : '<svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+  }
 
   renderRouterStrip();
 }
@@ -2145,12 +2245,25 @@ function renderTriage() {
 // RENDERING: TAB 3 (WORTLISTE & VERWALTUNG)
 // ============================================================================
 
+const MGR_SVG = {
+  audio: '<svg class="lg-svg xs" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>',
+  loop: '<svg class="lg-svg xs" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
+  check: '<svg class="lg-svg xs" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>',
+  more: '<svg class="lg-svg xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.5"/><circle cx="5" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>',
+};
+
 function renderManager() {
-  const vocab = getAllVocab();
-  const counts = { all: vocab.length, new: 0, learning: 0, mastered: 0, hard: 0, active: 0, loop: 0 };
+  const enVocab = getAllVocab().filter((w) => w.language !== 'fr');
+  const frVocab = getFrenchVocab();
+  const combinedAll = [...enVocab, ...frVocab];
+
+  const langMode = ui.managerLangMode || 'split';
+  const activePool = langMode === 'fr' ? frVocab : langMode === 'en' ? enVocab : combinedAll;
+
+  const counts = { all: activePool.length, new: 0, learning: 0, mastered: 0, hard: 0, active: 0, loop: 0 };
   const byLevel = Object.fromEntries(CEFR_LEVELS.map((l) => [l, { total: 0, mastered: 0 }]));
 
-  for (const w of vocab) {
+  for (const w of activePool) {
     const entry = state.progress[w.id];
     const st = entry?.status || 'new';
     counts[st] = (counts[st] || 0) + 1;
@@ -2163,16 +2276,38 @@ function renderManager() {
     }
   }
 
-  const totalMasteryPct = vocab.length ? Math.round((counts.mastered / vocab.length) * 100) : 0;
-  document.getElementById(
-    'manager-summary'
-  ).textContent = `${vocab.length} Oxford-5000-Vokabeln geladen · ${counts.mastered} gemeistert (${totalMasteryPct}%) · ${counts.loop} im Daily Loop`;
+  document.getElementById('manager-summary').textContent =
+    `${enVocab.length} Englisch · ${frVocab.length} Französisch · ${counts.mastered} gemeistert · ${counts.loop} im Daily Loop`;
+
+  // Update Language Column Switcher pills
+  const langBar = document.getElementById('manager-lang-tabs');
+  if (langBar) {
+    const labels = {
+      split: `EN + FR Spalten`,
+      en: `Englisch (${enVocab.length})`,
+      fr: `Französisch (${frVocab.length})`,
+    };
+    langBar.querySelectorAll('.lang-pill').forEach((btn) => {
+      const m = btn.dataset.langMode;
+      btn.classList.toggle('active', m === langMode);
+      if (labels[m]) btn.textContent = labels[m];
+      if (!btn.dataset.wired) {
+        btn.dataset.wired = '1';
+        btn.addEventListener('click', () => {
+          ui.managerLangMode = btn.dataset.langMode;
+          ui.managerVisibleCount = 40;
+          ui.managerFrVisibleCount = 40;
+          renderManager();
+        });
+      }
+    });
+  }
 
   const resetBtn = document.getElementById('reset-mastered-btn');
   resetBtn.classList.toggle('hidden', counts.mastered === 0);
-  resetBtn.textContent = `Alle Mastered zurücksetzen (${counts.mastered})`;
+  resetBtn.textContent = `Mastered zurücksetzen (${counts.mastered})`;
 
-  // CEFR Progress Meters (klickbar als Direktfilter!)
+  // CEFR Progress Meters (compact, clean)
   const cefrGrid = document.getElementById('cefr-progress-grid');
   cefrGrid.innerHTML = CEFR_LEVELS.map((lvl) => {
     const info = byLevel[lvl];
@@ -2194,18 +2329,19 @@ function renderManager() {
       const lvl = btn.dataset.filterLvl;
       ui.managerLevel = ui.managerLevel === lvl ? 'ALL' : lvl;
       ui.managerVisibleCount = 40;
+      ui.managerFrVisibleCount = 40;
       document.getElementById('manager-level-select').value = ui.managerLevel;
       renderManager();
     });
   });
 
-  // Status Filter Tabs
+  // Status Filter Tabs (clean, no emojis)
   const statuses = [
     { id: 'all', label: 'Alle' },
-    { id: 'loop', label: '🔁 Daily Loop' },
+    { id: 'loop', label: 'Daily Loop' },
     { id: 'new', label: 'Neu' },
     { id: 'learning', label: 'Am Lernen' },
-    { id: 'active', label: '🎯 Aktiv' },
+    { id: 'active', label: 'Aktiv' },
     { id: 'hard', label: 'Schwierig' },
     { id: 'mastered', label: 'Gemeistert' },
   ];
@@ -2223,51 +2359,52 @@ function renderManager() {
     btn.addEventListener('click', () => {
       ui.managerStatus = btn.dataset.status;
       ui.managerVisibleCount = 40;
+      ui.managerFrVisibleCount = 40;
       renderManager();
     });
   });
 
-  // Filtered & Sorted List
   const q = ui.managerQuery.trim().toLowerCase();
-  const filtered = vocab.filter((w) => {
-    const entry = state.progress[w.id];
-    const st = entry?.status || 'new';
-    if (ui.managerStatus === 'loop') {
-      if (!(typeof dailyLoopController !== 'undefined' && dailyLoopController.isOptedIn(w.id))) return false;
-    } else if (ui.managerStatus === 'hard') {
-      if (!((entry?.timesAgain || 0) > 0 && st !== 'mastered')) return false;
-    } else if (ui.managerStatus === 'active') {
-      if (entry?.vocabScope !== 'active') return false;
-    } else if (ui.managerStatus !== 'all' && st !== ui.managerStatus) {
-      return false;
+  const applyFilters = (list) => {
+    const out = list.filter((w) => {
+      const entry = state.progress[w.id];
+      const st = entry?.status || 'new';
+      if (ui.managerStatus === 'loop') {
+        if (!(typeof dailyLoopController !== 'undefined' && dailyLoopController.isOptedIn(w.id))) return false;
+      } else if (ui.managerStatus === 'hard') {
+        if (!((entry?.timesAgain || 0) > 0 && st !== 'mastered')) return false;
+      } else if (ui.managerStatus === 'active') {
+        if (entry?.vocabScope !== 'active') return false;
+      } else if (ui.managerStatus !== 'all' && st !== ui.managerStatus) {
+        return false;
+      }
+      if (ui.managerLevel !== 'ALL' && w.level !== ui.managerLevel) return false;
+      if (ui.managerPos !== 'ALL' && w.pos !== ui.managerPos) return false;
+      if (!q) return true;
+      return (
+        String(w.word || '').toLowerCase().includes(q) ||
+        String(w.translation || '').toLowerCase().includes(q) ||
+        String(w.example || '').toLowerCase().includes(q) ||
+        String(w.mnemonic || '').toLowerCase().includes(q) ||
+        (Array.isArray(w.synonyms) && w.synonyms.some((s) => s.toLowerCase().includes(q))) ||
+        String(state.customMnemonics?.[w.id] || '').toLowerCase().includes(q)
+      );
+    });
+    if (ui.managerSort === 'az') {
+      out.sort((a, b) => a.word.localeCompare(b.word));
+    } else if (ui.managerSort === 'level') {
+      out.sort(
+        (a, b) =>
+          CEFR_LEVELS.indexOf(a.level) - CEFR_LEVELS.indexOf(b.level) ||
+          a.word.localeCompare(b.word)
+      );
     }
-    if (ui.managerLevel !== 'ALL' && w.level !== ui.managerLevel) return false;
-    if (ui.managerPos !== 'ALL' && w.pos !== ui.managerPos) return false;
-    if (!q) return true;
-    return (
-      w.word.toLowerCase().includes(q) ||
-      w.translation.toLowerCase().includes(q) ||
-      (w.example || '').toLowerCase().includes(q) ||
-      (w.mnemonic || '').toLowerCase().includes(q) ||
-      (state.customMnemonics?.[w.id] || '').toLowerCase().includes(q)
-    );
-  });
+    return out;
+  };
 
-  if (ui.managerSort === 'az') {
-    filtered.sort((a, b) => a.word.localeCompare(b.word));
-  } else if (ui.managerSort === 'level') {
-    filtered.sort(
-      (a, b) =>
-        CEFR_LEVELS.indexOf(a.level) - CEFR_LEVELS.indexOf(b.level) ||
-        a.word.localeCompare(b.word)
-    );
-  }
-
-  const listEl = document.getElementById('manager-word-list');
-  if (filtered.length === 0) {
-    listEl.innerHTML = `<div class="card state-card"><p class="muted">Keine Vokabeln für diesen Filter gefunden.</p></div>`;
-    return;
-  }
+  const filteredEn = langMode === 'fr' ? [] : applyFilters(enVocab);
+  const filteredFr = langMode === 'en' ? [] : applyFilters(frVocab);
+  const filteredAll = [...filteredEn, ...filteredFr];
 
   const ffBtn = document.getElementById('filter-false-friends-btn');
   if (ffBtn) {
@@ -2283,161 +2420,182 @@ function renderManager() {
     ui.managerPos !== 'ALL';
   const trainFilteredBtn = document.getElementById('train-filtered-btn');
   if (trainFilteredBtn) {
-    trainFilteredBtn.classList.toggle('hidden', !hasCustomFilter || filtered.length === 0);
-    trainFilteredBtn.textContent = `▶ Filter üben (${filtered.length})`;
+    trainFilteredBtn.classList.toggle('hidden', !hasCustomFilter || filteredEn.length === 0);
+    trainFilteredBtn.textContent = `Filter üben (${filteredEn.length})`;
   }
   const markActiveBtn = document.getElementById('mark-filtered-active-btn');
   if (markActiveBtn) {
-    const notYetActive = filtered.filter((w) => state.progress[w.id]?.vocabScope !== 'active').length;
+    const notYetActive = filteredAll.filter((w) => state.progress[w.id]?.vocabScope !== 'active').length;
     markActiveBtn.classList.toggle(
       'hidden',
-      !hasCustomFilter || filtered.length === 0 || ui.managerStatus === 'active' || notYetActive === 0
+      !hasCustomFilter || filteredAll.length === 0 || ui.managerStatus === 'active' || notYetActive === 0
     );
-    markActiveBtn.textContent = `🎯 Alle als Aktiv (${notYetActive})`;
+    markActiveBtn.textContent = `Alle als Aktiv (${notYetActive})`;
   }
   const addLoopBtn = document.getElementById('add-filtered-loop-btn');
   if (addLoopBtn && typeof dailyLoopController !== 'undefined') {
-    const notYetLoop = filtered.filter((w) => !dailyLoopController.isOptedIn(w.id)).length;
+    const notYetLoop = filteredAll.filter((w) => !dailyLoopController.isOptedIn(w.id)).length;
     addLoopBtn.classList.toggle(
       'hidden',
-      !hasCustomFilter || filtered.length === 0 || ui.managerStatus === 'loop' || notYetLoop === 0
+      !hasCustomFilter || filteredAll.length === 0 || ui.managerStatus === 'loop' || notYetLoop === 0
     );
-    addLoopBtn.textContent = `🔁 Gefilterte in Loop (${Math.min(notYetLoop, 30)})`;
+    addLoopBtn.textContent = `Gefilterte in Loop (${Math.min(notYetLoop, 30)})`;
   }
   const clearFiltersBtn = document.getElementById('clear-filters-btn');
   if (clearFiltersBtn) {
     clearFiltersBtn.classList.toggle('hidden', !hasCustomFilter);
   }
-  ui.lastFilteredIds = filtered.map((w) => w.id);
+  ui.lastFilteredIds = filteredAll.map((w) => w.id);
 
-  const visibleSlice = filtered.slice(0, ui.managerVisibleCount);
-  const remainingMore = filtered.length - visibleSlice.length;
+  const renderCleanRow = (w) => {
+    const isFr = w.language === 'fr';
+    const entry = state.progress[w.id];
+    const st = entry?.status || 'new';
+    const inLoop = typeof dailyLoopController !== 'undefined' && dailyLoopController.isOptedIn(w.id);
+    const isExpanded = ui.expandedWordId === w.id;
+    const ipaText = w.ipa || w.phonetic || '';
+    const langTag = isFr ? 'fr-FR' : state.settings?.speechLang === 'en-US' ? 'en-US' : 'en-GB';
 
-  listEl.innerHTML =
-    visibleSlice
-      .map((w) => {
-        const entry = state.progress[w.id];
-        const st = entry?.status || 'new';
-        const statusLabel =
-          st === 'mastered'
-            ? 'Mastered'
-            : st === 'learning'
-              ? `Am Lernen${entry?.interval ? ` (${entry.interval}T)` : ''}`
-              : 'Neu';
-
-        const isExpanded = ui.expandedWordId === w.id;
-        const cached = state.imageCache[w.id];
-        return `
-          <div class="word-row-wrap">
-            <div class="word-row">
-              <div class="word-row-left">
-                <button type="button" class="icon-btn speak-row-btn" data-word="${escapeHtml(
-                  w.word
-                )}" aria-label="${escapeHtml(w.word)} vorlesen">🔊</button>
-                <div>
-                  <div class="word-row-title">
-                    <strong>${escapeHtml(w.word)}</strong>
-                    <span class="badge-level ${escapeHtml(w.level)}">${escapeHtml(w.level)}</span>
-                    <span class="badge-pos">${escapeHtml(w.pos)}</span>
-                    <span class="status-tag ${st}">${statusLabel}</span>
-                    ${
-                      entry?.vocabScope === 'active'
-                        ? '<span class="status-tag mastered" title="Im aktiven Wortschatz">🎯 Aktiv</span>'
-                        : ''
-                    }
-                  </div>
-                  <div style="font-weight:700;color:var(--primary);font-size:0.88rem;margin-top:0.15rem;">
-                    ${escapeHtml(w.translation)}
-                  </div>
-                  <div class="muted">${escapeHtml(w.example)}</div>
-                </div>
-              </div>
-              <div class="btn-row">
-                <button
-                  type="button"
-                  class="btn btn-sm ${
-                    typeof dailyLoopController !== 'undefined' && dailyLoopController.isOptedIn(w.id)
-                      ? 'btn-primary'
-                      : 'btn-secondary'
-                  } loop-row-btn"
-                  data-id="${escapeHtml(w.id)}"
-                  title="Extra gewollte Vokabel in deinen täglichen Closed-Loop aufnehmen oder entfernen"
-                >${
-                  typeof dailyLoopController !== 'undefined' && dailyLoopController.isOptedIn(w.id)
-                    ? '🔁 Im Loop'
-                    : '+ In Loop'
-                }</button>
-                <button
-                  type="button"
-                  class="btn btn-sm ${
-                    entry?.vocabScope === 'active' ? 'btn-emerald-soft' : 'btn-secondary'
-                  } scope-row-btn"
-                  data-id="${escapeHtml(w.id)}"
-                  title="Zwischen Aktiv-Wortschatz und Passiv umschalten"
-                >${entry?.vocabScope === 'active' ? '🎯 Aktiv' : '👁️ Passiv'}</button>
-                <button type="button" class="btn btn-secondary btn-sm edit-row-btn" data-id="${escapeHtml(
-                  w.id
-                )}" title="Alle Felder manuell / mit KI bearbeiten">✏️ Bearbeiten</button>
-                <button type="button" class="btn btn-secondary btn-sm expand-row-btn" data-id="${escapeHtml(
-                  w.id
-                )}">${isExpanded ? '▲ Schließen' : '💡 Eselsbrücke'}</button>
-                ${
-                  st === 'mastered'
-                    ? `<button type="button" class="btn btn-secondary btn-sm status-toggle-btn" data-id="${escapeHtml(
-                        w.id
-                      )}" data-next="new">↩ Zurücksetzen</button>`
-                    : `<button type="button" class="btn btn-emerald-soft btn-sm status-toggle-btn" data-id="${escapeHtml(
-                        w.id
-                      )}" data-next="mastered">✓ Kann ich schon</button>`
-                }
-              </div>
+    return `
+      <div class="clean-word-row">
+        <div class="clean-word-top">
+          <div class="clean-word-main">
+            <div class="clean-word-head">
+              <span class="clean-word-term">${escapeHtml(w.word)}</span>
+              ${ipaText ? `<span class="clean-word-ipa">${escapeHtml(ipaText)}</span>` : ''}
+              <span class="clean-word-meta">${escapeHtml(w.level)} · ${escapeHtml(w.pos || '')}</span>
+              ${st === 'mastered' ? `<span class="clean-word-meta" style="color:#10b981;">Gemeistert</span>` : ''}
             </div>
+            <div class="clean-word-trans">${escapeHtml(w.translation)}</div>
             ${
-              isExpanded
-                ? `<div class="word-row-drawer">
-                     <div class="drawer-text">
-                       <p class="box-label">💡 Eselsbrücke ${
-                         state.customMnemonics?.[w.id] ? '(Eigene)' : ''
-                       }</p>
-                       <p style="margin:0 0 0.5rem;font-size:0.86rem;">${escapeHtml(
-                         state.customMnemonics?.[w.id] ||
-                           w.mnemonic ||
-                           'Keine Eselsbrücke hinterlegt.'
-                       )}</p>
-                       <p class="box-label">🎨 Bild-Metapher (imagePrompt)</p>
-                       <p class="muted" style="font-style:italic;">${escapeHtml(
-                         w.imagePrompt || buildVisualPrompt(w)
-                       )}</p>
-                     </div>
-                     <div class="drawer-media">
-                       ${
-                         cached
-                           ? `<img src="${escapeHtml(cached.url)}" alt="${escapeHtml(w.word)}" />
-                              <span class="mini-provider-badge">${escapeHtml(
-                                cached.badge || 'Bild geladen'
-                              )}</span>`
-                           : `<button type="button" class="btn btn-primary btn-sm manager-gen-img-btn" data-id="${escapeHtml(
-                               w.id
-                             )}">✨ Merkbild laden</button>`
-                       }
-                     </div>
-                   </div>`
+              Array.isArray(w.synonyms) && w.synonyms.length
+                ? `<div class="clean-word-syns">Synonyme: ${escapeHtml(w.synonyms.join(', '))}</div>`
                 : ''
             }
+            ${w.example ? `<div class="clean-word-example">${escapeHtml(w.example)}</div>` : ''}
           </div>
-        `;
-      })
-      .join('') +
-    (remainingMore > 0
-      ? `<div style="text-align:center;margin-top:0.5rem;">
-           <button type="button" class="btn btn-secondary" id="load-more-words-btn">
-             Weitere ${Math.min(40, remainingMore)} von ${remainingMore} Vokabeln anzeigen
-           </button>
-         </div>`
-      : '');
+          <div class="clean-word-actions">
+            <button
+              type="button"
+              class="glass-icon-btn speak-row-btn"
+              data-word="${escapeHtml(w.word)}"
+              data-lang="${langTag}"
+              title="Vorlesen (${isFr ? 'Französisch' : 'Englisch'})"
+            >${MGR_SVG.audio}</button>
+            <button
+              type="button"
+              class="glass-icon-btn loop-row-btn ${inLoop ? 'active' : ''}"
+              data-id="${escapeHtml(w.id)}"
+              title="In Daily Loop aufnehmen / entfernen"
+            >${MGR_SVG.loop}<span>${inLoop ? 'Loop' : '+ Loop'}</span></button>
+            <button
+              type="button"
+              class="glass-icon-btn status-toggle-btn ${st === 'mastered' ? 'active' : ''}"
+              data-id="${escapeHtml(w.id)}"
+              data-next="${st === 'mastered' ? 'new' : 'mastered'}"
+              title="${st === 'mastered' ? 'Zurücksetzen' : 'Als gemeistert markieren'}"
+            >${MGR_SVG.check}</button>
+            <button
+              type="button"
+              class="glass-icon-btn expand-row-btn ${isExpanded ? 'active' : ''}"
+              data-id="${escapeHtml(w.id)}"
+              title="Details, Langsam-Audio & Bearbeiten"
+            >${MGR_SVG.more}</button>
+          </div>
+        </div>
+        ${
+          isExpanded
+            ? `
+          <div class="clean-word-drawer">
+            ${w.exampleDe ? `<div><strong>Übersetzung Satz:</strong> ${escapeHtml(w.exampleDe)}</div>` : ''}
+            <div><strong>Merk-Tipp:</strong> ${escapeHtml(
+              state.customMnemonics?.[w.id] || w.mnemonic || 'Noch kein Merk-Tipp hinterlegt.'
+            )}</div>
+            <div class="btn-row" style="margin-top:0.25rem;">
+              <button type="button" class="btn btn-secondary btn-sm speak-slow-row-btn" data-word="${escapeHtml(
+                w.word
+              )}" data-lang="${langTag}">Langsam (0.72×)</button>
+              ${
+                w.example
+                  ? `<button type="button" class="btn btn-secondary btn-sm speak-example-row-btn" data-text="${escapeHtml(
+                      w.example
+                    )}" data-lang="${langTag}">Beispielsatz hören</button>`
+                  : ''
+              }
+              <button type="button" class="btn btn-secondary btn-sm scope-row-btn" data-id="${escapeHtml(w.id)}">${
+                entry?.vocabScope === 'active' ? 'Aktiv-Wortschatz' : 'Als Aktiv markieren'
+              }</button>
+              ${
+                !isFr
+                  ? `<button type="button" class="btn btn-secondary btn-sm edit-row-btn" data-id="${escapeHtml(
+                      w.id
+                    )}">Bearbeiten</button>`
+                  : ''
+              }
+            </div>
+          </div>
+        `
+            : ''
+        }
+      </div>
+    `;
+  };
 
-  document.getElementById('load-more-words-btn')?.addEventListener('click', () => {
+  const renderColumnBlock = (title, code, list, visibleCount, loadMoreId) => {
+    const slice = list.slice(0, visibleCount);
+    const more = list.length - slice.length;
+    return `
+      <div class="vocab-col-section">
+        <div class="vocab-col-header">
+          <div class="vocab-col-title">
+            <span class="lang-code-tag ${code === 'FR' ? 'fr' : ''}">${code}</span>
+            <span>${title}</span>
+          </div>
+          <span class="clean-word-meta">${list.length} Wörter</span>
+        </div>
+        ${
+          slice.length === 0
+            ? `<p class="muted" style="padding:0.75rem 0.25rem;font-size:0.86rem;">Keine passenden Vokabeln gefunden.</p>`
+            : `<div class="clean-vocab-list">${slice.map(renderCleanRow).join('')}</div>`
+        }
+        ${
+          more > 0
+            ? `<div style="text-align:center;margin-top:0.75rem;">
+                 <button type="button" class="btn btn-secondary btn-sm" id="${loadMoreId}">
+                   Weitere ${Math.min(40, more)} von ${more} anzeigen
+                 </button>
+               </div>`
+            : ''
+        }
+      </div>
+    `;
+  };
+
+  const listEl = document.getElementById('manager-word-list');
+  if (filteredAll.length === 0) {
+    listEl.innerHTML = `<div class="card state-card"><p class="muted">Keine Vokabeln für diesen Filter gefunden.</p></div>`;
+    return;
+  }
+
+  if (langMode === 'split') {
+    listEl.innerHTML = `
+      <div class="vocab-split-grid">
+        ${renderColumnBlock('Englisch (Oxford 5000)', 'EN', filteredEn, ui.managerVisibleCount, 'load-more-en-btn')}
+        ${renderColumnBlock('Französisch (A2–C1)', 'FR', filteredFr, ui.managerFrVisibleCount, 'load-more-fr-btn')}
+      </div>
+    `;
+  } else if (langMode === 'fr') {
+    listEl.innerHTML = renderColumnBlock('Französisch (A2–C1)', 'FR', filteredFr, ui.managerFrVisibleCount, 'load-more-fr-btn');
+  } else {
+    listEl.innerHTML = renderColumnBlock('Englisch (Oxford 5000)', 'EN', filteredEn, ui.managerVisibleCount, 'load-more-en-btn');
+  }
+
+  document.getElementById('load-more-en-btn')?.addEventListener('click', () => {
     ui.managerVisibleCount += 40;
+    renderManager();
+  });
+  document.getElementById('load-more-fr-btn')?.addEventListener('click', () => {
+    ui.managerFrVisibleCount += 40;
     renderManager();
   });
 
@@ -2447,6 +2605,18 @@ function renderManager() {
       renderManager();
       renderHeaderStats();
     });
+  });
+
+  listEl.querySelectorAll('.speak-row-btn').forEach((btn) => {
+    btn.addEventListener('click', () => speakLanguageText(btn.dataset.word, btn.dataset.lang, 0.95));
+  });
+
+  listEl.querySelectorAll('.speak-slow-row-btn').forEach((btn) => {
+    btn.addEventListener('click', () => speakLanguageText(btn.dataset.word, btn.dataset.lang, 0.72));
+  });
+
+  listEl.querySelectorAll('.speak-example-row-btn').forEach((btn) => {
+    btn.addEventListener('click', () => speakLanguageText(btn.dataset.text, btn.dataset.lang, 0.92));
   });
 
   listEl.querySelectorAll('.scope-row-btn').forEach((btn) => {
@@ -2467,8 +2637,8 @@ function renderManager() {
       renderAll();
       showToast(
         nextScope === 'active'
-          ? `🎯 „${w?.word || id}“ auf Aktiv-Wortschatz gesetzt`
-          : `👁️ „${w?.word || id}“ auf Passiv gesetzt`
+          ? `„${w?.word || id}“ auf Aktiv-Wortschatz gesetzt`
+          : `„${w?.word || id}“ auf Passiv gesetzt`
       );
     });
   });
@@ -2484,38 +2654,13 @@ function renderManager() {
     });
   });
 
-  listEl.querySelectorAll('.manager-gen-img-btn').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const target = getVocabById(btn.dataset.id);
-      if (!target) return;
-      btn.disabled = true;
-      btn.textContent = 'Lädt…';
-      const result = await routeImage(target, state.settings);
-      state.imageCache[target.id] = {
-        url: result.url,
-        prompt: result.prompt,
-        badge: result.badge,
-        stage: result.stage,
-        seed: result.seed,
-        updatedAt: Date.now(),
-      };
-      persistState();
-      updateRouterStatus(result.badge, result.stage, result.trace);
-      renderManager();
-    });
-  });
-
-  listEl.querySelectorAll('.speak-row-btn').forEach((btn) => {
-    btn.addEventListener('click', () => handleSpeak(btn.dataset.word));
-  });
-
   listEl.querySelectorAll('.status-toggle-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.id;
       const next = btn.dataset.next;
       if (next === 'new') {
         delete state.progress[id];
-        showToast('↩ Vokabel ins Training zurückgesetzt');
+        showToast('Vokabel ins Training zurückgesetzt');
       } else {
         state.progress[id] = {
           ...(state.progress[id] || { repetitions: 0, interval: 0, easeFactor: 2.5, timesSeen: 0 }),
@@ -2523,7 +2668,7 @@ function renderManager() {
           lastReviewed: new Date().toISOString(),
         };
         syncDeckAfterRemoval(id);
-        showToast('✓ Als Mastered markiert');
+        showToast('Als gemeistert markiert');
       }
       persistState();
       renderAll();
@@ -3339,13 +3484,8 @@ const backupSyncController = createBackupSyncController({
 
 const dailyLoopController = createDailyLoopController({
   getAllVocab,
-  onSpeakWord: (text, lang) => {
-    if (typeof window !== 'undefined' && window.AndroidTTS?.speak) {
-      window.AndroidTTS.speak(String(text || ''), lang || 'en-GB');
-      return;
-    }
-    routeTTS(text, { ...state.settings, speechLang: lang || state.settings.speechLang }).catch(() => {});
-  },
+  getFrenchVocab,
+  onSpeakWord: (text, lang, rate) => speakLanguageText(text, lang, rate),
   onStartPodcast: (items) => {
     vocabPodcastController.launchWithCustomItems(items);
     ui.activeTab = 'podcast';
@@ -3362,6 +3502,7 @@ const dailyLoopController = createDailyLoopController({
 
 const vocabPodcastController = createVocabPodcastController({
   getAllVocab,
+  getFrenchVocab,
   getUserProgress: () => state.progress || {},
   getDailyLoopItems: () => dailyLoopController.getTodayLoopItems(),
   getAllLoopItems: () => dailyLoopController.getOptedInItems(),
@@ -4024,18 +4165,18 @@ function wireStaticEvents() {
     e.preventDefault();
     const word = document.getElementById('new-word').value.trim();
     const translation = document.getElementById('new-translation').value.trim();
+    const language = document.getElementById('new-lang')?.value === 'fr' ? 'fr' : 'en';
     if (!word || !translation) return;
 
     state.customWords.push({
-      id: `custom-${Date.now()}`,
+      id: `custom-${language}-${Date.now()}`,
+      language,
       word,
       phonetic: '',
       pos: document.getElementById('new-pos').value,
       level: document.getElementById('new-level').value,
       translation,
-      example:
-        document.getElementById('new-example').value.trim() ||
-        `Example sentence using "${word}".`,
+      example: document.getElementById('new-example').value.trim(),
       mnemonic: document.getElementById('new-mnemonic').value.trim(),
       imagePrompt: document.getElementById('new-image-prompt').value.trim(),
     });
@@ -4043,6 +4184,7 @@ function wireStaticEvents() {
     addForm.classList.add('hidden');
     persistState();
     renderAll();
+    showToast(`„${word}“ (${language.toUpperCase()}) gespeichert`);
   });
 
   // Vocab Editor Modal, JSON Editor Modal & Folder Action Modal
@@ -4733,9 +4875,10 @@ async function init() {
   initFirebaseApp().catch(() => {});
   try {
     const bust = Date.now();
-    const [foldersRes, vocabRes, settingsRes] = await Promise.all([
+    const [foldersRes, vocabRes, frenchRes, settingsRes] = await Promise.all([
       fetch(`./data/folders.json?v=${bust}`),
       fetch(`./data/vocab.json?v=${bust}`),
+      fetch(`./data/french-vocab.json?v=${bust}`).catch(() => null),
       fetch(`./data/settings.json?v=${bust}`).catch(() => null),
     ]);
     if (!foldersRes.ok) throw new Error(`data/folders.json HTTP ${foldersRes.status}`);
@@ -4743,6 +4886,10 @@ async function init() {
 
     baseFolders = await foldersRes.json();
     baseVocab = await vocabRes.json();
+    if (frenchRes && frenchRes.ok) {
+      const loadedFr = await frenchRes.json().catch(() => []);
+      if (Array.isArray(loadedFr)) baseFrenchVocab = loadedFr;
+    }
     if (settingsRes && settingsRes.ok) {
       const loadedDefaults = await settingsRes.json();
       if (loadedDefaults && typeof loadedDefaults === 'object') {

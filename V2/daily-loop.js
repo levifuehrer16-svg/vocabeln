@@ -1,26 +1,28 @@
 /**
- * daily-loop.js — Closed-Loop Daily Vocabulary Engine (Strict Opt-In)
+ * daily-loop.js — Closed-Loop Daily Vocabulary Engine (Strict Opt-In · EN & FR · Deep TTS)
  *
- * Nur explizit in der Wortliste (oder manuell) als "gewollt" markierte Vokabeln
- * gelangen in den täglichen Closed-Loop.
- *
- * 4-Schritt Closed Loop pro Tag:
- *   1. Auswahl (nur gewollte / fällige Loop-VOCs)
- *   2. Aktiver Recall-Kreislauf (unsichere Wörter loopen automatisch zurück, bis ALLE sitzen)
- *   3. Mini-Vokabel-Podcast (alle heutigen Loop-VOCs direkt als TTS-Podcast anhören)
- *   4. Loop schließen ✅ (SM-2 Intervall-Update, Streak, Auto-Backup & Samsung-Widget-Sync)
+ * Nur explizit in der Wortliste (Englisch oder Französisch) oder manuell als gewollt
+ * markierte Vokabeln gelangen in den täglichen Closed-Loop.
+ * Mit nativer TTS-Steuerung (Auto-Vorlesen, 1.0x, Langsam 0.72x, Beispielsatz-Audio).
  */
 
 import { FRENCH_ABITUR_SEED_CARDS } from './french-abitur-data.js';
 
 export const DAILY_LOOP_STORAGE_KEY = 'oxford5000_daily_loop_v1';
 
+const SVG = {
+  audio: '<svg class="lg-svg sm" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
+  slow: '<svg class="lg-svg sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>',
+  podcast: '<svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>',
+  book: '<svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v17H6.5A2.5 2.5 0 0 0 4 22z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v17h5.5A2.5 2.5 0 0 1 20 22z"/></svg>',
+  swap: '<svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
+  check: '<svg class="lg-svg sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>',
+  x: '<svg class="lg-svg xs" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+};
+
 function getTodayKey() {
   const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function escapeHtml(str) {
@@ -34,11 +36,12 @@ function escapeHtml(str) {
 
 function createDefaultStore() {
   return {
-    version: 1,
+    version: 2,
     dailyCap: 10,
-    optedInIds: [], // ONLY explicitly opted-in vocab IDs!
-    customLoopWords: [], // Optional quick-added personal words directly in the loop
-    srsById: {}, // { [id]: { intervalDays, reps, dueAtMs, lastOutcome, lapses } }
+    autoSpeak: true,
+    optedInIds: [],
+    customLoopWords: [],
+    srsById: {},
     session: {
       dateKey: getTodayKey(),
       queueIds: [],
@@ -58,18 +61,19 @@ function createDefaultStore() {
 
 export function createDailyLoopController({
   getAllVocab,
+  getFrenchVocab,
   onSpeakWord,
   onStartPodcast,
   onGoToWordList,
   onAutoSaveBackup,
-  onSyncWidget,
   showToast,
   onStateChanged,
 }) {
   let store = loadStore();
   let revealAnswer = false;
-  let direction = 'target_to_de'; // 'target_to_de' | 'de_to_target'
+  let direction = 'target_to_de';
   let hostEl = null;
+  let lastAutoSpokenId = null;
 
   function loadStore() {
     try {
@@ -114,29 +118,47 @@ export function createDailyLoopController({
       map.set(w.id, {
         id: w.id,
         word: w.word,
+        ipa: w.ipa || '',
         translation: w.translation,
         example: w.example || '',
         mnemonic: w.mnemonic || '',
+        synonyms: w.synonyms || [],
         level: w.level || 'B2',
-        language: 'en',
+        language: w.language === 'fr' ? 'fr' : 'en',
         source: 'word_list',
       });
     }
-    for (const fc of FRENCH_ABITUR_SEED_CARDS || []) {
-      map.set(fc.id, {
-        id: fc.id,
-        word: fc.target_expression || fc.word,
-        translation: fc.meaning_de || fc.translation || '',
-        example: fc.reference_sentence || '',
-        mnemonic: fc.grammar_trigger
-          ? `Grammatik: ${fc.grammar_trigger}${fc.french_synonyms?.length ? ` · Synonyme: ${fc.french_synonyms.join(', ')}` : ''}`
-          : '',
-        level: 'C1',
+    for (const fw of getFrenchVocab?.() || []) {
+      map.set(fw.id, {
+        id: fw.id,
+        word: fw.word,
+        ipa: fw.ipa || '',
+        translation: fw.translation,
+        example: fw.example || '',
+        mnemonic: fw.mnemonic || '',
+        synonyms: fw.synonyms || [],
+        level: fw.level || 'B2',
         language: 'fr',
-        synonyms: fc.french_synonyms || [],
-        grammarTrigger: fc.grammar_trigger || '',
-        source: 'french_abitur',
+        source: 'french_vocab',
       });
+    }
+    for (const fc of FRENCH_ABITUR_SEED_CARDS || []) {
+      if (!map.has(fc.id)) {
+        map.set(fc.id, {
+          id: fc.id,
+          word: fc.target_expression || fc.word,
+          ipa: '',
+          translation: fc.meaning_de || fc.translation || '',
+          example: fc.reference_sentence || '',
+          mnemonic: fc.grammar_trigger
+            ? `Grammatik: ${fc.grammar_trigger}${fc.french_synonyms?.length ? ` · Synonyme: ${fc.french_synonyms.join(', ')}` : ''}`
+            : '',
+          synonyms: fc.french_synonyms || [],
+          level: 'C1',
+          language: 'fr',
+          source: 'french_abitur',
+        });
+      }
     }
     for (const cw of store.customLoopWords || []) {
       map.set(cw.id, cw);
@@ -164,12 +186,10 @@ export function createDailyLoopController({
     let added = false;
     if (idx >= 0) {
       store.optedInIds.splice(idx, 1);
-      // Also remove from active queue if not yet done
       store.session.queueIds = store.session.queueIds.filter((qId) => qId !== id);
     } else {
       store.optedInIds.unshift(id);
       added = true;
-      // If today's loop is open and under cap, immediately add to queue
       ensureTodaySession(false);
       if (!store.session.closed && !store.session.queueIds.includes(id) && !store.session.doneIds.includes(id)) {
         if (store.session.queueIds.length + store.session.doneIds.length < store.dailyCap) {
@@ -180,9 +200,7 @@ export function createDailyLoopController({
     saveStore();
     if (!silent) {
       showToast?.(
-        added
-          ? '🔁 Vokabel in deinen Daily Closed-Loop aufgenommen!'
-          : '↩ Vokabel aus deinem Daily Closed-Loop entfernt'
+        added ? 'Vokabel in deinen Daily Loop aufgenommen' : 'Vokabel aus dem Daily Loop entfernt'
       );
     }
     if (hostEl) render(hostEl);
@@ -200,7 +218,7 @@ export function createDailyLoopController({
     if (addedCount > 0) {
       ensureTodaySession(false);
       saveStore();
-      showToast?.(`🔁 ${addedCount} gewollte Vokabeln zum Daily Loop hinzugefügt!`);
+      showToast?.(`${addedCount} gewollte Vokabeln zum Daily Loop hinzugefügt`);
       if (hostEl) render(hostEl);
     } else {
       showToast?.('Alle gewählten Vokabeln sind bereits im Daily Loop.');
@@ -216,10 +234,12 @@ export function createDailyLoopController({
     const item = {
       id,
       word: cleanWord,
+      ipa: '',
       translation: cleanTrans,
       example: String(example || '').trim(),
       mnemonic: 'Eigenes Extra-Wort im Daily Loop',
-      level: language === 'fr' ? 'FR' : 'EXTRA',
+      synonyms: [],
+      level: language === 'fr' ? 'FR' : 'EN',
       language: language === 'fr' ? 'fr' : 'en',
       source: 'custom_loop',
     };
@@ -230,7 +250,7 @@ export function createDailyLoopController({
       store.session.queueIds.unshift(id);
     }
     saveStore();
-    showToast?.(`✅ "${cleanWord}" direkt zu deinem Daily Loop hinzugefügt!`);
+    showToast?.(`„${cleanWord}“ zum Daily Loop hinzugefügt`);
     if (hostEl) render(hostEl);
     return item;
   }
@@ -242,26 +262,20 @@ export function createDailyLoopController({
     const validIds = new Set(optedIn.map((w) => w.id));
 
     if (store.session.dateKey !== today || forceRebuild) {
-      // Pick due words first, then newly opted-in words (strictly optedIn only!)
       const due = [];
       const fresh = [];
       for (const item of optedIn) {
         const srs = store.srsById[item.id];
-        if (!srs) {
-          fresh.push(item.id);
-        } else if ((srs.dueAtMs || 0) <= now) {
-          due.push(item.id);
-        }
+        if (!srs) fresh.push(item.id);
+        else if ((srs.dueAtMs || 0) <= now) due.push(item.id);
       }
       let picked = [...due, ...fresh].slice(0, store.dailyCap);
-      // If all opted-in words are scheduled in the future, allow optional practice of earliest due
       if (picked.length === 0 && optedIn.length > 0 && forceRebuild) {
         picked = [...optedIn]
           .sort((a, b) => (store.srsById[a.id]?.dueAtMs || 0) - (store.srsById[b.id]?.dueAtMs || 0))
           .slice(0, Math.min(store.dailyCap, optedIn.length))
           .map((w) => w.id);
       }
-
       store.session = {
         dateKey: today,
         queueIds: picked,
@@ -272,11 +286,11 @@ export function createDailyLoopController({
         closedAt: null,
       };
       revealAnswer = false;
+      lastAutoSpokenId = null;
       saveStore();
       return;
     }
 
-    // Prune removed IDs and fill up if user just opted-in new words while queue was empty
     store.session.queueIds = store.session.queueIds.filter((id) => validIds.has(id));
     store.session.doneIds = store.session.doneIds.filter((id) => validIds.has(id));
     if (
@@ -307,6 +321,13 @@ export function createDailyLoopController({
     return items.length > 0 ? items : getOptedInItems().slice(0, store.dailyCap);
   }
 
+  function speakItem(item, { text = null, rate = 0.95 } = {}) {
+    if (!item) return;
+    const spoken = text || item.word;
+    const langTag = item.language === 'fr' ? 'fr-FR' : 'en-GB';
+    onSpeakWord?.(spoken, langTag, rate);
+  }
+
   function answerCurrentCard(outcome) {
     ensureTodaySession(false);
     const currentId = store.session.queueIds[0];
@@ -314,6 +335,7 @@ export function createDailyLoopController({
 
     store.session.queueIds.shift();
     revealAnswer = false;
+    lastAutoSpokenId = null;
 
     const prevSrs = store.srsById[currentId] || {
       intervalDays: 0,
@@ -323,7 +345,6 @@ export function createDailyLoopController({
     };
 
     if (outcome === 'again') {
-      // CLOSED-LOOP GUARANTEE: Weak words stay in today's loop until mastered!
       const insertPos = Math.min(2, store.session.queueIds.length);
       store.session.queueIds.splice(insertPos, 0, currentId);
       store.session.missedCounts[currentId] = (store.session.missedCounts[currentId] || 0) + 1;
@@ -332,9 +353,8 @@ export function createDailyLoopController({
         lapses: (prevSrs.lapses || 0) + 1,
         lastOutcome: 'again',
       };
-      showToast?.('🔁 Kommt in dieser Runde gleich nochmal — bis es sitzt!');
+      showToast?.('Kommt in dieser Runde gleich nochmal — bis es sitzt');
     } else {
-      // Good / Easy -> advance SM-2 interval and mark done for today
       const missedBefore = (store.session.missedCounts[currentId] || 0) > 0;
       const intervals = [1, 3, 7, 14, 30];
       const nextReps = missedBefore ? 1 : (prevSrs.reps || 0) + 1;
@@ -359,7 +379,7 @@ export function createDailyLoopController({
   function closeDailyLoop() {
     ensureTodaySession(false);
     if (store.session.queueIds.length > 0) {
-      showToast?.('Erst noch die offenen Karten im Loop abschließen!');
+      showToast?.('Bitte erst alle offenen Karten abschließen.');
       return;
     }
     const today = getTodayKey();
@@ -378,7 +398,7 @@ export function createDailyLoopController({
       }
       saveStore();
       onAutoSaveBackup?.({ silent: true, reason: 'daily_loop_closed' });
-      showToast?.(`🎉 Tages-Loop geschlossen! Streak: ${store.loopStreak.count} Tage · Backup & Widget aktualisiert`);
+      showToast?.(`Tages-Loop geschlossen · Serie: ${store.loopStreak.count} Tage`);
     }
     if (hostEl) render(hostEl);
   }
@@ -397,27 +417,24 @@ export function createDailyLoopController({
       const todayItems = getTodayLoopItems();
       const map = buildVocabLookupMap();
       const nextId = store.session.queueIds[0];
-      const activeItem = (nextId && map.get(nextId)) || todayItems[0] || (getAllVocab?.() || [])[0];
+      const activeItem = (nextId && map.get(nextId)) || todayItems[0] || (getFrenchVocab?.() || [])[0] || (getAllVocab?.() || [])[0];
       const totalToday = store.session.doneIds.length + store.session.queueIds.length;
       const doneToday = store.session.doneIds.length;
       const streak = store.loopStreak?.count || 0;
 
       const statusText = store.session.closed
-        ? `Loop ✅ fertig (${doneToday}/${totalToday}) · 🔥 ${streak}T`
+        ? `Loop fertig (${doneToday}/${totalToday}) · ${streak}T Serie`
         : totalToday > 0
-          ? `Daily Loop: ${doneToday}/${totalToday} · 🔥 ${streak}T`
-          : `${store.optedInIds.length} im Loop · 🔥 ${streak}T`;
+          ? `Daily Loop ${doneToday}/${totalToday} · ${streak}T Serie`
+          : `${store.optedInIds.length} im Loop · ${streak}T Serie`;
 
-      const widgetQueue = (todayItems.length ? todayItems : (getAllVocab?.() || []).slice(0, 12))
+      const widgetQueue = (todayItems.length ? todayItems : (getFrenchVocab?.() || getAllVocab?.() || []).slice(0, 12))
         .slice(0, 15)
-        .map((w) => ({
-          word: w.word,
-          translation: w.translation,
-        }));
+        .map((w) => ({ word: w.word, translation: w.translation }));
 
       window.AndroidWidget.updateWidget(
         activeItem ? activeItem.word : 'Vocabeln V2',
-        activeItem ? activeItem.translation : 'Tippe hier für deinen Daily Loop',
+        activeItem ? activeItem.translation : 'Tippe für deinen Daily Loop',
         statusText,
         JSON.stringify(widgetQueue)
       );
@@ -450,52 +467,29 @@ export function createDailyLoopController({
     const currentId = store.session.queueIds[0] || null;
     const currentItem = currentId ? map.get(currentId) : null;
 
-    const step1Done = optedInItems.length > 0;
-    const step2Done = step1Done && store.session.queueIds.length === 0 && doneCount > 0;
-    const step3Done = Boolean(store.session.podcastDone);
-    const step4Done = Boolean(store.session.closed);
-
     container.innerHTML = `
       <div class="dl-shell">
-        <div class="card panel dl-hero">
-          <div class="panel-header">
+        <div class="manager-clean-head">
+          <div class="manager-head-row">
             <div>
-              <span class="dl-kicker">CLOSED-LOOP TAGESROUTINE · NUR DEINE GEWOLLTEN VOCs</span>
-              <h1 style="margin:0.2rem 0 0.25rem;">🔁 Tägliches Closed-Loop Training</h1>
-              <p class="muted" style="margin:0;">
-                Kein Überladen durch 4.400 Wörter: Hier landen <strong>ausschließlich</strong> Vokabeln, die du in der Wortliste extra in deinen Loop holst.
+              <h1 style="margin:0;">Daily Closed-Loop</h1>
+              <p class="muted" style="margin:0.2rem 0 0;">
+                Nur deine extra gewählten Vokabeln (EN &amp; FR) · ${doneCount}/${totalSession} heute · Serie ${store.loopStreak.count} Tage
               </p>
             </div>
             <div class="btn-row">
-              <button type="button" class="btn btn-secondary btn-sm" id="dl-open-wordlist-btn">
-                📖 In Wortliste auswählen
+              <button type="button" class="glass-pill-btn" id="dl-open-wordlist-btn">
+                ${SVG.book} <span>Wortliste</span>
               </button>
-              <button type="button" class="btn btn-primary btn-sm" id="dl-start-podcast-btn" ${
-                optedInItems.length === 0 ? 'disabled' : ''
-              }>
-                🎙️ Loop als Podcast (${Math.max(totalSession, optedInItems.length)})
+              <button type="button" class="glass-pill-btn" id="dl-start-podcast-btn" ${optedInItems.length === 0 ? 'disabled' : ''}>
+                ${SVG.podcast} <span>Podcast (${Math.max(totalSession, optedInItems.length)})</span>
               </button>
             </div>
           </div>
 
-          <div class="dl-steps-bar">
-            <div class="dl-step ${step1Done ? 'done' : 'active'}">
-              <span>1</span> <strong>Auswahl</strong> <small>${optedInItems.length} gewollt</small>
-            </div>
-            <div class="dl-step ${step2Done ? 'done' : step1Done ? 'active' : ''}">
-              <span>2</span> <strong>Recall-Loop</strong> <small>${doneCount}/${totalSession}</small>
-            </div>
-            <div class="dl-step ${step3Done ? 'done' : step2Done ? 'active' : ''}">
-              <span>3</span> <strong>TTS-Podcast</strong> <small>${step3Done ? 'Gehört ✓' : 'Bereit'}</small>
-            </div>
-            <div class="dl-step ${step4Done ? 'done' : step2Done ? 'active' : ''}">
-              <span>4</span> <strong>Loop schließen</strong> <small>🔥 ${store.loopStreak.count} Tage</small>
-            </div>
-          </div>
-
-          <div class="dl-progress-wrap">
+          <div class="dl-progress-wrap" style="margin-top:0.25rem;">
             <div class="dl-progress-bar"><div class="dl-progress-fill" style="width:${pct}%"></div></div>
-            <span class="muted" style="font-size:0.82rem;font-weight:700;">${pct}% heute geschafft</span>
+            <span class="muted" style="font-size:0.8rem;font-weight:700;">${pct}%</span>
           </div>
         </div>
 
@@ -503,13 +497,13 @@ export function createDailyLoopController({
           optedInItems.length === 0
             ? `
           <div class="card panel dl-empty">
-            <h2>Noch keine Extra-Vokabeln im Daily Loop</h2>
+            <h2 style="margin-top:0;">Dein Daily Loop ist bereit</h2>
             <p class="muted">
-              Öffne die <strong>📖 Wortliste</strong> und tippe bei genau den Wörtern, die du wirklich täglich meistern willst, auf <strong>„+ In Loop“</strong> — oder füge hier direkt dein erstes eigenes Wort hinzu.
+              Wähle in der <strong>Wortliste</strong> (Englisch oder Französisch) gezielt die Wörter aus, die du täglich festigen willst — oder starte direkt mit 5 französischen Kern-Vokabeln.
             </p>
-            <div class="btn-row" style="justify-content:center;margin-top:0.8rem;">
-              <button type="button" class="btn btn-primary" id="dl-empty-wordlist-btn">📖 Wortliste öffnen &amp; VOCs wählen</button>
-              <button type="button" class="btn btn-secondary" id="dl-seed-fr-btn">🇫🇷 5 Französisch-Abitur-VOCs starten</button>
+            <div class="btn-row" style="justify-content:center;margin-top:1rem;">
+              <button type="button" class="btn btn-primary" id="dl-empty-wordlist-btn">Wortliste öffnen</button>
+              <button type="button" class="btn btn-secondary" id="dl-seed-fr-btn">5 Französisch-VOCs laden</button>
             </div>
           </div>
         `
@@ -517,27 +511,52 @@ export function createDailyLoopController({
               ? `
           <div class="card panel dl-card-stage">
             <div class="dl-card-meta">
-              <span class="badge-level ${escapeHtml(currentItem.level)}">${escapeHtml(currentItem.level)}</span>
-              <span class="status-tag learning">${currentItem.language === 'fr' ? '🇫🇷 Französisch' : '🇬🇧 Englisch'}</span>
+              <span class="lang-code-tag ${currentItem.language === 'fr' ? 'fr' : ''}">${
+                currentItem.language === 'fr' ? 'FR' : 'EN'
+              }</span>
+              <span class="clean-word-meta">${escapeHtml(currentItem.level)}</span>
               ${
                 (store.session.missedCounts[currentItem.id] || 0) > 0
-                  ? `<span class="status-tag" style="background:rgba(245,158,11,0.18);color:#f59e0b;">🔁 Wiederholung in dieser Runde</span>`
+                  ? `<span class="clean-word-meta" style="color:#f59e0b;">Wiederholung</span>`
                   : ''
               }
-              <div style="margin-left:auto;display:flex;gap:0.4rem;">
-                <button type="button" class="btn btn-secondary btn-sm" id="dl-toggle-dir-btn">
-                  ${direction === 'target_to_de' ? '🔄 Ziel → DE' : '🔄 DE → Ziel'}
+              <div style="margin-left:auto;display:flex;gap:0.4rem;align-items:center;">
+                <label class="glass-icon-btn" style="cursor:pointer;padding:0 0.65rem;" title="Wort automatisch vorlesen">
+                  <input type="checkbox" id="dl-autospeak-toggle" ${store.autoSpeak ? 'checked' : ''} style="margin:0;" />
+                  <span>Auto-TTS</span>
+                </label>
+                <button type="button" class="glass-icon-btn" id="dl-toggle-dir-btn" title="Richtung wechseln">
+                  ${SVG.swap} <span>${direction === 'target_to_de' ? 'Ziel → DE' : 'DE → Ziel'}</span>
                 </button>
-                <button type="button" class="icon-btn" id="dl-speak-btn" title="Vorlesen">🔊</button>
               </div>
             </div>
 
-            <div class="dl-flashcard ${revealAnswer ? 'revealed' : ''}" id="dl-flashcard-box">
+            <div class="dl-flashcard ${revealAnswer ? 'revealed' : ''}">
               <div class="dl-prompt-label">${
-                direction === 'target_to_de' ? 'Was bedeutet dieser Ausdruck?' : 'Wie heißt das in der Zielsprache?'
+                direction === 'target_to_de'
+                  ? currentItem.language === 'fr'
+                    ? 'Französisch → Deutsch'
+                    : 'Englisch → Deutsch'
+                  : currentItem.language === 'fr'
+                    ? 'Deutsch → Französisch'
+                    : 'Deutsch → Englisch'
               }</div>
               <div class="dl-prompt-word">
                 ${escapeHtml(direction === 'target_to_de' ? currentItem.word : currentItem.translation)}
+              </div>
+              ${
+                direction === 'target_to_de' && currentItem.ipa
+                  ? `<div class="clean-word-ipa" style="margin-top:0.35rem;">${escapeHtml(currentItem.ipa)}</div>`
+                  : ''
+              }
+
+              <div class="dl-tts-bar">
+                <button type="button" class="glass-pill-btn" id="dl-speak-btn" title="Wort normal vorlesen">
+                  ${SVG.audio} <span>Anhören</span>
+                </button>
+                <button type="button" class="glass-pill-btn" id="dl-speak-slow-btn" title="Langsam vorlesen (0.72x)">
+                  ${SVG.slow} <span>Langsam</span>
+                </button>
               </div>
 
               ${
@@ -548,13 +567,25 @@ export function createDailyLoopController({
                     direction === 'target_to_de' ? currentItem.translation : currentItem.word
                   )}</div>
                   ${
+                    currentItem.synonyms?.length
+                      ? `<div class="clean-word-syns" style="margin-top:0.35rem;">Synonyme: ${escapeHtml(
+                          currentItem.synonyms.join(', ')
+                        )}</div>`
+                      : ''
+                  }
+                  ${
                     currentItem.example
-                      ? `<p class="dl-answer-example">„${escapeHtml(currentItem.example)}“</p>`
+                      ? `<p class="dl-answer-example">„${escapeHtml(currentItem.example)}“</p>
+                         <div style="margin-top:0.5rem;">
+                           <button type="button" class="glass-pill-btn" id="dl-speak-example-btn">
+                             ${SVG.audio} <span>Beispielsatz anhören</span>
+                           </button>
+                         </div>`
                       : ''
                   }
                   ${
                     currentItem.mnemonic
-                      ? `<p class="muted" style="margin:0.35rem 0 0;font-size:0.85rem;">💡 ${escapeHtml(
+                      ? `<p class="muted" style="margin:0.5rem 0 0;font-size:0.84rem;">${escapeHtml(
                           currentItem.mnemonic
                         )}</p>`
                       : ''
@@ -562,8 +593,8 @@ export function createDailyLoopController({
                 </div>
               `
                   : `
-                <button type="button" class="btn btn-primary" id="dl-reveal-btn" style="margin-top:1rem;">
-                  👁️ Lösung aufdecken
+                <button type="button" class="btn btn-primary" id="dl-reveal-btn" style="margin-top:1.1rem;">
+                  Lösung aufdecken
                 </button>
               `
               }
@@ -574,13 +605,13 @@ export function createDailyLoopController({
                 ? `
               <div class="dl-rate-row">
                 <button type="button" class="btn btn-danger-soft" id="dl-rate-again">
-                  🔁 Unsicher (bleibt im Loop)
+                  Nochmal (bleibt im Loop)
                 </button>
                 <button type="button" class="btn btn-primary" id="dl-rate-good">
-                  ✅ Sitzt (weiter)
+                  Sitzt (weiter)
                 </button>
                 <button type="button" class="btn btn-emerald-soft" id="dl-rate-easy">
-                  ⚡ Perfekt (längeres Intervall)
+                  Perfekt (längeres Intervall)
                 </button>
               </div>
             `
@@ -590,22 +621,22 @@ export function createDailyLoopController({
         `
               : `
           <div class="card panel dl-complete-card">
-            <h2>${store.session.closed ? '🎉 Heutiger Closed-Loop abgeschlossen!' : '✅ Alle heutigen Karten gemeistert!'}</h2>
+            <h2 style="margin-top:0;">${store.session.closed ? 'Heutiger Loop abgeschlossen' : 'Alle Karten gemeistert'}</h2>
             <p class="muted">
               ${
                 store.session.closed
-                  ? `Starke Leistung! Streak: <strong>${store.loopStreak.count} Tage</strong>. Dein Lernstand & Samsung-Widget sind aktuell.`
-                  : 'Höre dir jetzt noch kurz den generierten Vokabel-Podcast an oder schließe den Tages-Loop direkt ab.'
+                  ? `Serie: ${store.loopStreak.count} Tage. Lernstand und Widget wurden aktualisiert.`
+                  : 'Höre jetzt noch den generierten TTS-Podcast mit deinen heutigen Vokabeln oder schließe den Loop ab.'
               }
             </p>
-            <div class="btn-row" style="justify-content:center;margin-top:0.8rem;flex-wrap:wrap;">
+            <div class="btn-row" style="justify-content:center;margin-top:1rem;flex-wrap:wrap;">
               <button type="button" class="btn btn-secondary" id="dl-finish-podcast-btn">
-                🎙️ Heutige VOCs als TTS-Podcast hören
+                TTS-Podcast abspielen
               </button>
               ${
                 !store.session.closed
-                  ? `<button type="button" class="btn btn-primary" id="dl-close-loop-btn">🔒 Tages-Loop jetzt abschließen &amp; sichern</button>`
-                  : `<button type="button" class="btn btn-secondary" id="dl-extra-round-btn">🔁 Extra-Runde mit allen Loop-VOCs</button>`
+                  ? `<button type="button" class="btn btn-primary" id="dl-close-loop-btn">Tages-Loop abschließen &amp; sichern</button>`
+                  : `<button type="button" class="btn btn-secondary" id="dl-extra-round-btn">Extra-Runde starten</button>`
               }
             </div>
           </div>
@@ -613,61 +644,70 @@ export function createDailyLoopController({
         }
 
         <div class="dl-bottom-grid">
-          <div class="card panel">
-            <h3 style="margin-top:0;">➕ Extra-Wort direkt in den Daily Loop</h3>
+          <div class="vocab-col-section">
+            <div class="vocab-col-header">
+              <span class="vocab-col-title">Extra-Wort hinzufügen</span>
+            </div>
             <div class="dl-quick-add-form">
               <input type="text" id="dl-add-word" placeholder="Vokabel (z. B. néanmoins / ubiquitous)" />
               <input type="text" id="dl-add-trans" placeholder="Deutsche Bedeutung" />
               <input type="text" id="dl-add-example" placeholder="Optionaler Beispielsatz" />
               <div style="display:flex;gap:0.5rem;align-items:center;">
                 <select id="dl-add-lang" class="select-sm">
-                  <option value="en">🇬🇧 Englisch</option>
-                  <option value="fr">🇫🇷 Französisch</option>
+                  <option value="fr">Französisch (FR)</option>
+                  <option value="en">Englisch (EN)</option>
                 </select>
-                <button type="button" class="btn btn-primary btn-sm" id="dl-add-submit-btn">+ In Loop aufnehmen</button>
+                <button type="button" class="btn btn-primary btn-sm" id="dl-add-submit-btn">Hinzufügen</button>
               </div>
             </div>
           </div>
 
-          <div class="card panel">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
-              <h3 style="margin:0;">📋 Deine gewollten Loop-VOCs (${optedInItems.length})</h3>
-              <label style="font-size:0.82rem;display:flex;align-items:center;gap:0.35rem;">
-                Tages-Cap:
-                <select id="dl-cap-select" class="select-sm">
-                  ${[5, 10, 15, 20, 30]
-                    .map(
-                      (n) => `<option value="${n}" ${store.dailyCap === n ? 'selected' : ''}>${n}/Tag</option>`
-                    )
-                    .join('')}
-                </select>
-              </label>
+          <div class="vocab-col-section">
+            <div class="vocab-col-header">
+              <span class="vocab-col-title">Deine Loop-Auswahl (${optedInItems.length})</span>
+              <select id="dl-cap-select" class="select-sm" aria-label="Tageslimit">
+                ${[5, 10, 15, 20, 30]
+                  .map((n) => `<option value="${n}" ${store.dailyCap === n ? 'selected' : ''}>${n}/Tag</option>`)
+                  .join('')}
+              </select>
             </div>
-            <div class="dl-opted-list">
+            <div class="clean-vocab-list" style="max-height:260px;overflow-y:auto;">
               ${
                 optedInItems.length === 0
-                  ? '<p class="muted" style="font-size:0.85rem;">Noch leer — wähle Wörter gezielt aus der Wortliste aus.</p>'
+                  ? '<p class="muted" style="font-size:0.84rem;padding:0.5rem 0;">Noch keine Wörter gewählt.</p>'
                   : optedInItems
                       .slice(0, 40)
                       .map((item) => {
                         const srs = store.srsById[item.id];
                         const isDone = store.session.doneIds.includes(item.id);
                         return `
-                          <div class="dl-opted-chip">
-                            <div>
-                              <strong>${escapeHtml(item.word)}</strong>
-                              <small class="muted"> · ${escapeHtml(item.translation)}</small>
-                              ${
-                                isDone
-                                  ? '<span class="status-tag mastered" style="margin-left:0.35rem;">Heute ✓</span>'
-                                  : srs?.intervalDays
-                                    ? `<span class="status-tag learning" style="margin-left:0.35rem;">${srs.intervalDays}T</span>`
-                                    : ''
-                              }
+                          <div class="clean-word-row" style="padding:0.55rem 0.15rem;">
+                            <div class="clean-word-top">
+                              <div class="clean-word-main">
+                                <div class="clean-word-head">
+                                  <span class="lang-code-tag ${item.language === 'fr' ? 'fr' : ''}">${
+                                    item.language === 'fr' ? 'FR' : 'EN'
+                                  }</span>
+                                  <strong>${escapeHtml(item.word)}</strong>
+                                  <span class="muted" style="font-size:0.82rem;">${escapeHtml(item.translation)}</span>
+                                </div>
+                              </div>
+                              <div class="clean-word-actions">
+                                ${
+                                  isDone
+                                    ? `<span class="clean-word-meta" style="color:#10b981;">Fertig</span>`
+                                    : srs?.intervalDays
+                                      ? `<span class="clean-word-meta">${srs.intervalDays}T</span>`
+                                      : ''
+                                }
+                                <button type="button" class="glass-icon-btn dl-speak-list-btn" data-id="${escapeHtml(
+                                  item.id
+                                )}" title="Vorlesen">${SVG.audio}</button>
+                                <button type="button" class="glass-icon-btn dl-remove-btn" data-id="${escapeHtml(
+                                  item.id
+                                )}" title="Entfernen">${SVG.x}</button>
+                              </div>
                             </div>
-                            <button type="button" class="icon-btn dl-remove-btn" data-id="${escapeHtml(
-                              item.id
-                            )}" title="Aus Loop entfernen">✕</button>
                           </div>
                         `;
                       })
@@ -679,34 +719,39 @@ export function createDailyLoopController({
       </div>
     `;
 
-    // Wire events
+    // Auto-speak active card when enabled (and when showing target language)
+    if (currentItem && store.autoSpeak && direction === 'target_to_de' && lastAutoSpokenId !== currentItem.id) {
+      lastAutoSpokenId = currentItem.id;
+      setTimeout(() => speakItem(currentItem, { rate: 0.95 }), 120);
+    }
+
     container.querySelector('#dl-open-wordlist-btn')?.addEventListener('click', () => onGoToWordList?.());
     container.querySelector('#dl-empty-wordlist-btn')?.addEventListener('click', () => onGoToWordList?.());
     container.querySelector('#dl-seed-fr-btn')?.addEventListener('click', () => {
-      const ids = (FRENCH_ABITUR_SEED_CARDS || []).slice(0, 5).map((c) => c.id);
+      const frPool = (getFrenchVocab?.() || []).slice(0, 5);
+      const ids = frPool.length ? frPool.map((c) => c.id) : (FRENCH_ABITUR_SEED_CARDS || []).slice(0, 5).map((c) => c.id);
       bulkAddToLoop(ids);
     });
-    container.querySelector('#dl-start-podcast-btn')?.addEventListener('click', () => {
-      onStartPodcast?.(getTodayLoopItems());
-    });
-    container.querySelector('#dl-finish-podcast-btn')?.addEventListener('click', () => {
-      onStartPodcast?.(getTodayLoopItems());
+    container.querySelector('#dl-start-podcast-btn')?.addEventListener('click', () => onStartPodcast?.(getTodayLoopItems()));
+    container.querySelector('#dl-finish-podcast-btn')?.addEventListener('click', () => onStartPodcast?.(getTodayLoopItems()));
+    container.querySelector('#dl-autospeak-toggle')?.addEventListener('change', (e) => {
+      store.autoSpeak = Boolean(e.target.checked);
+      saveStore();
     });
     container.querySelector('#dl-toggle-dir-btn')?.addEventListener('click', () => {
       direction = direction === 'target_to_de' ? 'de_to_target' : 'target_to_de';
       revealAnswer = false;
+      lastAutoSpokenId = null;
       render(container);
     });
-    container.querySelector('#dl-speak-btn')?.addEventListener('click', () => {
-      if (currentItem) {
-        onSpeakWord?.(currentItem.word, currentItem.language === 'fr' ? 'fr-FR' : 'en-GB');
-      }
+    container.querySelector('#dl-speak-btn')?.addEventListener('click', () => speakItem(currentItem, { rate: 0.95 }));
+    container.querySelector('#dl-speak-slow-btn')?.addEventListener('click', () => speakItem(currentItem, { rate: 0.72 }));
+    container.querySelector('#dl-speak-example-btn')?.addEventListener('click', () => {
+      if (currentItem?.example) speakItem(currentItem, { text: currentItem.example, rate: 0.92 });
     });
     container.querySelector('#dl-reveal-btn')?.addEventListener('click', () => {
       revealAnswer = true;
-      if (currentItem) {
-        onSpeakWord?.(currentItem.word, currentItem.language === 'fr' ? 'fr-FR' : 'en-GB');
-      }
+      if (currentItem && store.autoSpeak) speakItem(currentItem, { rate: 0.95 });
       render(container);
     });
     container.querySelector('#dl-rate-again')?.addEventListener('click', () => answerCurrentCard('again'));
@@ -717,25 +762,28 @@ export function createDailyLoopController({
       ensureTodaySession(true);
       render(container);
     });
-
     container.querySelector('#dl-add-submit-btn')?.addEventListener('click', () => {
       const w = container.querySelector('#dl-add-word')?.value || '';
       const t = container.querySelector('#dl-add-trans')?.value || '';
       const ex = container.querySelector('#dl-add-example')?.value || '';
-      const lang = container.querySelector('#dl-add-lang')?.value || 'en';
+      const lang = container.querySelector('#dl-add-lang')?.value || 'fr';
       if (!w.trim() || !t.trim()) {
         showToast?.('Bitte Vokabel und deutsche Bedeutung eingeben.');
         return;
       }
       addCustomWordToLoop({ word: w, translation: t, example: ex, language: lang });
     });
-
     container.querySelector('#dl-cap-select')?.addEventListener('change', (e) => {
       store.dailyCap = Number(e.target.value) || 10;
       saveStore();
       render(container);
     });
-
+    container.querySelectorAll('.dl-speak-list-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = map.get(btn.dataset.id);
+        if (target) speakItem(target, { rate: 0.95 });
+      });
+    });
     container.querySelectorAll('.dl-remove-btn').forEach((btn) => {
       btn.addEventListener('click', () => toggleOptIn(btn.dataset.id));
     });

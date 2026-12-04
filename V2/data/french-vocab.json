@@ -1,0 +1,4845 @@
+[
+  {
+    "id": "fr_0001",
+    "language": "fr",
+    "word": "néanmoins",
+    "ipa": "/ne.ɑ̃.mwɛ̃/",
+    "pos": "Konnektor",
+    "level": "C1",
+    "translation": "dennoch, nichtsdestotrotz",
+    "synonyms": [
+      "toutefois",
+      "cependant",
+      "pourtant"
+    ],
+    "example": "Ce projet est coûteux ; néanmoins, il reste indispensable pour l'avenir.",
+    "exampleDe": "Dieses Projekt ist teuer; dennoch bleibt es für die Zukunft unverzichtbar.",
+    "mnemonic": "néant (nichts) + moins (weniger) = nichtsdestoweniger.",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0002",
+    "language": "fr",
+    "word": "en revanche",
+    "ipa": "/ɑ̃ ʁə.vɑ̃ʃ/",
+    "pos": "Konnektor",
+    "level": "B2",
+    "translation": "hingegen, im Gegenzug",
+    "synonyms": [
+      "par contre",
+      "au contraire",
+      "à l'inverse"
+    ],
+    "example": "La vie à Paris est chère ; en revanche, l'offre culturelle y est immense.",
+    "exampleDe": "Das Leben in Paris ist teuer; hingegen ist das Kulturangebot dort riesig.",
+    "mnemonic": "Eleganter Ersatz für 'par contre' in Referaten und Klausuren.",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0003",
+    "language": "fr",
+    "word": "cependant",
+    "ipa": "/sə.pɑ̃.dɑ̃/",
+    "pos": "Konnektor",
+    "level": "B2",
+    "translation": "jedoch, allerdings",
+    "synonyms": [
+      "toutefois",
+      "néanmoins",
+      "or"
+    ],
+    "example": "Les jeunes utilisent beaucoup Internet ; cependant, ils manquent parfois de recul.",
+    "exampleDe": "Jugendliche nutzen das Internet viel; jedoch fehlt ihnen manchmal Distanz.",
+    "mnemonic": "ce + pendant = währenddessen / jedoch.",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0004",
+    "language": "fr",
+    "word": "toutefois",
+    "ipa": "/tut.fwa/",
+    "pos": "Konnektor",
+    "level": "C1",
+    "translation": "allerdings, gleichwohl",
+    "synonyms": [
+      "cependant",
+      "néanmoins"
+    ],
+    "example": "Cette mesure est efficace ; toutefois, elle suscite de vives critiques.",
+    "exampleDe": "Diese Maßnahme ist wirksam; allerdings ruft sie heftige Kritik hervor.",
+    "mnemonic": "toute + fois = gehobenes 'allerdings'.",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0005",
+    "language": "fr",
+    "word": "d'autant plus que",
+    "ipa": "/do.tɑ̃ plys kə/",
+    "pos": "Konnektor",
+    "level": "C1",
+    "translation": "umso mehr, als",
+    "synonyms": [
+      "surtout que",
+      "d'autant que"
+    ],
+    "example": "Il faut agir vite, d'autant plus que le climat se réchauffe rapidement.",
+    "exampleDe": "Man muss schnell handeln, umso mehr, als sich das Klima rasch erwärmt.",
+    "mnemonic": "Immer + Indikativ! Verstärkt das Hauptargument perfekt.",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0006",
+    "language": "fr",
+    "word": "par conséquent",
+    "ipa": "/paʁ kɔ̃.se.kɑ̃/",
+    "pos": "Konnektor",
+    "level": "B2",
+    "translation": "folglich, infolgedessen",
+    "synonyms": [
+      "donc",
+      "ainsi",
+      "de ce fait"
+    ],
+    "example": "Les loyers explosent ; par conséquent, les familles quittent le centre-ville.",
+    "exampleDe": "Die Mieten explodieren; folglich verlassen Familien die Innenstadt.",
+    "mnemonic": "C1-Upgrade für das monotone 'donc'.",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0007",
+    "language": "fr",
+    "word": "de ce fait",
+    "ipa": "/də sə fɛ/",
+    "pos": "Konnektor",
+    "level": "C1",
+    "translation": "infolgedessen, dadurch",
+    "synonyms": [
+      "par conséquent",
+      "c'est pourquoi"
+    ],
+    "example": "Les transports sont gratuits ; de ce fait, la pollution a diminué.",
+    "exampleDe": "Der Nahverkehr ist kostenlos; dadurch ist die Verschmutzung gesunken.",
+    "mnemonic": "Wörtlich: 'aus dieser Tatsache heraus'.",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0008",
+    "language": "fr",
+    "word": "tandis que",
+    "ipa": "/tɑ̃.di kə/",
+    "pos": "Konnektor",
+    "level": "B2",
+    "translation": "während (Gegensatz)",
+    "synonyms": [
+      "alors que",
+      "pendant que"
+    ],
+    "example": "L'Allemagne mise sur l'éolien, tandis que la France privilégie le nucléaire.",
+    "exampleDe": "Deutschland setzt auf Windkraft, während Frankreich die Atomkraft bevorzugt.",
+    "mnemonic": "Perfekt für deutsch-französische Vergleiche (Gegensatz).",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0009",
+    "language": "fr",
+    "word": "afin de",
+    "ipa": "/a.fɛ̃ də/",
+    "pos": "Konnektor",
+    "level": "B1",
+    "translation": "um ... zu (+ Infinitiv)",
+    "synonyms": [
+      "dans le but de",
+      "pour"
+    ],
+    "example": "Nous devons réduire nos déchets afin de protéger les océans.",
+    "exampleDe": "Wir müssen unseren Müll reduzieren, um die Ozeane zu schützen.",
+    "mnemonic": "Gleiches Subjekt -> afin de + Infinitiv; anderes Subjekt -> afin que + Subjonctif.",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0010",
+    "language": "fr",
+    "word": "malgré",
+    "ipa": "/mal.ɡʁe/",
+    "pos": "Präposition",
+    "level": "B1",
+    "translation": "trotz (+ Nomen)",
+    "synonyms": [
+      "en dépit de",
+      "nonobstant"
+    ],
+    "example": "Malgré les difficultés économiques, cette entreprise continue d'innover.",
+    "exampleDe": "Trotz der wirtschaftlichen Schwierigkeiten innoviert dieses Unternehmen weiter.",
+    "mnemonic": "Niemals 'malgré que'! Immer direkt + Nomen.",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0011",
+    "language": "fr",
+    "word": "en dépit de",
+    "ipa": "/ɑ̃ de.pi də/",
+    "pos": "Präposition",
+    "level": "C1",
+    "translation": "ungeachtet, trotz (+ Nomen)",
+    "synonyms": [
+      "malgré",
+      "contre"
+    ],
+    "example": "En dépit des obstacles, la coopération franco-allemande reste solide.",
+    "exampleDe": "Ungeachtet der Hindernisse bleibt die deutsch-französische Zusammenarbeit stark.",
+    "mnemonic": "Gehobenes Synonym zu 'malgré' für C1-Aufsätze.",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0012",
+    "language": "fr",
+    "word": "quant à",
+    "ipa": "/kɑ̃.t‿a/",
+    "pos": "Konnektor",
+    "level": "B2",
+    "translation": "was ... betrifft",
+    "synonyms": [
+      "en ce qui concerne",
+      "à propos de"
+    ],
+    "example": "Quant aux réseaux sociaux, ils transforment notre façon de communiquer.",
+    "exampleDe": "Was die sozialen Netzwerke betrifft, verändern sie unsere Kommunikation.",
+    "mnemonic": "Achtung: quant à (mit t!) ≠ quand (wann).",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0013",
+    "language": "fr",
+    "word": "en outre",
+    "ipa": "/ɑ̃.n‿utʁ/",
+    "pos": "Konnektor",
+    "level": "C1",
+    "translation": "außerdem, darüber hinaus",
+    "synonyms": [
+      "de plus",
+      "par ailleurs",
+      "qui plus est"
+    ],
+    "example": "En outre, l'éducation joue un rôle clé dans l'intégration.",
+    "exampleDe": "Darüber hinaus spielt Bildung eine Schlüsselrolle bei der Integration.",
+    "mnemonic": "Elegante Alternative zu 'de plus' oder 'aussi'.",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0014",
+    "language": "fr",
+    "word": "par ailleurs",
+    "ipa": "/paʁ a.jœʁ/",
+    "pos": "Konnektor",
+    "level": "C1",
+    "translation": "im Übrigen, außerdem",
+    "synonyms": [
+      "en outre",
+      "d'autre part"
+    ],
+    "example": "Par ailleurs, il convient de souligner l'impact psychologique.",
+    "exampleDe": "Im Übrigen sollte man die psychologische Wirkung betonen.",
+    "mnemonic": "Ideal für den Übergang zum zweiten Argument.",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0015",
+    "language": "fr",
+    "word": "certes",
+    "ipa": "/sɛʁt/",
+    "pos": "Adverb",
+    "level": "C1",
+    "translation": "zwar, gewiss",
+    "synonyms": [
+      "il est vrai que",
+      "assurément"
+    ],
+    "example": "Certes, le télétravail offre plus de liberté, mais il peut isoler.",
+    "exampleDe": "Zwar bietet Homeoffice mehr Freiheit, aber es kann isolieren.",
+    "mnemonic": "Fast immer im Paar: Certes ..., mais ...",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0016",
+    "language": "fr",
+    "word": "en effet",
+    "ipa": "/ɑ̃.n‿e.fɛ/",
+    "pos": "Konnektor",
+    "level": "B1",
+    "translation": "in der Tat, tatsächlich",
+    "synonyms": [
+      "effectivement",
+      "en réalité"
+    ],
+    "example": "Ce film est bouleversant ; en effet, il aborde des thèmes universels.",
+    "exampleDe": "Dieser Film ist erschütternd; in der Tat behandelt er universelle Themen.",
+    "mnemonic": "Führt Beweis/Beispiel für den vorigen Satz ein.",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0017",
+    "language": "fr",
+    "word": "d'une part ... d'autre part",
+    "ipa": "/dyn paʁ ... dotʁ paʁ/",
+    "pos": "Konnektor",
+    "level": "B2",
+    "translation": "einerseits ... andererseits",
+    "synonyms": [
+      "d'un côté ... de l'autre"
+    ],
+    "example": "D'une part l'IA accélère la recherche, d'autre part elle menace des emplois.",
+    "exampleDe": "Einerseits beschleunigt KI die Forschung, andererseits bedroht sie Jobs.",
+    "mnemonic": "Klassische Struktur für Pro- und Kontra-Erörterungen.",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0018",
+    "language": "fr",
+    "word": "en somme",
+    "ipa": "/ɑ̃ sɔm/",
+    "pos": "Konnektor",
+    "level": "C1",
+    "translation": "alles in allem, kurz gesagt",
+    "synonyms": [
+      "en résumé",
+      "bref",
+      "somme toute"
+    ],
+    "example": "En somme, la tolérance exige un effort quotidien de chacun.",
+    "exampleDe": "Alles in allem erfordert Toleranz eine tägliche Anstrengung von jedem.",
+    "mnemonic": "Perfekt für den Schlusssatz im Referat.",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0019",
+    "language": "fr",
+    "word": "faute de",
+    "ipa": "/fot də/",
+    "pos": "Präposition",
+    "level": "B2",
+    "translation": "mangels, aus Mangel an",
+    "synonyms": [
+      "par manque de",
+      "à défaut de"
+    ],
+    "example": "Faute de moyens financiers, le centre culturel a dû fermer.",
+    "exampleDe": "Mangels finanzieller Mittel musste das Kulturzentrum schließen.",
+    "mnemonic": "Ohne Artikel direkt vor dem Nomen: faute de temps / d'argent.",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0020",
+    "language": "fr",
+    "word": "grâce à",
+    "ipa": "/ɡʁɑs a/",
+    "pos": "Präposition",
+    "level": "A2",
+    "translation": "dank (+ positivem Grund)",
+    "synonyms": [
+      "par le biais de",
+      "au moyen de"
+    ],
+    "example": "Grâce au traité de l'Élysée, la paix durable est devenue réalité.",
+    "exampleDe": "Dank des Élysée-Vertrags wurde dauerhafter Frieden Realität.",
+    "mnemonic": "Nur für positive Folgen! Negativ = 'à cause de'.",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0021",
+    "language": "fr",
+    "word": "souligner",
+    "ipa": "/su.li.ɲe/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "betonen, unterstreichen",
+    "synonyms": [
+      "mettre en évidence",
+      "insister sur"
+    ],
+    "example": "L'auteur souligne l'importance du dialogue interculturel.",
+    "exampleDe": "Der Autor betont die Bedeutung des interkulturellen Dialogs.",
+    "mnemonic": "sous (unter) + ligne (Linie) = unterstreichen.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0022",
+    "language": "fr",
+    "word": "nuancer",
+    "ipa": "/ny.ɑ̃.se/",
+    "pos": "Verb",
+    "level": "C1",
+    "translation": "differenzieren, abwägen",
+    "synonyms": [
+      "modérer",
+      "relativiser"
+    ],
+    "example": "Il faut nuancer ce jugement trop radical.",
+    "exampleDe": "Man muss dieses zu radikale Urteil differenzieren.",
+    "mnemonic": "Nuance = feiner Unterschied -> ausgewogen urteilen.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0023",
+    "language": "fr",
+    "word": "remettre en question",
+    "ipa": "/ʁə.mɛtʁ ɑ̃ kɛs.tjɔ̃/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "in Frage stellen",
+    "synonyms": [
+      "contester",
+      "interroger"
+    ],
+    "example": "Les jeunes remettent en question le modèle de consommation actuel.",
+    "exampleDe": "Die Jugendlichen stellen das aktuelle Konsummodell in Frage.",
+    "mnemonic": "remettre (wieder stellen) + en question (in Frage).",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0024",
+    "language": "fr",
+    "word": "s'avérer",
+    "ipa": "/sa.ve.ʁe/",
+    "pos": "Verb",
+    "level": "C1",
+    "translation": "sich erweisen als",
+    "synonyms": [
+      "se révéler",
+      "apparaître"
+    ],
+    "example": "Cette décision s'est avérée particulièrement judicieuse.",
+    "exampleDe": "Diese Entscheidung hat sich als besonders klug erwiesen.",
+    "mnemonic": "verus (wahr) -> sich als wahr/zutreffend erweisen.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0025",
+    "language": "fr",
+    "word": "parvenir à",
+    "ipa": "/paʁ.və.niʁ a/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "es schaffen, gelingen",
+    "synonyms": [
+      "réussir à",
+      "arriver à"
+    ],
+    "example": "Elle est parvenue à convaincre tout le jury.",
+    "exampleDe": "Es ist ihr gelungen, die gesamte Jury zu überzeugen.",
+    "mnemonic": "Konjugiert wie 'venir' mit 'être' im Passé composé.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0026",
+    "language": "fr",
+    "word": "s'épanouir",
+    "ipa": "/se.pa.nwiʁ/",
+    "pos": "Verb",
+    "level": "C1",
+    "translation": "sich entfalten, aufblühen",
+    "synonyms": [
+      "s'accomplir",
+      "prospérer"
+    ],
+    "example": "Chacun devrait pouvoir s'épanouir dans son travail.",
+    "exampleDe": "Jeder sollte sich in seinem Beruf entfalten können.",
+    "mnemonic": "Konjugiert auf -ir wie 'finir' (nous nous épanouissons).",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0027",
+    "language": "fr",
+    "word": "bouleverser",
+    "ipa": "/bul.vɛʁ.se/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "erschüttern, völlig umkrempeln",
+    "synonyms": [
+      "chambouler",
+      "émouvoir profondément"
+    ],
+    "example": "L'intelligence artificielle bouleverse le monde du journalisme.",
+    "exampleDe": "Künstliche Intelligenz krempelt die Welt des Journalismus um.",
+    "mnemonic": "boule (Kugel) + verser (kippen) = alles auf den Kopf stellen.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0028",
+    "language": "fr",
+    "word": "éprouver",
+    "ipa": "/e.pʁu.ve/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "empfinden, verspüren",
+    "synonyms": [
+      "ressentir",
+      "sentir"
+    ],
+    "example": "Il éprouve une profonde admiration pour son mentor.",
+    "exampleDe": "Er empfindet eine tiefe Bewunderung für seinen Mentor.",
+    "mnemonic": "Gehobener als 'sentir' für Gefühle (éprouver de la joie/peur).",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0029",
+    "language": "fr",
+    "word": "prendre conscience de",
+    "ipa": "/pʁɑ̃dʁ kɔ̃.sjɑ̃s də/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "sich bewusst werden",
+    "synonyms": [
+      "réaliser",
+      "se rendre compte de"
+    ],
+    "example": "Il est urgent de prendre conscience des enjeux écologiques.",
+    "exampleDe": "Es ist dringend, sich der ökologischen Herausforderungen bewusst zu werden.",
+    "mnemonic": "Achtung: 'réaliser' ist oft Anglizismus -> besser 'prendre conscience de'!",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0030",
+    "language": "fr",
+    "word": "susciter",
+    "ipa": "/sy.si.te/",
+    "pos": "Verb",
+    "level": "C1",
+    "translation": "hervorrufen, auslösen",
+    "synonyms": [
+      "provoquer",
+      "engendrer",
+      "éveiller"
+    ],
+    "example": "Cette réforme suscite un débat passionné en France.",
+    "exampleDe": "Diese Reform löst in Frankreich eine leidenschaftliche Debatte aus.",
+    "mnemonic": "Kollokationen: susciter un débat / l'intérêt / la colère.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0031",
+    "language": "fr",
+    "word": "engendrer",
+    "ipa": "/ɑ̃.ʒɑ̃.dʁe/",
+    "pos": "Verb",
+    "level": "C1",
+    "translation": "verursachen, hervorbringen",
+    "synonyms": [
+      "provoquer",
+      "entraîner",
+      "causer"
+    ],
+    "example": "La précarité engendre souvent un sentiment d'exclusion.",
+    "exampleDe": "Prekarität erzeugt oft ein Gefühl der Ausgrenzung.",
+    "mnemonic": "Gehobenes C1-Verb für Ursache-Wirkung-Ketten.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0032",
+    "language": "fr",
+    "word": "favoriser",
+    "ipa": "/fa.vɔ.ʁi.ze/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "fördern, begünstigen",
+    "synonyms": [
+      "encourager",
+      "promouvoir",
+      "stimuler"
+    ],
+    "example": "Les échanges scolaires favorisent la compréhension mutuelle.",
+    "exampleDe": "Schüleraustausche fördern das gegenseitige Verständnis.",
+    "mnemonic": "Faux ami vermeiden: heißt nicht nur 'bevorzugen', sondern 'fördern'!",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0033",
+    "language": "fr",
+    "word": "entraver",
+    "ipa": "/ɑ̃.tʁa.ve/",
+    "pos": "Verb",
+    "level": "C1",
+    "translation": "behindern, hemmen",
+    "synonyms": [
+      "freiner",
+      "gêner",
+      "empêcher"
+    ],
+    "example": "La bureaucratie excessive entrave parfois l'innovation.",
+    "exampleDe": "Übermäßige Bürokratie hemmt manchmal die Innovation.",
+    "mnemonic": "Gegenteil von 'favoriser'.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0034",
+    "language": "fr",
+    "word": "privilégier",
+    "ipa": "/pʁi.vi.le.ʒje/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "bevorzugen, den Vorzug geben",
+    "synonyms": [
+      "préférer",
+      "favoriser"
+    ],
+    "example": "De nombreux citoyens privilégient désormais le train à l'avion.",
+    "exampleDe": "Viele Bürger bevorzugen inzwischen den Zug gegenüber dem Flugzeug.",
+    "mnemonic": "Sehr häufig in französischen Medien & Politik.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0035",
+    "language": "fr",
+    "word": "dénoncer",
+    "ipa": "/de.nɔ̃.se/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "anprangern, scharf kritisieren",
+    "synonyms": [
+      "critiquer",
+      "condamner"
+    ],
+    "example": "Le réalisateur dénonce les violences policières et le racisme.",
+    "exampleDe": "Der Regisseur prangert Polizeigewalt und Rassismus an.",
+    "mnemonic": "Top-Verb für Film- und Literaturanalysen (z. B. La Haine).",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0036",
+    "language": "fr",
+    "word": "témoigner de",
+    "ipa": "/te.mwa.ɲe də/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "zeugen von, bezeugen",
+    "synonyms": [
+      "prouver",
+      "illustrer",
+      "attester"
+    ],
+    "example": "Ce roman témoigne des tensions dans les quartiers défavorisés.",
+    "exampleDe": "Dieser Roman zeugt von den Spannungen in benachteiligten Vierteln.",
+    "mnemonic": "témoin = Zeuge -> témoigner de = zeugen von.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0037",
+    "language": "fr",
+    "word": "incarner",
+    "ipa": "/ɛ̃.kaʁ.ne/",
+    "pos": "Verb",
+    "level": "C1",
+    "translation": "verkörpern",
+    "synonyms": [
+      "représenter",
+      "symboliser"
+    ],
+    "example": "Ce personnage incarne l'espoir d'une société plus juste.",
+    "exampleDe": "Diese Figur verkörpert die Hoffnung auf eine gerechtere Gesellschaft.",
+    "mnemonic": "in + carne (Fleisch) = Fleisch werden / verkörpern.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0038",
+    "language": "fr",
+    "word": "se heurter à",
+    "ipa": "/sə œʁ.te a/",
+    "pos": "Verb",
+    "level": "C1",
+    "translation": "stoßen auf (Widerstand/Probleme)",
+    "synonyms": [
+      "affronter",
+      "rencontrer"
+    ],
+    "example": "Le gouvernement se heurte à une forte opposition dans la rue.",
+    "exampleDe": "Die Regierung stößt auf starken Widerstand auf der Straße.",
+    "mnemonic": "heurter = anstoßen -> se heurter à un obstacle.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0039",
+    "language": "fr",
+    "word": "surmonter",
+    "ipa": "/syʁ.mɔ̃.te/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "überwinden, meistern",
+    "synonyms": [
+      "vaincre",
+      "dépasser"
+    ],
+    "example": "Ils ont réussi à surmonter leurs préjugés culturels.",
+    "exampleDe": "Sie haben es geschafft, ihre kulturellen Vorurteile zu überwinden.",
+    "mnemonic": "sur (über) + monter (steigen) = überwinden.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0040",
+    "language": "fr",
+    "word": "lutter contre",
+    "ipa": "/ly.te kɔ̃tʁ/",
+    "pos": "Verb",
+    "level": "B1",
+    "translation": "kämpfen gegen",
+    "synonyms": [
+      "combattre",
+      "s'opposer à"
+    ],
+    "example": "Il faut lutter contre la désinformation sur les réseaux.",
+    "exampleDe": "Man muss gegen Desinformation in den Netzwerken kämpfen.",
+    "mnemonic": "la lutte = der Kampf.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0041",
+    "language": "fr",
+    "word": "préserver",
+    "ipa": "/pʁe.zɛʁ.ve/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "bewahren, schützen",
+    "synonyms": [
+      "protéger",
+      "sauvegarder"
+    ],
+    "example": "Nous devons préserver la biodiversité pour les générations futures.",
+    "exampleDe": "Wir müssen die Artenvielfalt für künftige Generationen bewahren.",
+    "mnemonic": "préserver l'environnement / le patrimoine.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0042",
+    "language": "fr",
+    "word": "menacer",
+    "ipa": "/mə.na.se/",
+    "pos": "Verb",
+    "level": "B1",
+    "translation": "bedrohen",
+    "synonyms": [
+      "mettre en danger",
+      "compromettre"
+    ],
+    "example": "La montée des eaux menace de nombreuses villes côtières.",
+    "exampleDe": "Der Meeresspiegelanstieg bedroht zahlreiche Küstenstädte.",
+    "mnemonic": "la menace = die Bedrohung.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0043",
+    "language": "fr",
+    "word": "accroître",
+    "ipa": "/a.kʁwatʁ/",
+    "pos": "Verb",
+    "level": "C1",
+    "translation": "steigern, erhöhen",
+    "synonyms": [
+      "augmenter",
+      "amplifier",
+      "renforcer"
+    ],
+    "example": "Cette crise risque d'accroître les inégalités sociales.",
+    "exampleDe": "Diese Krise droht die sozialen Ungleichheiten zu vergrößern.",
+    "mnemonic": "C1-Upgrade für 'augmenter' (Partizip: accru).",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0044",
+    "language": "fr",
+    "word": "diminuer",
+    "ipa": "/di.mi.nɥe/",
+    "pos": "Verb",
+    "level": "B1",
+    "translation": "verringern, sinken",
+    "synonyms": [
+      "réduire",
+      "baisser",
+      "amoindrir"
+    ],
+    "example": "Les émissions de CO2 doivent diminuer drastiquement.",
+    "exampleDe": "Die CO2-Emissionen müssen drastisch sinken.",
+    "mnemonic": "Verwandt mit Englisch 'diminish'.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0045",
+    "language": "fr",
+    "word": "améliorer",
+    "ipa": "/a.me.ljɔ.ʁe/",
+    "pos": "Verb",
+    "level": "A2",
+    "translation": "verbessern",
+    "synonyms": [
+      "perfectionner",
+      "optimiser"
+    ],
+    "example": "Le télétravail peut améliorer l'équilibre entre vie pro et perso.",
+    "exampleDe": "Homeoffice kann die Work-Life-Balance verbessern.",
+    "mnemonic": "meilleur (besser) -> améliorer (besser machen).",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0046",
+    "language": "fr",
+    "word": "aggraver",
+    "ipa": "/a.ɡʁa.ve/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "verschlimmern, verschärfen",
+    "synonyms": [
+      "empirer",
+      "accentuer"
+    ],
+    "example": "La sécheresse aggrave la situation des agriculteurs.",
+    "exampleDe": "Die Dürre verschärft die Lage der Landwirte.",
+    "mnemonic": "grave (schlimm) -> aggraver (schlimmer machen).",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0047",
+    "language": "fr",
+    "word": "convaincre",
+    "ipa": "/kɔ̃.vɛ̃kʁ/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "überzeugen",
+    "synonyms": [
+      "persuader",
+      "rallier"
+    ],
+    "example": "Ses arguments précis ont fini par convaincre l'assemblée.",
+    "exampleDe": "Seine präzisen Argumente überzeugten schließlich die Versammlung.",
+    "mnemonic": "Konjugiert wie 'vaincre' (il convainc, Partizip: convaincu).",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0048",
+    "language": "fr",
+    "word": "persuader",
+    "ipa": "/pɛʁ.sɥa.de/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "überreden, fest überzeugen",
+    "synonyms": [
+      "convaincre",
+      "inciter"
+    ],
+    "example": "La publicité cherche à persuader les consommateurs d'acheter.",
+    "exampleDe": "Werbung versucht, Verbraucher zum Kauf zu überreden.",
+    "mnemonic": "convaincre = mit Logik; persuader = mit Gefühl.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0049",
+    "language": "fr",
+    "word": "contraindre",
+    "ipa": "/kɔ̃.tʁɛ̃dʁ/",
+    "pos": "Verb",
+    "level": "C1",
+    "translation": "zwingen, nötigen",
+    "synonyms": [
+      "obliger",
+      "forcer"
+    ],
+    "example": "La hausse des prix contraint de nombreux ménages à économiser.",
+    "exampleDe": "Der Preisanstieg zwingt viele Haushalte zum Sparen.",
+    "mnemonic": "contraindre quelqu'un à + Infinitiv (wie craindre).",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0050",
+    "language": "fr",
+    "word": "renoncer à",
+    "ipa": "/ʁə.nɔ̃.se a/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "verzichten auf",
+    "synonyms": [
+      "abandonner",
+      "se passer de"
+    ],
+    "example": "Beaucoup de citadins renoncent à la voiture individuelle.",
+    "exampleDe": "Viele Großstädter verzichten auf das eigene Auto.",
+    "mnemonic": "Immer mit Präposition 'à'!",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0051",
+    "language": "fr",
+    "word": "se méfier de",
+    "ipa": "/sə me.fje də/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "misstrauen, vorsichtig sein bei",
+    "synonyms": [
+      "douter de",
+      "se garder de"
+    ],
+    "example": "Il faut se méfier des informations non vérifiées en ligne.",
+    "exampleDe": "Man muss ungeprüften Informationen im Netz misstrauen.",
+    "mnemonic": "Gegenteil von 'se fier à' (vertrauen).",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0052",
+    "language": "fr",
+    "word": "négliger",
+    "ipa": "/ne.ɡli.ʒe/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "vernachlässigen",
+    "synonyms": [
+      "ignorer",
+      "délaisser"
+    ],
+    "example": "On ne doit pas négliger la santé mentale des adolescents.",
+    "exampleDe": "Man darf die psychische Gesundheit von Jugendlichen nicht vernachlässigen.",
+    "mnemonic": "Verwandt mit Englisch 'neglect'.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0053",
+    "language": "fr",
+    "word": "accomplir",
+    "ipa": "/a.kɔ̃.pliʁ/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "vollbringen, erfüllen",
+    "synonyms": [
+      "réaliser",
+      "mener à bien"
+    ],
+    "example": "Elle a accompli un travail remarquable en très peu de temps.",
+    "exampleDe": "Sie hat in sehr kurzer Zeit eine bemerkenswerte Arbeit geleistet.",
+    "mnemonic": "accomplir une mission / un progrès.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0054",
+    "language": "fr",
+    "word": "entreprendre",
+    "ipa": "/ɑ̃.tʁə.pʁɑ̃dʁ/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "unternehmen, in Angriff nehmen",
+    "synonyms": [
+      "lancer",
+      "engager"
+    ],
+    "example": "Les deux pays entreprennent des projets communs d'énergie verte.",
+    "exampleDe": "Die beiden Länder starten gemeinsame Ökoenergie-Projekte.",
+    "mnemonic": "Davon kommt 'entrepreneur' (Unternehmer)!",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0055",
+    "language": "fr",
+    "word": "aboutir à",
+    "ipa": "/a.bu.tiʁ a/",
+    "pos": "Verb",
+    "level": "C1",
+    "translation": "führen zu, münden in",
+    "synonyms": [
+      "mener à",
+      "déboucher sur"
+    ],
+    "example": "Les négociations ont finalement abouti à un compromis historique.",
+    "exampleDe": "Die Verhandlungen führten schließlich zu einem historischen Kompromiss.",
+    "mnemonic": "au bout (am Ende) -> zu einem Ergebnis kommen.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0056",
+    "language": "fr",
+    "word": "déclencher",
+    "ipa": "/de.klɑ̃.ʃe/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "auslösen, entfachen",
+    "synonyms": [
+      "provoquer",
+      "lancer"
+    ],
+    "example": "Une simple vidéo virale peut déclencher une polémique nationale.",
+    "exampleDe": "Ein einfaches virales Video kann eine nationale Kontroverse auslösen.",
+    "mnemonic": "déclencher une grève / une crise / une polémique.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0057",
+    "language": "fr",
+    "word": "revendiquer",
+    "ipa": "/ʁə.vɑ̃.di.ke/",
+    "pos": "Verb",
+    "level": "C1",
+    "translation": "einfordern, beanspruchen",
+    "synonyms": [
+      "réclamer",
+      "exiger"
+    ],
+    "example": "Les manifestants revendiquent de meilleures conditions de travail.",
+    "exampleDe": "Die Demonstranten fordern bessere Arbeitsbedingungen ein.",
+    "mnemonic": "la revendication = die Forderung (Streikkultur!).",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0058",
+    "language": "fr",
+    "word": "faire face à",
+    "ipa": "/fɛʁ fas a/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "sich stellen, bewältigen",
+    "synonyms": [
+      "affronter",
+      "confronter"
+    ],
+    "example": "L'Europe doit faire face à des défis démographiques majeurs.",
+    "exampleDe": "Europa muss sich großen demografischen Herausforderungen stellen.",
+    "mnemonic": "Wörtlich: 'das Gesicht zuwenden' -> mutig anpacken.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0059",
+    "language": "fr",
+    "word": "mettre en œuvre",
+    "ipa": "/mɛtʁ ɑ̃.n‿œvʁ/",
+    "pos": "Verb",
+    "level": "C1",
+    "translation": "umsetzen, in die Tat umsetzen",
+    "synonyms": [
+      "appliquer",
+      "réaliser",
+      "déployer"
+    ],
+    "example": "Il ne suffit pas de promettre ; il faut mettre en œuvre les réformes.",
+    "exampleDe": "Es reicht nicht zu versprechen; man muss die Reformen umsetzen.",
+    "mnemonic": "œuvre = Werk -> ins Werk setzen.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0060",
+    "language": "fr",
+    "word": "tirer profit de",
+    "ipa": "/ti.ʁe pʁɔ.fi də/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "Profit ziehen aus, nutzen",
+    "synonyms": [
+      "profiter de",
+      "exploiter"
+    ],
+    "example": "Les étudiants tirent profit du programme Erasmus.",
+    "exampleDe": "Studierende profitieren vom Erasmus-Programm.",
+    "mnemonic": "Besser als bloßes 'profiter' im formellen Stil.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0061",
+    "language": "fr",
+    "word": "l'enjeu (m.)",
+    "ipa": "/lɑ̃.ʒø/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "die Herausforderung, das was auf dem Spiel steht",
+    "synonyms": [
+      "le défi",
+      "l'intérêt majeur"
+    ],
+    "example": "La transition énergétique est l'un des plus grands enjeux du XXIe siècle.",
+    "exampleDe": "Die Energiewende ist eine der größten Herausforderungen des 21. Jahrhunderts.",
+    "mnemonic": "en + jeu (im Spiel) = was auf dem Spiel steht.",
+    "category": "Gesellschaft"
+  },
+  {
+    "id": "fr_0062",
+    "language": "fr",
+    "word": "la laïcité",
+    "ipa": "/la la.i.si.te/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "der Laizismus (strenge Trennung Staat/Religion)",
+    "synonyms": [
+      "la neutralité religieuse",
+      "la séparation Église-État"
+    ],
+    "example": "En France, la laïcité garantit à la fois la liberté de conscience et la neutralité de l'école.",
+    "exampleDe": "In Frankreich garantiert der Laizismus sowohl Gewissensfreiheit als auch Schulneutralität.",
+    "mnemonic": "Gesetz von 1905 — Schlüsselbegriff im bayerischen Französisch-Abitur!",
+    "category": "Gesellschaft"
+  },
+  {
+    "id": "fr_0063",
+    "language": "fr",
+    "word": "la banlieue",
+    "ipa": "/la bɑ̃.ljø/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "der Vorort, die Vorstadt",
+    "synonyms": [
+      "la périphérie",
+      "les quartiers populaires"
+    ],
+    "example": "La banlieue parisienne est très diverse, entre quartiers aisés et cités populaires.",
+    "exampleDe": "Die Pariser Vorstadt ist sehr vielfältig, zwischen wohlhabenden Vierteln und Sozialbauten.",
+    "mnemonic": "Nicht automatisch 'Ghetto' — differenziert beschreiben!",
+    "category": "Gesellschaft"
+  },
+  {
+    "id": "fr_0064",
+    "language": "fr",
+    "word": "l'inégalité sociale (f.)",
+    "ipa": "/li.ne.ɡa.li.te sɔ.sjal/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die soziale Ungleichheit",
+    "synonyms": [
+      "la disparité",
+      "le fossé social"
+    ],
+    "example": "L'accès inégal au logement creuse les inégalités sociales.",
+    "exampleDe": "Ungleicher Zugang zu Wohnraum vertieft die sozialen Ungleichheiten.",
+    "mnemonic": "creuser les inégalités = Ungleichheiten vertiefen.",
+    "category": "Gesellschaft"
+  },
+  {
+    "id": "fr_0065",
+    "language": "fr",
+    "word": "l'intégration (f.)",
+    "ipa": "/lɛ̃.te.ɡʁa.sjɔ̃/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Integration",
+    "synonyms": [
+      "l'inclusion",
+      "l'insertion"
+    ],
+    "example": "L'apprentissage de la langue est un pilier essentiel de l'intégration.",
+    "exampleDe": "Das Erlernen der Sprache ist ein wesentlicher Pfeiler der Integration.",
+    "mnemonic": "un pilier = ein Pfeiler.",
+    "category": "Gesellschaft"
+  },
+  {
+    "id": "fr_0066",
+    "language": "fr",
+    "word": "le préjugé",
+    "ipa": "/lə pʁe.ʒy.ʒe/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "das Vorurteil",
+    "synonyms": [
+      "le stéréotype",
+      "le cliché"
+    ],
+    "example": "Voyager permet de déconstruire de nombreux préjugés.",
+    "exampleDe": "Reisen ermöglicht es, zahlreiche Vorurteile abzubauen.",
+    "mnemonic": "pré (vor) + jugé (geurteilt) = Vor-Urteil.",
+    "category": "Gesellschaft"
+  },
+  {
+    "id": "fr_0067",
+    "language": "fr",
+    "word": "le vivre-ensemble",
+    "ipa": "/lə vivʁ ɑ̃.sɑ̃bl/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "das friedliche Zusammenleben",
+    "synonyms": [
+      "la cohésion sociale",
+      "la coexistence"
+    ],
+    "example": "Le sport et la culture renforcent le vivre-ensemble dans les quartiers.",
+    "exampleDe": "Sport und Kultur stärken das Zusammenleben in den Vierteln.",
+    "mnemonic": "Sehr typischer französischer Leitbegriff!",
+    "category": "Gesellschaft"
+  },
+  {
+    "id": "fr_0068",
+    "language": "fr",
+    "word": "le citoyen / la citoyenne",
+    "ipa": "/lə si.twa.jɛ̃/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "der Bürger / die Bürgerin",
+    "synonyms": [
+      "l'habitant",
+      "le ressortissant"
+    ],
+    "example": "Chaque citoyen peut s'engager pour la démocratie locale.",
+    "exampleDe": "Jeder Bürger kann sich für die lokale Demokratie engagieren.",
+    "mnemonic": "la citoyenneté = Staatsbürgerschaft / Bürgersinn.",
+    "category": "Gesellschaft"
+  },
+  {
+    "id": "fr_0069",
+    "language": "fr",
+    "word": "l'engagement (m.)",
+    "ipa": "/lɑ̃.ɡaʒ.mɑ̃/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "das Engagement, die Verpflichtung",
+    "synonyms": [
+      "l'implication",
+      "le dévouement"
+    ],
+    "example": "L'engagement associatif des jeunes reste très fort.",
+    "exampleDe": "Das ehrenamtliche Engagement junger Menschen bleibt sehr stark.",
+    "mnemonic": "s'engager pour une cause = sich für eine Sache einsetzen.",
+    "category": "Gesellschaft"
+  },
+  {
+    "id": "fr_0070",
+    "language": "fr",
+    "word": "la solidarité",
+    "ipa": "/la sɔ.li.da.ʁi.te/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "die Solidarität, der Zusammenhalt",
+    "synonyms": [
+      "l'entraide",
+      "la fraternité"
+    ],
+    "example": "En période de crise, la solidarité entre voisins est précieuse.",
+    "exampleDe": "In Krisenzeiten ist die Solidarität unter Nachbarn wertvoll.",
+    "mnemonic": "l'entraide (f.) = gegenseitige Hilfe.",
+    "category": "Gesellschaft"
+  },
+  {
+    "id": "fr_0071",
+    "language": "fr",
+    "word": "l'exclusion (f.)",
+    "ipa": "/lɛks.kly.zjɔ̃/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Ausgrenzung",
+    "synonyms": [
+      "la marginalisation",
+      "le rejet"
+    ],
+    "example": "Le chômage de longue durée mène parfois à l'exclusion sociale.",
+    "exampleDe": "Langzeitarbeitslosigkeit führt manchmal zu sozialer Ausgrenzung.",
+    "mnemonic": "Gegenteil: l'inclusion (f.).",
+    "category": "Gesellschaft"
+  },
+  {
+    "id": "fr_0072",
+    "language": "fr",
+    "word": "la liberté d'expression",
+    "ipa": "/la li.bɛʁ.te dɛks.pʁɛ.sjɔ̃/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Meinungsfreiheit",
+    "synonyms": [
+      "la liberté de parole",
+      "la liberté de la presse"
+    ],
+    "example": "La liberté d'expression est un droit fondamental dans toute démocratie.",
+    "exampleDe": "Die Meinungsfreiheit ist ein Grundrecht in jeder Demokratie.",
+    "mnemonic": "Wichtig bei Medien, Presse & Satire.",
+    "category": "Gesellschaft"
+  },
+  {
+    "id": "fr_0073",
+    "language": "fr",
+    "word": "le pouvoir d'achat",
+    "ipa": "/lə pu.vwaʁ da.ʃa/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Kaufkraft",
+    "synonyms": [
+      "le niveau de vie",
+      "les ressources financières"
+    ],
+    "example": "Avec l'inflation, la baisse du pouvoir d'achat inquiète les Français.",
+    "exampleDe": "Durch die Inflation beunruhigt der Kaufkraftverlust die Franzosen.",
+    "mnemonic": "Top-Thema in jeder französischen Nachrichtensendung!",
+    "category": "Gesellschaft"
+  },
+  {
+    "id": "fr_0074",
+    "language": "fr",
+    "word": "la précarité",
+    "ipa": "/la pʁe.ka.ʁi.te/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "die soziale Unsicherheit / Prekarität",
+    "synonyms": [
+      "la vulnérabilité",
+      "l'instabilité"
+    ],
+    "example": "De nombreux étudiants vivent dans une grande précarité financière.",
+    "exampleDe": "Viele Studierende leben in großer finanzieller Unsicherheit.",
+    "mnemonic": "précaire = unsicher, wackelig.",
+    "category": "Gesellschaft"
+  },
+  {
+    "id": "fr_0075",
+    "language": "fr",
+    "word": "l'égalité des chances (f.)",
+    "ipa": "/le.ɡa.li.te de ʃɑ̃s/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Chancengleichheit",
+    "synonyms": [
+      "l'équité",
+      "la justice sociale"
+    ],
+    "example": "L'école publique a pour mission de promouvoir l'égalité des chances.",
+    "exampleDe": "Die öffentliche Schule hat den Auftrag, Chancengleichheit zu fördern.",
+    "mnemonic": "Zentrales Ideal der Französischen Republik.",
+    "category": "Gesellschaft"
+  },
+  {
+    "id": "fr_0076",
+    "language": "fr",
+    "word": "le télétravail",
+    "ipa": "/lə te.le.tʁa.vaj/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "das Homeoffice, die Telearbeit",
+    "synonyms": [
+      "le travail à distance",
+      "le travail hybride"
+    ],
+    "example": "Le télétravail permet de gagner du temps dans les transports.",
+    "exampleDe": "Homeoffice ermöglicht es, Zeit beim Pendeln zu sparen.",
+    "mnemonic": "télé (fern) + travail (Arbeit).",
+    "category": "Arbeitswelt"
+  },
+  {
+    "id": "fr_0077",
+    "language": "fr",
+    "word": "la grève",
+    "ipa": "/la ɡʁɛv/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "der Streik",
+    "synonyms": [
+      "le mouvement social",
+      "l'arrêt de travail"
+    ],
+    "example": "Faire grève est un droit constitutionnel très ancré en France.",
+    "exampleDe": "Zu streiken ist ein in Frankreich tief verankertes Verfassungsrecht.",
+    "mnemonic": "faire grève / être en grève (ohne Artikel!).",
+    "category": "Arbeitswelt"
+  },
+  {
+    "id": "fr_0078",
+    "language": "fr",
+    "word": "le chômage",
+    "ipa": "/lə ʃo.maʒ/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "die Arbeitslosigkeit",
+    "synonyms": [
+      "le sans-emploi",
+      "l'inactivité forcée"
+    ],
+    "example": "Le chômage des jeunes reste un défi majeur dans plusieurs régions.",
+    "exampleDe": "Jugendarbeitslosigkeit bleibt in mehreren Regionen eine große Herausforderung.",
+    "mnemonic": "un chômeur = ein Arbeitsloser.",
+    "category": "Arbeitswelt"
+  },
+  {
+    "id": "fr_0079",
+    "language": "fr",
+    "word": "les conditions de travail (f.)",
+    "ipa": "/le kɔ̃.di.sjɔ̃ də tʁa.vaj/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "die Arbeitsbedingungen",
+    "synonyms": [
+      "l'environnement professionnel"
+    ],
+    "example": "Les salariés demandent de meilleures conditions de travail et plus de respect.",
+    "exampleDe": "Die Angestellten fordern bessere Arbeitsbedingungen und mehr Respekt.",
+    "mnemonic": "le salarié = der Arbeitnehmer.",
+    "category": "Arbeitswelt"
+  },
+  {
+    "id": "fr_0080",
+    "language": "fr",
+    "word": "la semaine de quatre jours",
+    "ipa": "/la sə.mɛn də katʁ ʒuʁ/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Vier-Tage-Woche",
+    "synonyms": [
+      "la réduction du temps de travail"
+    ],
+    "example": "Certaines entreprises testent la semaine de quatre jours pour réduire le stress.",
+    "exampleDe": "Manche Firmen testen die Vier-Tage-Woche, um Stress zu senken.",
+    "mnemonic": "Aktuelles Abitur-Thema 'Monde du travail'.",
+    "category": "Arbeitswelt"
+  },
+  {
+    "id": "fr_0081",
+    "language": "fr",
+    "word": "l'épuisement professionnel (m.)",
+    "ipa": "/le.pɥiz.mɑ̃ pʁɔ.fɛ.sjɔ.nɛl/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "der Burnout, die berufliche Erschöpfung",
+    "synonyms": [
+      "le burn-out",
+      "le surmenage"
+    ],
+    "example": "L'hyperconnexion augmente les risques d'épuisement professionnel.",
+    "exampleDe": "Ständige Erreichbarkeit erhöht das Risiko für Burnout.",
+    "mnemonic": "Französischer Fachbegriff statt Anglizismus 'burn-out'.",
+    "category": "Arbeitswelt"
+  },
+  {
+    "id": "fr_0082",
+    "language": "fr",
+    "word": "la reconversion professionnelle",
+    "ipa": "/la ʁə.kɔ̃.vɛʁ.sjɔ̃/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "die berufliche Umorientierung / Umschulung",
+    "synonyms": [
+      "le changement de carrière"
+    ],
+    "example": "À trente ans, il a entamé une reconversion professionnelle vers l'artisanat.",
+    "exampleDe": "Mit dreißig begann er eine berufliche Umorientierung ins Handwerk.",
+    "mnemonic": "l'artisanat = das Handwerk.",
+    "category": "Arbeitswelt"
+  },
+  {
+    "id": "fr_0083",
+    "language": "fr",
+    "word": "le syndicat",
+    "ipa": "/lə sɛ̃.di.ka/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Gewerkschaft",
+    "synonyms": [
+      "l'organisation syndicale"
+    ],
+    "example": "Les syndicats négocient les salaires avec le patronat.",
+    "exampleDe": "Die Gewerkschaften verhandeln die Löhne mit den Arbeitgebern.",
+    "mnemonic": "le patronat = die Arbeitgeberverbände.",
+    "category": "Arbeitswelt"
+  },
+  {
+    "id": "fr_0084",
+    "language": "fr",
+    "word": "la mondialisation",
+    "ipa": "/la mɔ̃.dja.li.za.sjɔ̃/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Globalisierung",
+    "synonyms": [
+      "la globalisation",
+      "l'ouverture des marchés"
+    ],
+    "example": "La mondialisation facilite les échanges mais fragilise l'industrie locale.",
+    "exampleDe": "Die Globalisierung erleichtert den Handel, schwächt aber die lokale Industrie.",
+    "mnemonic": "Im Französischen immer 'mondialisation' (von monde = Welt)!",
+    "category": "Arbeitswelt"
+  },
+  {
+    "id": "fr_0085",
+    "language": "fr",
+    "word": "la compétitivité",
+    "ipa": "/la kɔ̃.pe.ti.ti.vi.te/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "die Wettbewerbsfähigkeit",
+    "synonyms": [
+      "la performance économique"
+    ],
+    "example": "L'innovation technologique renforce la compétitivité européenne.",
+    "exampleDe": "Technologische Innovation stärkt die europäische Wettbewerbsfähigkeit.",
+    "mnemonic": "compétitif / compétitive = wettbewerbsfähig.",
+    "category": "Arbeitswelt"
+  },
+  {
+    "id": "fr_0086",
+    "language": "fr",
+    "word": "le réchauffement climatique",
+    "ipa": "/lə ʁe.ʃof.mɑ̃ kli.ma.tik/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "die globale Erwärmung",
+    "synonyms": [
+      "le dérèglement climatique",
+      "le changement climatique"
+    ],
+    "example": "Le réchauffement climatique provoque des canicules de plus en plus fréquentes.",
+    "exampleDe": "Die Erderwärmung verursacht immer häufigere Hitzewellen.",
+    "mnemonic": "la canicule = die Hitzewelle.",
+    "category": "Umwelt"
+  },
+  {
+    "id": "fr_0087",
+    "language": "fr",
+    "word": "la transition écologique",
+    "ipa": "/la tʁɑ̃.zi.sjɔ̃ e.kɔ.lɔ.ʒik/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die ökologische Wende / Transformation",
+    "synonyms": [
+      "la mutation verte",
+      "la transition énergétique"
+    ],
+    "example": "La transition écologique exige des investissements massifs dans le rail.",
+    "exampleDe": "Die ökologische Wende erfordert massive Investitionen in die Schiene.",
+    "mnemonic": "Schlüsselbegriff im Abiturthema 'Environnement et avenir'.",
+    "category": "Umwelt"
+  },
+  {
+    "id": "fr_0088",
+    "language": "fr",
+    "word": "le développement durable",
+    "ipa": "/lə de.vlɔp.mɑ̃ dy.ʁabl/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die nachhaltige Entwicklung",
+    "synonyms": [
+      "la durabilité",
+      "la pérennité"
+    ],
+    "example": "Le développement durable concilie économie, écologie et justice sociale.",
+    "exampleDe": "Nachhaltige Entwicklung vereint Wirtschaft, Ökologie und soziale Gerechtigkeit.",
+    "mnemonic": "durable = dauerhaft / nachhaltig.",
+    "category": "Umwelt"
+  },
+  {
+    "id": "fr_0089",
+    "language": "fr",
+    "word": "les énergies renouvelables (f.)",
+    "ipa": "/le.z‿e.nɛʁ.ʒi ʁə.nu.vlabl/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "die erneuerbaren Energien",
+    "synonyms": [
+      "l'énergie verte",
+      "le solaire et l'éolien"
+    ],
+    "example": "Le développement des énergies renouvelables réduit notre dépendance au gaz.",
+    "exampleDe": "Der Ausbau erneuerbarer Energien senkt unsere Abhängigkeit vom Gas.",
+    "mnemonic": "renouveler = erneuern.",
+    "category": "Umwelt"
+  },
+  {
+    "id": "fr_0090",
+    "language": "fr",
+    "word": "le nucléaire",
+    "ipa": "/lə ny.kle.ɛʁ/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Kernenergie / Atomkraft",
+    "synonyms": [
+      "l'énergie atomique",
+      "les centrales nucléaires"
+    ],
+    "example": "Le nucléaire divise profondément la France et l'Allemagne.",
+    "exampleDe": "Die Atomkraft spaltet Frankreich und Deutschland tief.",
+    "mnemonic": "Perfektes Beispiel für deutsch-französische Unterschiede!",
+    "category": "Umwelt"
+  },
+  {
+    "id": "fr_0091",
+    "language": "fr",
+    "word": "l'empreinte carbone (f.)",
+    "ipa": "/lɑ̃.pʁɛ̃t kaʁ.bɔn/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "der CO2-Fußabdruck",
+    "synonyms": [
+      "le bilan carbone"
+    ],
+    "example": "Manger local et de saison permet de réduire son empreinte carbone.",
+    "exampleDe": "Regional und saisonal zu essen senkt den CO2-Fußabdruck.",
+    "mnemonic": "l'empreinte = der Abdruck.",
+    "category": "Umwelt"
+  },
+  {
+    "id": "fr_0092",
+    "language": "fr",
+    "word": "le gaspillage",
+    "ipa": "/lə ɡas.pi.jaʒ/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Verschwendung",
+    "synonyms": [
+      "le gâchis",
+      "la surconsommation"
+    ],
+    "example": "La France a adopté des lois strictes contre le gaspillage alimentaire.",
+    "exampleDe": "Frankreich hat strenge Gesetze gegen Lebensmittelverschwendung verabschiedet.",
+    "mnemonic": "gaspiller = verschwenden.",
+    "category": "Umwelt"
+  },
+  {
+    "id": "fr_0093",
+    "language": "fr",
+    "word": "la sobriété énergétique",
+    "ipa": "/la sɔ.bʁi.je.te e.nɛʁ.ʒe.tik/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "die Energiesparsamkeit / maßvoller Verbrauch",
+    "synonyms": [
+      "la modération",
+      "l'économie d'énergie"
+    ],
+    "example": "La sobriété énergétique consiste à consommer moins et mieux.",
+    "exampleDe": "Energiesparsamkeit besteht darin, weniger und bewusster zu verbrauchen.",
+    "mnemonic": "Moderne französische Klimapolitik-Vokabel.",
+    "category": "Umwelt"
+  },
+  {
+    "id": "fr_0094",
+    "language": "fr",
+    "word": "la sécheresse",
+    "ipa": "/la seʃ.ʁɛs/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Dürre, die Trockenheit",
+    "synonyms": [
+      "l'aridité",
+      "le manque d'eau"
+    ],
+    "example": "Les épisodes de sécheresse menacent les récoltes dans le sud de la France.",
+    "exampleDe": "Dürreperioden bedrohen die Ernten in Südfrankreich.",
+    "mnemonic": "sec / sèche (trocken) -> la sécheresse.",
+    "category": "Umwelt"
+  },
+  {
+    "id": "fr_0095",
+    "language": "fr",
+    "word": "le recyclage",
+    "ipa": "/lə ʁə.si.klaʒ/",
+    "pos": "Nomen",
+    "level": "A2",
+    "translation": "das Recycling",
+    "synonyms": [
+      "la valorisation des déchets",
+      "le tri sélectif"
+    ],
+    "example": "Le tri sélectif et le recyclage ne suffisent pas ; il faut aussi réduire nos achats.",
+    "exampleDe": "Mülltrennung und Recycling reichen nicht; wir müssen auch weniger kaufen.",
+    "mnemonic": "le tri sélectif = die Mülltrennung.",
+    "category": "Umwelt"
+  },
+  {
+    "id": "fr_0096",
+    "language": "fr",
+    "word": "les réseaux sociaux (m.)",
+    "ipa": "/le ʁe.zo sɔ.sjo/",
+    "pos": "Nomen",
+    "level": "A2",
+    "translation": "die sozialen Netzwerke",
+    "synonyms": [
+      "les plateformes numériques",
+      "les médias sociaux"
+    ],
+    "example": "Les réseaux sociaux créent des bulles de filtres qui polarisent l'opinion.",
+    "exampleDe": "Soziale Netzwerke erzeugen Filterblasen, die Meinungen polarisieren.",
+    "mnemonic": "une bulle de filtre = eine Filterblase.",
+    "category": "Medien"
+  },
+  {
+    "id": "fr_0097",
+    "language": "fr",
+    "word": "la désinformation",
+    "ipa": "/la de.zɛ̃.fɔʁ.ma.sjɔ̃/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Desinformation, Falschinformation",
+    "synonyms": [
+      "les infox",
+      "les fausses nouvelles"
+    ],
+    "example": "La lutte contre la désinformation exige un esprit critique solide.",
+    "exampleDe": "Der Kampf gegen Desinformation erfordert ein starkes kritisches Denken.",
+    "mnemonic": "Offizielles französisches Wort für Fake News: 'une infox'!",
+    "category": "Medien"
+  },
+  {
+    "id": "fr_0098",
+    "language": "fr",
+    "word": "l'esprit critique (m.)",
+    "ipa": "/lɛs.pʁi kʁi.tik/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "das kritische Denken / Urteilsvermögen",
+    "synonyms": [
+      "le discernement",
+      "le recul"
+    ],
+    "example": "L'éducation aux médias développe l'esprit critique dès le collège.",
+    "exampleDe": "Medienbildung entwickelt das kritische Denken schon ab der Mittelstufe.",
+    "mnemonic": "avoir de l'esprit critique = kritisch hinterfragen können.",
+    "category": "Medien"
+  },
+  {
+    "id": "fr_0099",
+    "language": "fr",
+    "word": "l'algorithme (m.)",
+    "ipa": "/lal.ɡɔ.ʁitm/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "der Algorithmus",
+    "synonyms": [
+      "le système de recommandation"
+    ],
+    "example": "Les algorithmes privilégient les contenus qui suscitent l'indignation.",
+    "exampleDe": "Algorithmen bevorzugen Inhalte, die Empörung auslösen.",
+    "mnemonic": "l'indignation (f.) = die Empörung.",
+    "category": "Medien"
+  },
+  {
+    "id": "fr_0100",
+    "language": "fr",
+    "word": "l'intelligence artificielle (f.)",
+    "ipa": "/lɛ̃.te.li.ʒɑ̃s aʁ.ti.fi.sjɛl/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die künstliche Intelligenz (KI)",
+    "synonyms": [
+      "l'IA",
+      "les systèmes automatisés"
+    ],
+    "example": "L'intelligence artificielle soulève des questions éthiques majeures.",
+    "exampleDe": "Künstliche Intelligenz wirft große ethische Fragen auf.",
+    "mnemonic": "Abkürzung im Französischen: l'IA (weiblich!).",
+    "category": "Medien"
+  },
+  {
+    "id": "fr_0101",
+    "language": "fr",
+    "word": "la vie privée",
+    "ipa": "/la vi pʁi.ve/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "die Privatsphäre",
+    "synonyms": [
+      "l'intimité",
+      "les données personnelles"
+    ],
+    "example": "Protéger sa vie privée en ligne devient un véritable défi.",
+    "exampleDe": "Die eigene Privatsphäre online zu schützen wird zu einer echten Herausforderung.",
+    "mnemonic": "les données personnelles = persönliche Daten.",
+    "category": "Medien"
+  },
+  {
+    "id": "fr_0102",
+    "language": "fr",
+    "word": "l'influenceur / l'influenceuse",
+    "ipa": "/lɛ̃.fly.ɑ̃.sœʁ/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "der Influencer / die Influencerin",
+    "synonyms": [
+      "le créateur de contenu"
+    ],
+    "example": "Certains influenceurs doivent désormais signaler clairement leurs publicités.",
+    "exampleDe": "Manche Influencer müssen ihre Werbung inzwischen klar kennzeichnen.",
+    "mnemonic": "Ein Gesetz in Frankreich reguliert Influencer streng!",
+    "category": "Medien"
+  },
+  {
+    "id": "fr_0103",
+    "language": "fr",
+    "word": "la presse écrite",
+    "ipa": "/la pʁɛs e.kʁit/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Printpresse / gedruckte Zeitungen",
+    "synonyms": [
+      "les journaux papier",
+      "le journalisme traditionnel"
+    ],
+    "example": "La presse écrite se réinvente grâce aux abonnements numériques.",
+    "exampleDe": "Die Printpresse erfindet sich dank digitaler Abos neu.",
+    "mnemonic": "le quotidien = die Tageszeitung (und auch 'der Alltag').",
+    "category": "Medien"
+  },
+  {
+    "id": "fr_0104",
+    "language": "fr",
+    "word": "vérifier les sources",
+    "ipa": "/ve.ʁi.fje le suʁs/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "die Quellen überprüfen",
+    "synonyms": [
+      "recouper l'information",
+      "fact-checker"
+    ],
+    "example": "Avant de partager un article, il est essentiel de vérifier les sources.",
+    "exampleDe": "Bevor man einen Artikel teilt, muss man unbedingt die Quellen prüfen.",
+    "mnemonic": "recouper = gegenprüfen (Journalisten-Vokabel).",
+    "category": "Medien"
+  },
+  {
+    "id": "fr_0105",
+    "language": "fr",
+    "word": "la dépendance numérique",
+    "ipa": "/la de.pɑ̃.dɑ̃s ny.me.ʁik/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die digitale Abhängigkeit / Handysucht",
+    "synonyms": [
+      "l'addiction aux écrans",
+      "l'hyperconnexion"
+    ],
+    "example": "La dépendance numérique affecte le sommeil et la concentration.",
+    "exampleDe": "Digitale Abhängigkeit beeinträchtigt Schlaf und Konzentration.",
+    "mnemonic": "numérique = digital (IMMER statt 'digital' verwenden!).",
+    "category": "Medien"
+  },
+  {
+    "id": "fr_0106",
+    "language": "fr",
+    "word": "la francophonie",
+    "ipa": "/la fʁɑ̃.kɔ.fɔ.ni/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Frankophonie (französischsprachige Welt)",
+    "synonyms": [
+      "l'espace francophone"
+    ],
+    "example": "La francophonie rassemble plus de 320 millions de locuteurs sur cinq continents.",
+    "exampleDe": "Die Frankophonie vereint über 320 Millionen Sprecher auf fünf Kontinenten.",
+    "mnemonic": "un locuteur = ein Sprecher.",
+    "category": "Frankophonie"
+  },
+  {
+    "id": "fr_0107",
+    "language": "fr",
+    "word": "le patrimoine",
+    "ipa": "/lə pa.tʁi.mwan/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "das Kulturerbe, das Erbe",
+    "synonyms": [
+      "l'héritage culturel",
+      "les richesses culturelles"
+    ],
+    "example": "La langue française constitue un patrimoine vivant et pluriel.",
+    "exampleDe": "Die französische Sprache bildet ein lebendiges, vielfältiges Kulturerbe.",
+    "mnemonic": "Journées du patrimoine = Tage des offenen Denkmals.",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0108",
+    "language": "fr",
+    "word": "le centralisme",
+    "ipa": "/lə sɑ̃.tʁa.lism/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "der Zentralismus",
+    "synonyms": [
+      "la concentration du pouvoir à Paris"
+    ],
+    "example": "Le centralisme français explique pourquoi presque tous les TGV convergent vers Paris.",
+    "exampleDe": "Der französische Zentralismus erklärt, warum fast alle TGVs nach Paris führen.",
+    "mnemonic": "Schlüsselwort für 'Paris et la province'!",
+    "category": "Paris & Provinz"
+  },
+  {
+    "id": "fr_0109",
+    "language": "fr",
+    "word": "l'exode rural (m.)",
+    "ipa": "/lɛɡ.zɔd ʁy.ʁal/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Landflucht",
+    "synonyms": [
+      "le dépeuplement des campagnes"
+    ],
+    "example": "Après des décennies d'exode rural, certains villages attirent de nouveaux habitants.",
+    "exampleDe": "Nach Jahrzehnten der Landflucht ziehen manche Dörfer wieder neue Bewohner an.",
+    "mnemonic": "Gegenteil: le retour à la terre / l'exode urbain.",
+    "category": "Paris & Provinz"
+  },
+  {
+    "id": "fr_0110",
+    "language": "fr",
+    "word": "la pénurie de logements",
+    "ipa": "/la pe.ny.ʁi də lɔʒ.mɑ̃/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "die Wohnungsnot",
+    "synonyms": [
+      "la crise du logement",
+      "le manque d'appartements"
+    ],
+    "example": "La pénurie de logements pousse de nombreux étudiants en grande banlieue.",
+    "exampleDe": "Die Wohnungsnot drängt viele Studierende in die äußeren Vororte.",
+    "mnemonic": "la pénurie = der akute Mangel (auch: pénurie d'eau / de main-d'œuvre).",
+    "category": "Paris & Provinz"
+  },
+  {
+    "id": "fr_0111",
+    "language": "fr",
+    "word": "la réconciliation",
+    "ipa": "/la ʁe.kɔ̃.si.lja.sjɔ̃/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Aussöhnung, Versöhnung",
+    "synonyms": [
+      "le rapprochement",
+      "l'apaisement"
+    ],
+    "example": "La réconciliation franco-allemande est le moteur de la construction européenne.",
+    "exampleDe": "Die deutsch-französische Aussöhnung ist der Motor der europäischen Einigung.",
+    "mnemonic": "Konrad Adenauer & Charles de Gaulle (1963).",
+    "category": "DE-FR"
+  },
+  {
+    "id": "fr_0112",
+    "language": "fr",
+    "word": "l'ennemi héréditaire (m.)",
+    "ipa": "/lɛn.mi e.ʁe.di.tɛʁ/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "der Erbfeind",
+    "synonyms": [
+      "l'adversaire historique"
+    ],
+    "example": "D'ennemis héréditaires, la France et l'Allemagne sont devenues des partenaires privilégiés.",
+    "exampleDe": "Aus Erbfeinden wurden Frankreich und Deutschland enge Partner.",
+    "mnemonic": "Perfekter Einstiegssatz für 'Relations franco-allemandes'!",
+    "category": "DE-FR"
+  },
+  {
+    "id": "fr_0113",
+    "language": "fr",
+    "word": "le malentendu culturel",
+    "ipa": "/lə ma.lɑ̃.tɑ̃.dy kyl.ty.ʁɛl/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "das kulturelle Missverständnis",
+    "synonyms": [
+      "le quiproquo",
+      "l'incompréhension"
+    ],
+    "example": "Le style direct allemand crée parfois des malentendus culturels en France.",
+    "exampleDe": "Der direkte deutsche Stil erzeugt in Frankreich manchmal kulturelle Missverständnisse.",
+    "mnemonic": "mal (schlecht) + entendu (verstanden) = Missverständnis.",
+    "category": "DE-FR"
+  },
+  {
+    "id": "fr_0114",
+    "language": "fr",
+    "word": "l'identité plurielle (f.)",
+    "ipa": "/li.dɑ̃.ti.te ply.ʁjɛl/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "die vielfältige / mehrfache Identität",
+    "synonyms": [
+      "la double culture",
+      "le métissage culturel"
+    ],
+    "example": "Beaucoup de jeunes revendiquent avec fierté leur identité plurielle.",
+    "exampleDe": "Viele Jugendliche bekennen sich stolz zu ihrer vielfältigen Identität.",
+    "mnemonic": "Zentral für Frankophonie, Migration & Literatur.",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0115",
+    "language": "fr",
+    "word": "le déracinement",
+    "ipa": "/lə de.ʁa.sin.mɑ̃/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "die Entwurzelung",
+    "synonyms": [
+      "l'exil",
+      "la perte de repères"
+    ],
+    "example": "L'exil entraîne souvent un profond sentiment de déracinement.",
+    "exampleDe": "Das Exil führt oft zu einem tiefen Gefühl der Entwurzelung.",
+    "mnemonic": "racine = Wurzel -> dé-raciner = entwurzeln.",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0116",
+    "language": "fr",
+    "word": "l'héritage colonial (m.)",
+    "ipa": "/le.ʁi.taʒ kɔ.lɔ.njal/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "das koloniale Erbe",
+    "synonyms": [
+      "le passé colonial"
+    ],
+    "example": "L'héritage colonial influence encore aujourd'hui les relations avec le Maghreb.",
+    "exampleDe": "Das koloniale Erbe prägt noch heute die Beziehungen zum Maghreb.",
+    "mnemonic": "Wichtiges Thema bei La Francophonie!",
+    "category": "Frankophonie"
+  },
+  {
+    "id": "fr_0117",
+    "language": "fr",
+    "word": "l'outre-mer (m.)",
+    "ipa": "/lutʁ.mɛʁ/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Überseegebiete (DROM-COM)",
+    "synonyms": [
+      "les territoires ultramarins"
+    ],
+    "example": "La Réunion et la Guadeloupe font partie des départements d'outre-mer.",
+    "exampleDe": "La Réunion und Guadeloupe gehören zu den Überseedepartements.",
+    "mnemonic": "outre (jenseits) + mer (Meer).",
+    "category": "Frankophonie"
+  },
+  {
+    "id": "fr_0118",
+    "language": "fr",
+    "word": "incontournable",
+    "ipa": "/ɛ̃.kɔ̃.tuʁ.nabl/",
+    "pos": "Adjektiv",
+    "level": "C1",
+    "translation": "unverzichtbar, nicht wegzudenken",
+    "synonyms": [
+      "indispensable",
+      "essentiel",
+      "majeur"
+    ],
+    "example": "Ce film est devenu une référence incontournable du cinéma français.",
+    "exampleDe": "Dieser Film ist zu einer unverzichtbaren Referenz des französischen Kinos geworden.",
+    "mnemonic": "contourner = umgehen -> in-contournable = nicht zu umgehen.",
+    "category": "Adjektive"
+  },
+  {
+    "id": "fr_0119",
+    "language": "fr",
+    "word": "bouleversant(e)",
+    "ipa": "/bul.vɛʁ.sɑ̃/",
+    "pos": "Adjektiv",
+    "level": "B2",
+    "translation": "erschütternd, tief bewegend",
+    "synonyms": [
+      "émouvant",
+      "poignant",
+      "touchant"
+    ],
+    "example": "La scène finale d'Intouchables est à la fois drôle et bouleversante.",
+    "exampleDe": "Die Schlussszene von Ziemlich beste Freunde ist zugleich witzig und bewegend.",
+    "mnemonic": "Tolles C1-Adjektiv statt 'triste' oder 'bien'!",
+    "category": "Adjektive"
+  },
+  {
+    "id": "fr_0120",
+    "language": "fr",
+    "word": "poignant(e)",
+    "ipa": "/pwa.ɲɑ̃/",
+    "pos": "Adjektiv",
+    "level": "C1",
+    "translation": "ergreifend, herzzerreißend",
+    "synonyms": [
+      "bouleversant",
+      "déchirant"
+    ],
+    "example": "L'auteur livre un témoignage poignant sur la tolérance.",
+    "exampleDe": "Der Autor liefert ein ergreifendes Zeugnis über Toleranz.",
+    "mnemonic": "poing (Faust) -> packt dich richtig am Herzen.",
+    "category": "Adjektive"
+  },
+  {
+    "id": "fr_0121",
+    "language": "fr",
+    "word": "pertinent(e)",
+    "ipa": "/pɛʁ.ti.nɑ̃/",
+    "pos": "Adjektiv",
+    "level": "C1",
+    "translation": "treffend, relevant, schlüssig",
+    "synonyms": [
+      "judicieux",
+      "juste",
+      "approprié"
+    ],
+    "example": "Ta remarque sur le rôle des médias est très pertinente.",
+    "exampleDe": "Deine Bemerkung über die Rolle der Medien ist sehr treffend.",
+    "mnemonic": "Super für mündliche Diskussionen!",
+    "category": "Adjektive"
+  },
+  {
+    "id": "fr_0122",
+    "language": "fr",
+    "word": "judicieux / judicieuse",
+    "ipa": "/ʒy.di.sjø/",
+    "pos": "Adjektiv",
+    "level": "C1",
+    "translation": "klug, sinnvoll, wohlüberlegt",
+    "synonyms": [
+      "avisé",
+      "pertinent",
+      "sage"
+    ],
+    "example": "Il serait judicieux d'investir davantage dans la formation.",
+    "exampleDe": "Es wäre sinnvoll, mehr in die Ausbildung zu investieren.",
+    "mnemonic": "C1-Ersatz für 'bon' oder 'intelligent'.",
+    "category": "Adjektive"
+  },
+  {
+    "id": "fr_0123",
+    "language": "fr",
+    "word": "ambivalent(e)",
+    "ipa": "/ɑ̃.bi.va.lɑ̃/",
+    "pos": "Adjektiv",
+    "level": "C1",
+    "translation": "zwiespältig, ambivalent",
+    "synonyms": [
+      "ambigu",
+      "mitigé",
+      "contradictoire"
+    ],
+    "example": "Le progrès technologique a un effet ambivalent sur nos vies.",
+    "exampleDe": "Der technologische Fortschritt hat eine zwiespältige Wirkung auf unser Leben.",
+    "mnemonic": "Ideal für Pro/Kontra-Bewertungen.",
+    "category": "Adjektive"
+  },
+  {
+    "id": "fr_0124",
+    "language": "fr",
+    "word": "mitigé(e)",
+    "ipa": "/mi.ti.ʒe/",
+    "pos": "Adjektiv",
+    "level": "C1",
+    "translation": "gemischt, durchwachsen",
+    "synonyms": [
+      "nuancé",
+      "partagé"
+    ],
+    "example": "Le bilan de cette politique reste mitigé.",
+    "exampleDe": "Die Bilanz dieser Politik bleibt durchwachsen.",
+    "mnemonic": "un bilan mitigé = eine gemischte Bilanz.",
+    "category": "Adjektive"
+  },
+  {
+    "id": "fr_0125",
+    "language": "fr",
+    "word": "indéniable",
+    "ipa": "/ɛ̃.de.njabl/",
+    "pos": "Adjektiv",
+    "level": "C1",
+    "translation": "unbestreitbar, unleugbar",
+    "synonyms": [
+      "incontestable",
+      "évident",
+      "indiscutable"
+    ],
+    "example": "Il est indéniable que le tourisme dynamise l'économie locale.",
+    "exampleDe": "Es ist unbestreitbar, dass der Tourismus die lokale Wirtschaft belebt.",
+    "mnemonic": "nier (leugnen) -> in-déniable = nicht zu leugnen.",
+    "category": "Adjektive"
+  },
+  {
+    "id": "fr_0126",
+    "language": "fr",
+    "word": "éphémère",
+    "ipa": "/e.fe.mɛʁ/",
+    "pos": "Adjektiv",
+    "level": "C1",
+    "translation": "flüchtig, kurzlebig, vergänglich",
+    "synonyms": [
+      "passager",
+      "fugace",
+      "provisoire"
+    ],
+    "example": "Sur TikTok, la célébrité est souvent très éphémère.",
+    "exampleDe": "Auf TikTok ist der Ruhm oft sehr kurzlebig.",
+    "mnemonic": "Gegenteil: durable / pérenne.",
+    "category": "Adjektive"
+  },
+  {
+    "id": "fr_0127",
+    "language": "fr",
+    "word": "pérenne",
+    "ipa": "/pe.ʁɛn/",
+    "pos": "Adjektiv",
+    "level": "C1",
+    "translation": "dauerhaft, langfristig tragfähig",
+    "synonyms": [
+      "durable",
+      "stable",
+      "solide"
+    ],
+    "example": "Nous avons besoin de solutions pérennes contre la crise climatique.",
+    "exampleDe": "Wir brauchen dauerhafte Lösungen gegen die Klimakrise.",
+    "mnemonic": "Sehr beliebtes gehobenes französisches Adjektiv.",
+    "category": "Adjektive"
+  },
+  {
+    "id": "fr_0128",
+    "language": "fr",
+    "word": "défavorisé(e)",
+    "ipa": "/de.fa.vɔ.ʁi.ze/",
+    "pos": "Adjektiv",
+    "level": "B2",
+    "translation": "benachteiligt",
+    "synonyms": [
+      "modeste",
+      "précaire",
+      "vulnérable"
+    ],
+    "example": "Cette association soutient les élèves issus de milieux défavorisés.",
+    "exampleDe": "Dieser Verein unterstützt Schüler aus benachteiligten Verhältnissen.",
+    "mnemonic": "issu(e) de = stammend aus.",
+    "category": "Adjektive"
+  },
+  {
+    "id": "fr_0129",
+    "language": "fr",
+    "word": "aisé(e)",
+    "ipa": "/e.ze/",
+    "pos": "Adjektiv",
+    "level": "B2",
+    "translation": "wohlhabend; leicht/mühelos",
+    "synonyms": [
+      "fortuné",
+      "riche",
+      "facile"
+    ],
+    "example": "Un fossé sépare les quartiers aisés des zones populaires.",
+    "exampleDe": "Eine Kluft trennt die wohlhabenden Viertel von den Arbeitervierteln.",
+    "mnemonic": "Gegenteil von 'défavorisé / modeste'.",
+    "category": "Adjektive"
+  },
+  {
+    "id": "fr_0130",
+    "language": "fr",
+    "word": "quotidien(ne)",
+    "ipa": "/kɔ.ti.djɛ̃/",
+    "pos": "Adjektiv",
+    "level": "B1",
+    "translation": "täglich, alltäglich",
+    "synonyms": [
+      "journalier",
+      "habituel",
+      "de tous les jours"
+    ],
+    "example": "Les petits gestes quotidiens comptent aussi pour l'environnement.",
+    "exampleDe": "Auch kleine tägliche Gesten zählen für die Umwelt.",
+    "mnemonic": "le quotidien = der Alltag.",
+    "category": "Adjektive"
+  },
+  {
+    "id": "fr_0131",
+    "language": "fr",
+    "word": "dérisoire",
+    "ipa": "/de.ʁi.zwaʁ/",
+    "pos": "Adjektiv",
+    "level": "C1",
+    "translation": "lächerlich gering, winzig",
+    "synonyms": [
+      "ridicule",
+      "insignifiant",
+      "minime"
+    ],
+    "example": "Le budget alloué à la culture paraît dérisoire face aux besoins.",
+    "exampleDe": "Das Kulturbudget erscheint angesichts des Bedarfs lächerlich gering.",
+    "mnemonic": "Starke rhetorische Wertung!",
+    "category": "Adjektive"
+  },
+  {
+    "id": "fr_0132",
+    "language": "fr",
+    "word": "flagrant(e)",
+    "ipa": "/fla.ɡʁɑ̃/",
+    "pos": "Adjektiv",
+    "level": "C1",
+    "translation": "offenkundig, eklatant",
+    "synonyms": [
+      "évident",
+      "manifeste",
+      "criant"
+    ],
+    "example": "Il existe une contradiction flagrante entre ses discours et ses actes.",
+    "exampleDe": "Es gibt einen eklatanten Widerspruch zwischen seinen Reden und Taten.",
+    "mnemonic": "en flagrant délit = auf frischer Tat.",
+    "category": "Adjektive"
+  },
+  {
+    "id": "fr_0133",
+    "language": "fr",
+    "word": "nuisible",
+    "ipa": "/nɥi.zibl/",
+    "pos": "Adjektiv",
+    "level": "B2",
+    "translation": "schädlich",
+    "synonyms": [
+      "néfaste",
+      "nocif",
+      "dangereux"
+    ],
+    "example": "Le bruit constant en ville est nuisible à la santé.",
+    "exampleDe": "Der ständige Stadtlärm ist gesundheitsschädlich.",
+    "mnemonic": "nuire à = schaden.",
+    "category": "Adjektive"
+  },
+  {
+    "id": "fr_0134",
+    "language": "fr",
+    "word": "néfaste",
+    "ipa": "/ne.fast/",
+    "pos": "Adjektiv",
+    "level": "C1",
+    "translation": "verhängnisvoll, schädlich",
+    "synonyms": [
+      "nuisible",
+      "nocif",
+      "désastreux"
+    ],
+    "example": "La surconsommation a des conséquences néfastes sur la planète.",
+    "exampleDe": "Überkonsum hat verhängnisvolle Folgen für den Planeten.",
+    "mnemonic": "C1-Upgrade für 'mauvais'!",
+    "category": "Adjektive"
+  },
+  {
+    "id": "fr_0135",
+    "language": "fr",
+    "word": "bénéfique",
+    "ipa": "/be.ne.fik/",
+    "pos": "Adjektiv",
+    "level": "B2",
+    "translation": "vorteilhaft, wohltuend, nützlich",
+    "synonyms": [
+      "positif",
+      "favorable",
+      "salutaire"
+    ],
+    "example": "Le sport régulier est très bénéfique pour le moral.",
+    "exampleDe": "Regelmäßiger Sport ist sehr wohltuend für die Stimmung.",
+    "mnemonic": "Gegenteil von 'néfaste / nuisible'.",
+    "category": "Adjektive"
+  },
+  {
+    "id": "fr_0136",
+    "language": "fr",
+    "word": "exigeant(e)",
+    "ipa": "/ɛɡ.zi.ʒɑ̃/",
+    "pos": "Adjektiv",
+    "level": "B2",
+    "translation": "anspruchsvoll",
+    "synonyms": [
+      "strict",
+      "rigoureux"
+    ],
+    "example": "C'est un métier passionnant mais particulièrement exigeant.",
+    "exampleDe": "Das ist ein spannender, aber besonders anspruchsvoller Beruf.",
+    "mnemonic": "exiger = verlangen.",
+    "category": "Adjektive"
+  },
+  {
+    "id": "fr_0137",
+    "language": "fr",
+    "word": "épanoui(e)",
+    "ipa": "/e.pa.nwi/",
+    "pos": "Adjektiv",
+    "level": "B2",
+    "translation": "erfüllt, glücklich, ausgeglichen",
+    "synonyms": [
+      "heureux",
+      "comblé",
+      "radieux"
+    ],
+    "example": "Elle semble vraiment épanouie depuis qu'elle vit à Lyon.",
+    "exampleDe": "Sie wirkt richtig ausgeglichen, seit sie in Lyon lebt.",
+    "mnemonic": "Kommt vom Verb 's'épanouir'.",
+    "category": "Adjektive"
+  },
+  {
+    "id": "fr_0138",
+    "language": "fr",
+    "word": "davantage",
+    "ipa": "/da.vɑ̃.taʒ/",
+    "pos": "Adverb",
+    "level": "B2",
+    "translation": "mehr, noch mehr",
+    "synonyms": [
+      "plus",
+      "encore plus"
+    ],
+    "example": "Il faudrait investir davantage dans les écoles publiques.",
+    "exampleDe": "Man müsste noch mehr in die öffentlichen Schulen investieren.",
+    "mnemonic": "Nie 'davantage que' — allein oder mit 'de' (davantage de temps)!",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0139",
+    "language": "fr",
+    "word": "désormais",
+    "ipa": "/de.zɔʁ.mɛ/",
+    "pos": "Adverb",
+    "level": "B2",
+    "translation": "von nun an, ab sofort, heutzutage",
+    "synonyms": [
+      "dorénavant",
+      "à présent",
+      "maintenant"
+    ],
+    "example": "Désormais, les billets de train s'achètent presque uniquement en ligne.",
+    "exampleDe": "Ab sofort kauft man Zugtickets fast nur noch online.",
+    "mnemonic": "Eleganter als 'maintenant'!",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0140",
+    "language": "fr",
+    "word": "auparavant",
+    "ipa": "/o.pa.ʁa.vɑ̃/",
+    "pos": "Adverb",
+    "level": "B2",
+    "translation": "zuvor, früher, vorher",
+    "synonyms": [
+      "autrefois",
+      "précédemment",
+      "avant"
+    ],
+    "example": "Auparavant, les familles vivaient souvent dans le même village toute leur vie.",
+    "exampleDe": "Früher lebten Familien oft ihr ganzes Leben im selben Dorf.",
+    "mnemonic": "Gehobenes Pendant zu 'avant'.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0141",
+    "language": "fr",
+    "word": "autrefois",
+    "ipa": "/o.tʁə.fwa/",
+    "pos": "Adverb",
+    "level": "B1",
+    "translation": "einst, früher einmal",
+    "synonyms": [
+      "jadis",
+      "auparavant",
+      "dans le passé"
+    ],
+    "example": "Autrefois, on écrivait des lettres à la main.",
+    "exampleDe": "Früher schrieb man Briefe von Hand.",
+    "mnemonic": "autre + fois = zu einer anderen Zeit.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0142",
+    "language": "fr",
+    "word": "quasiment",
+    "ipa": "/ka.zi.mɑ̃/",
+    "pos": "Adverb",
+    "level": "B2",
+    "translation": "fast, nahezu, so gut wie",
+    "synonyms": [
+      "presque",
+      "pratiquement"
+    ],
+    "example": "Ce quartier a quasiment doublé de population en dix ans.",
+    "exampleDe": "Dieses Viertel hat seine Bevölkerung in zehn Jahren nahezu verdoppelt.",
+    "mnemonic": "Sehr natürlich im gesprochenen & geschriebenen Französisch.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0143",
+    "language": "fr",
+    "word": "franchement",
+    "ipa": "/fʁɑ̃ʃ.mɑ̃/",
+    "pos": "Adverb",
+    "level": "B1",
+    "translation": "ehrlich gesagt, offen gestanden",
+    "synonyms": [
+      "honnêtement",
+      "sincèrement"
+    ],
+    "example": "Franchement, je trouve cette série beaucoup mieux que prévu !",
+    "exampleDe": "Ehrlich gesagt finde ich diese Serie viel besser als gedacht!",
+    "mnemonic": "Echtes Muttersprachler-Wort für flüssige Gespräche.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0144",
+    "language": "fr",
+    "word": "carrément",
+    "ipa": "/ka.ʁe.mɑ̃/",
+    "pos": "Adverb",
+    "level": "B2",
+    "translation": "total, regelrecht, einfach mal",
+    "synonyms": [
+      "complètement",
+      "tout à fait",
+      "vraiment"
+    ],
+    "example": "Il a carrément changé de vie pour ouvrir une boulangerie.",
+    "exampleDe": "Er hat einfach mal sein Leben komplett umgekrempelt, um eine Bäckerei zu öffnen.",
+    "mnemonic": "Super authentisch im gesprochenen Alltag!",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0145",
+    "language": "fr",
+    "word": "du coup",
+    "ipa": "/dy ku/",
+    "pos": "Redewendung",
+    "level": "B1",
+    "translation": "deswegen, folglich, also (umgangssprachlich)",
+    "synonyms": [
+      "donc",
+      "alors",
+      "par conséquent"
+    ],
+    "example": "Le train était annulé, du coup on a pris un covoiturage.",
+    "exampleDe": "Der Zug fiel aus, also haben wir eine Mitfahrgelegenheit genommen.",
+    "mnemonic": "Das Nr.-1-Alltagswort in Frankreich (im Abi-Aufsatz aber lieber 'par conséquent'!).",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0146",
+    "language": "fr",
+    "word": "avoir du mal à",
+    "ipa": "/a.vwaʁ dy mal a/",
+    "pos": "Redewendung",
+    "level": "B1",
+    "translation": "Mühe haben zu, sich schwertun mit",
+    "synonyms": [
+      "peiner à",
+      "éprouver des difficultés à"
+    ],
+    "example": "Au début, j'avais du mal à comprendre les dialogues rapides.",
+    "exampleDe": "Am Anfang hatte ich Mühe, die schnellen Dialoge zu verstehen.",
+    "mnemonic": "Unverzichtbar im gesprochenen Französisch.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0147",
+    "language": "fr",
+    "word": "se rendre compte de",
+    "ipa": "/sə ʁɑ̃dʁ kɔ̃t də/",
+    "pos": "Verb",
+    "level": "B1",
+    "translation": "merken, feststellen, sich klarmachen",
+    "synonyms": [
+      "prendre conscience de",
+      "constater"
+    ],
+    "example": "Je me suis rendu compte que parler tous les jours change tout.",
+    "exampleDe": "Ich habe gemerkt, dass tägliches Sprechen alles verändert.",
+    "mnemonic": "Achtung Partizip: 'rendu' bleibt unveränderlich (elle s'est rendu compte)!",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0148",
+    "language": "fr",
+    "word": "valoir la peine",
+    "ipa": "/va.lwaʁ la pɛn/",
+    "pos": "Redewendung",
+    "level": "B1",
+    "translation": "sich lohnen, der Mühe wert sein",
+    "synonyms": [
+      "en valoir le coup",
+      "mériter l'effort"
+    ],
+    "example": "Cette exposition vaut vraiment la peine d'être visitée.",
+    "exampleDe": "Diese Ausstellung lohnt sich wirklich zu besuchen.",
+    "mnemonic": "Umgangssprachlich auch: 'ça vaut le coup'!",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0149",
+    "language": "fr",
+    "word": "être censé(e)",
+    "ipa": "/ɛtʁ sɑ̃.se/",
+    "pos": "Redewendung",
+    "level": "B2",
+    "translation": "sollen, eigentlich gedacht sein für",
+    "synonyms": [
+      "devoir en principe",
+      "être supposé"
+    ],
+    "example": "Ce bus est censé arriver toutes les dix minutes.",
+    "exampleDe": "Dieser Bus soll eigentlich alle zehn Minuten kommen.",
+    "mnemonic": "Nicht verwechseln mit 'sensé' (vernünftig)!",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0150",
+    "language": "fr",
+    "word": "avoir beau + Inf.",
+    "ipa": "/a.vwaʁ bo/",
+    "pos": "Redewendung",
+    "level": "C1",
+    "translation": "vergeblich tun, mögen ... noch so sehr",
+    "synonyms": [
+      "bien que",
+      "malgré tous ses efforts"
+    ],
+    "example": "Il a beau réviser toute la nuit, sans sommeil on retient moins bien.",
+    "exampleDe": "Er mag noch so sehr die ganze Nacht lernen, ohne Schlaf behält man schlechter.",
+    "mnemonic": "Traum-Ausdruck für flüssiges C1-Französisch!",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0151",
+    "language": "fr",
+    "word": "au fur et à mesure",
+    "ipa": "/o fyʁ e a mə.zyʁ/",
+    "pos": "Redewendung",
+    "level": "B2",
+    "translation": "nach und nach, allmählich",
+    "synonyms": [
+      "progressivement",
+      "peu à peu"
+    ],
+    "example": "Au fur et à mesure, la grammaire devient un réflexe naturel.",
+    "exampleDe": "Nach und nach wird die Grammatik ein natürlicher Reflex.",
+    "mnemonic": "Sehr gebräuchlich in Sprache und Schrift.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0152",
+    "language": "fr",
+    "word": "à vrai dire",
+    "ipa": "/a vʁɛ diʁ/",
+    "pos": "Redewendung",
+    "level": "B2",
+    "translation": "ehrlich gesagt, genau genommen",
+    "synonyms": [
+      "franchement",
+      "en vérité"
+    ],
+    "example": "À vrai dire, ce sujet est beaucoup plus complexe qu'il n'y paraît.",
+    "exampleDe": "Genau genommen ist dieses Thema viel komplexer, als es scheint.",
+    "mnemonic": "Perfekter Satzanfang in mündlichen Prüfungen!",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0153",
+    "language": "fr",
+    "word": "en quelque sorte",
+    "ipa": "/ɑ̃ kɛl.kə sɔʁt/",
+    "pos": "Redewendung",
+    "level": "B2",
+    "translation": "gewissermaßen, sozusagen",
+    "synonyms": [
+      "d'une certaine manière",
+      "pour ainsi dire"
+    ],
+    "example": "Ce voyage a été en quelque sorte un déclic pour lui.",
+    "exampleDe": "Diese Reise war gewissermaßen ein Aha-Erlebnis für ihn.",
+    "mnemonic": "le déclic = der Klick / das Aha-Erlebnis.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0154",
+    "language": "fr",
+    "word": "le déclic",
+    "ipa": "/lə de.klik/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "das Aha-Erlebnis, der zündende Funke",
+    "synonyms": [
+      "la révélation",
+      "le tournant"
+    ],
+    "example": "Écouter des podcasts en français a créé le déclic.",
+    "exampleDe": "Französische Podcasts zu hören hat das Aha-Erlebnis ausgelöst.",
+    "mnemonic": "avoir un déclic = plötzlich macht es 'Klick'!",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0155",
+    "language": "fr",
+    "word": "le recul",
+    "ipa": "/lə ʁə.kyl/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "der Abstand, die Distanz / Perspektive",
+    "synonyms": [
+      "la distance",
+      "le discernement"
+    ],
+    "example": "Avec du recul, on comprend mieux les causes de cette crise.",
+    "exampleDe": "Mit etwas Abstand versteht man die Ursachen dieser Krise besser.",
+    "mnemonic": "prendre du recul = Abstand gewinnen.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0156",
+    "language": "fr",
+    "word": "le quotidien",
+    "ipa": "/lə kɔ.ti.djɛ̃/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "der Alltag (auch: die Tageszeitung)",
+    "synonyms": [
+      "la vie de tous les jours",
+      "la routine"
+    ],
+    "example": "Le smartphone fait partie intégrante de notre quotidien.",
+    "exampleDe": "Das Smartphone ist fester Bestandteil unseres Alltags.",
+    "mnemonic": "au quotidien = im Alltag.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0157",
+    "language": "fr",
+    "word": "l'habitude (f.)",
+    "ipa": "/la.bi.tyd/",
+    "pos": "Nomen",
+    "level": "A2",
+    "translation": "die Gewohnheit",
+    "synonyms": [
+      "la coutume",
+      "la routine"
+    ],
+    "example": "Changer ses habitudes de consommation demande de la persévérance.",
+    "exampleDe": "Seine Konsumgewohnheiten zu ändern erfordert Ausdauer.",
+    "mnemonic": "d'habitude = normalerweise.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0158",
+    "language": "fr",
+    "word": "la persévérance",
+    "ipa": "/la pɛʁ.se.ve.ʁɑ̃s/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Ausdauer, das Durchhaltevermögen",
+    "synonyms": [
+      "la ténacité",
+      "la constance"
+    ],
+    "example": "La persévérance quotidienne vaut mieux que le talent sans effort.",
+    "exampleDe": "Tägliche Ausdauer ist mehr wert als Talent ohne Anstrengung.",
+    "mnemonic": "persévérer = durchhalten.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0159",
+    "language": "fr",
+    "word": "le défi",
+    "ipa": "/lə de.fi/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "die Herausforderung",
+    "synonyms": [
+      "le challenge",
+      "l'épreuve"
+    ],
+    "example": "Relever le défi climatique demande une coopération mondiale.",
+    "exampleDe": "Die Klimaherausforderung zu meistern erfordert weltweite Zusammenarbeit.",
+    "mnemonic": "Kollokation: relever un défi = eine Herausforderung annehmen!",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0160",
+    "language": "fr",
+    "word": "le bilan",
+    "ipa": "/lə bi.lɑ̃/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Bilanz, das Fazit",
+    "synonyms": [
+      "le constat",
+      "le résultat"
+    ],
+    "example": "Il est temps de dresser un bilan honnête de cette réforme.",
+    "exampleDe": "Es ist Zeit, eine ehrliche Bilanz dieser Reform zu ziehen.",
+    "mnemonic": "Kollokation: faire / dresser un bilan.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0161",
+    "language": "fr",
+    "word": "le constat",
+    "ipa": "/lə kɔ̃s.ta/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Feststellung, der Befund",
+    "synonyms": [
+      "l'observation",
+      "le diagnostic"
+    ],
+    "example": "Le constat est clair : les jeunes lisent moins de journaux papier.",
+    "exampleDe": "Die Feststellung ist klar: Jugendliche lesen weniger gedruckte Zeitungen.",
+    "mnemonic": "constater = feststellen.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0162",
+    "language": "fr",
+    "word": "la démarche",
+    "ipa": "/la de.maʁʃ/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "das Vorgehen, der Ansatz, der Schritt",
+    "synonyms": [
+      "l'approche",
+      "la procédure",
+      "l'initiative"
+    ],
+    "example": "Sa démarche artistique mêle humour et critique sociale.",
+    "exampleDe": "Sein künstlerischer Ansatz verbindet Humor und Gesellschaftskritik.",
+    "mnemonic": "Sehr häufig in C1-Texten und Analysen!",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0163",
+    "language": "fr",
+    "word": "le personnage",
+    "ipa": "/lə pɛʁ.sɔ.naʒ/",
+    "pos": "Nomen",
+    "level": "A2",
+    "translation": "die Figur, der Charakter (Buch/Film)",
+    "synonyms": [
+      "le protagoniste",
+      "le héros"
+    ],
+    "example": "Le personnage principal évolue profondément au fil du récit.",
+    "exampleDe": "Die Hauptfigur entwickelt sich im Laufe der Erzählung tiefgreifend.",
+    "mnemonic": "Immer männlich: 'un personnage féminin'!",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0164",
+    "language": "fr",
+    "word": "le récit",
+    "ipa": "/lə ʁe.si/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Erzählung, der Bericht",
+    "synonyms": [
+      "l'histoire",
+      "la narration"
+    ],
+    "example": "Ce récit initiatique raconte le passage à l'âge adulte.",
+    "exampleDe": "Diese Initiationsgeschichte erzählt den Übergang ins Erwachsenenalter.",
+    "mnemonic": "un récit initiatique = ein Entwicklungsroman (z. B. Monsieur Ibrahim!).",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0165",
+    "language": "fr",
+    "word": "la bienveillance",
+    "ipa": "/la bjɛ̃.vɛ.jɑ̃s/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "das Wohlwollen, die Herzensgüte",
+    "synonyms": [
+      "la bonté",
+      "la sollicitude",
+      "l'empathie"
+    ],
+    "example": "Monsieur Ibrahim guide Momo avec humour et bienveillance.",
+    "exampleDe": "Monsieur Ibrahim führt Momo mit Humor und Herzensgüte.",
+    "mnemonic": "bien (gut) + veiller (wachen) -> sehr schönes französisches Wort!",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0166",
+    "language": "fr",
+    "word": "l'empathie (f.)",
+    "ipa": "/lɑ̃.pa.ti/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Empathie, das Einfühlungsvermögen",
+    "synonyms": [
+      "la compassion",
+      "la compréhension"
+    ],
+    "example": "La littérature développe notre empathie envers autrui.",
+    "exampleDe": "Literatur entwickelt unsere Empathie gegenüber anderen.",
+    "mnemonic": "autrui = andere Menschen (gehoben).",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0167",
+    "language": "fr",
+    "word": "le lien",
+    "ipa": "/lə ljɛ̃/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "die Bindung, das Band, der Zusammenhang",
+    "synonyms": [
+      "la relation",
+      "le rapport",
+      "l'attachement"
+    ],
+    "example": "Une amitié inattendue tisse un lien très fort entre les deux hommes.",
+    "exampleDe": "Eine unerwartete Freundschaft knüpft ein sehr starkes Band zwischen beiden.",
+    "mnemonic": "tisser un lien = ein Band knüpfen.",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0168",
+    "language": "fr",
+    "word": "la solitude",
+    "ipa": "/la sɔ.li.tyd/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "die Einsamkeit",
+    "synonyms": [
+      "l'isolement"
+    ],
+    "example": "Même au cœur d'une grande ville, la solitude peut peser lourd.",
+    "exampleDe": "Selbst mitten in einer Großstadt kann Einsamkeit schwer wiegen.",
+    "mnemonic": "seul(e) -> la solitude.",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0169",
+    "language": "fr",
+    "word": "l'espoir (m.)",
+    "ipa": "/lɛs.pwaʁ/",
+    "pos": "Nomen",
+    "level": "A2",
+    "translation": "die Hoffnung",
+    "synonyms": [
+      "l'espérance",
+      "l'optimisme"
+    ],
+    "example": "Garder espoir reste essentiel malgré les incertitudes.",
+    "exampleDe": "Hoffnung zu bewahren bleibt trotz der Unsicherheiten wesentlich.",
+    "mnemonic": "espérer = hoffen.",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0170",
+    "language": "fr",
+    "word": "la colère",
+    "ipa": "/la kɔ.lɛʁ/",
+    "pos": "Nomen",
+    "level": "A2",
+    "translation": "die Wut, der Zorn",
+    "synonyms": [
+      "la rage",
+      "l'indignation"
+    ],
+    "example": "Le film capte la colère sourde d'une jeunesse qui se sent oubliée.",
+    "exampleDe": "Der Film fängt die dumpfe Wut einer Jugend ein, die sich vergessen fühlt.",
+    "mnemonic": "être en colère = wütend sein.",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0171",
+    "language": "fr",
+    "word": "la fierté",
+    "ipa": "/la fjɛʁ.te/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "der Stolz",
+    "synonyms": [
+      "l'orgueil (negativ)",
+      "la dignité"
+    ],
+    "example": "Il parle avec fierté de ses racines familiales.",
+    "exampleDe": "Er spricht mit Stolz über seine familiären Wurzeln.",
+    "mnemonic": "fier / fière = stolz (positiv); orgueil = Hochmut.",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0172",
+    "language": "fr",
+    "word": "la dignité",
+    "ipa": "/la di.ɲi.te/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Würde",
+    "synonyms": [
+      "le respect de soi",
+      "l'honneur"
+    ],
+    "example": "Traiter chacun avec dignité est la base d'une société humaine.",
+    "exampleDe": "Jeden mit Würde zu behandeln ist die Basis einer menschlichen Gesellschaft.",
+    "mnemonic": "digne = würdig.",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0173",
+    "language": "fr",
+    "word": "la résilience",
+    "ipa": "/la ʁe.zi.ljɑ̃s/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "die Widerstandskraft, Resilienz",
+    "synonyms": [
+      "la capacité de rebond",
+      "la force morale"
+    ],
+    "example": "Son parcours illustre une incroyable résilience face à l'adversité.",
+    "exampleDe": "Sein Lebensweg zeigt eine unglaubliche Resilienz im Angesicht von Widrigkeiten.",
+    "mnemonic": "l'adversité = Widrigkeiten.",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0174",
+    "language": "fr",
+    "word": "le tournant",
+    "ipa": "/lə tuʁ.nɑ̃/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "der Wendepunkt",
+    "synonyms": [
+      "le moment décisif",
+      "le basculement"
+    ],
+    "example": "Cette rencontre marque un tournant décisif dans son existence.",
+    "exampleDe": "Diese Begegnung markiert einen entscheidenden Wendepunkt in seinem Leben.",
+    "mnemonic": "tourner = drehen/wenden -> der Wendepunkt.",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0175",
+    "language": "fr",
+    "word": "la mise en scène",
+    "ipa": "/la mi.z‿ɑ̃ sɛn/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Inszenierung, Regie",
+    "synonyms": [
+      "la réalisation",
+      "la scénographie"
+    ],
+    "example": "La mise en scène en noir et blanc renforce la tension dramatique.",
+    "exampleDe": "Die Inszenierung in Schwarz-Weiß verstärkt die dramatische Spannung.",
+    "mnemonic": "Muss man bei jeder Filmanalyse (z. B. La Haine) können!",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0176",
+    "language": "fr",
+    "word": "le plan-séquence",
+    "ipa": "/lə plɑ̃ se.kɑ̃s/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "die Plansequenz (lange Einstellung ohne Schnitt)",
+    "synonyms": [
+      "la prise continue"
+    ],
+    "example": "Le réalisateur utilise un long plan-séquence pour immerger le spectateur.",
+    "exampleDe": "Der Regisseur nutzt eine lange Plansequenz, um den Zuschauer hineinzuziehen.",
+    "mnemonic": "Profi-Vokabel für Filmanalysen!",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0177",
+    "language": "fr",
+    "word": "le symbole",
+    "ipa": "/lə sɛ̃.bɔl/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "das Symbol, das Sinnbild",
+    "synonyms": [
+      "l'emblème",
+      "l'allégorie"
+    ],
+    "example": "Les fleurs du Coran deviennent un symbole d'ouverture spirituelle.",
+    "exampleDe": "Die Blumen des Koran werden zum Symbol geistiger Offenheit.",
+    "mnemonic": "symboliser = symbolisieren.",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0178",
+    "language": "fr",
+    "word": "le logement",
+    "ipa": "/lə lɔʒ.mɑ̃/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "die Unterkunft, die Wohnung",
+    "synonyms": [
+      "l'habitation",
+      "l'appartement"
+    ],
+    "example": "Trouver un logement abordable à Paris relève du parcours du combattant.",
+    "exampleDe": "Eine bezahlbare Wohnung in Paris zu finden ist ein echter Hindernislauf.",
+    "mnemonic": "abordable = bezahlbar.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0179",
+    "language": "fr",
+    "word": "le trajet",
+    "ipa": "/lə tʁa.ʒɛ/",
+    "pos": "Nomen",
+    "level": "A2",
+    "translation": "die Strecke, der Weg (Pendeln/Reise)",
+    "synonyms": [
+      "le parcours",
+      "l'itinéraire"
+    ],
+    "example": "Mon trajet quotidien en métro dure environ trente minutes.",
+    "exampleDe": "Mein täglicher Weg mit der Metro dauert rund dreißig Minuten.",
+    "mnemonic": "faire le trajet = die Strecke zurücklegen.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0180",
+    "language": "fr",
+    "word": "le covoiturage",
+    "ipa": "/lə kɔ.vwa.ty.ʁaʒ/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "die Fahrgemeinschaft",
+    "synonyms": [
+      "le partage de voiture"
+    ],
+    "example": "Le covoiturage est très populaire en France pour voyager à petit prix.",
+    "exampleDe": "Fahrgemeinschaften (z. B. BlaBlaCar) sind in Frankreich sehr beliebt.",
+    "mnemonic": "co (zusammen) + voiture (Auto).",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0181",
+    "language": "fr",
+    "word": "la grasse matinée",
+    "ipa": "/la ɡʁas ma.ti.ne/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "das Ausschlafen",
+    "synonyms": [
+      "dormir tard le matin"
+    ],
+    "example": "Le dimanche, rien de mieux qu'une bonne grasse matinée !",
+    "exampleDe": "Sonntags gibt es nichts Besseres als richtig auszuschlafen!",
+    "mnemonic": "faire la grasse matinée = ausschlafen.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0182",
+    "language": "fr",
+    "word": "le coup de foudre",
+    "ipa": "/lə ku də fudʁ/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "die Liebe auf den ersten Blick",
+    "synonyms": [
+      "l'amour immédiat"
+    ],
+    "example": "Dès qu'ils se sont rencontrés à Bordeaux, ça a été le coup de foudre.",
+    "exampleDe": "Sobald sie sich in Bordeaux trafen, war es Liebe auf den ersten Blick.",
+    "mnemonic": "Wörtlich: der Blitzschlag!",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0183",
+    "language": "fr",
+    "word": "l'ambiance (f.)",
+    "ipa": "/lɑ̃.bjɑ̃s/",
+    "pos": "Nomen",
+    "level": "A2",
+    "translation": "die Stimmung, die Atmosphäre",
+    "synonyms": [
+      "l'atmosphère",
+      "le climat"
+    ],
+    "example": "L'ambiance dans ce petit café de quartier est chaleureuse.",
+    "exampleDe": "Die Stimmung in diesem kleinen Viertel-Café ist herzlich.",
+    "mnemonic": "chaleureux / chaleureuse = herzlich.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0184",
+    "language": "fr",
+    "word": "le quartier",
+    "ipa": "/lə kaʁ.tje/",
+    "pos": "Nomen",
+    "level": "A2",
+    "translation": "das Stadtviertel",
+    "synonyms": [
+      "le secteur",
+      "le voisinage"
+    ],
+    "example": "J'adore me promener dans le quartier du Marais le week-end.",
+    "exampleDe": "Ich spaziere am Wochenende sehr gern durch das Marais-Viertel.",
+    "mnemonic": "un commerce de quartier = ein Laden ums Eck.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0185",
+    "language": "fr",
+    "word": "le repas",
+    "ipa": "/lə ʁə.pa/",
+    "pos": "Nomen",
+    "level": "A2",
+    "translation": "die Mahlzeit, das Essen",
+    "synonyms": [
+      "le dîner",
+      "le déjeuner"
+    ],
+    "example": "En France, le repas partagé est un moment sacré de convivialité.",
+    "exampleDe": "In Frankreich ist das gemeinsame Essen ein heiliger Moment der Geselligkeit.",
+    "mnemonic": "la convivialité = die Geselligkeit.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0186",
+    "language": "fr",
+    "word": "la convivialité",
+    "ipa": "/la kɔ̃.vi.vja.li.te/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Geselligkeit, Gastfreundschaft",
+    "synonyms": [
+      "la chaleur humaine",
+      "la cordialité"
+    ],
+    "example": "Les marchés provençaux séduisent par leur convivialité.",
+    "exampleDe": "Die provenzalischen Märkte begeistern durch ihre Geselligkeit.",
+    "mnemonic": "convivial(e) = gesellig, einladend.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0187",
+    "language": "fr",
+    "word": "la confiance en soi",
+    "ipa": "/la kɔ̃.fjɑ̃s ɑ̃ swa/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "das Selbstvertrauen",
+    "synonyms": [
+      "l'assurance",
+      "l'estime de soi"
+    ],
+    "example": "Oser parler malgré les petites erreurs renforce la confiance en soi.",
+    "exampleDe": "Trotz kleiner Fehler zu sprechen stärkt das Selbstvertrauen.",
+    "mnemonic": "avoir confiance en soi = Selbstvertrauen haben.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0188",
+    "language": "fr",
+    "word": "le choix",
+    "ipa": "/lə ʃwa/",
+    "pos": "Nomen",
+    "level": "A2",
+    "translation": "die Wahl, die Auswahl",
+    "synonyms": [
+      "l'option",
+      "la décision"
+    ],
+    "example": "Faire un choix d'orientation après le bac n'est jamais facile.",
+    "exampleDe": "Nach dem Abi eine Studienwahl zu treffen ist nie leicht.",
+    "mnemonic": "avoir le choix = die Wahl haben.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0189",
+    "language": "fr",
+    "word": "l'avenir (m.)",
+    "ipa": "/lav.niʁ/",
+    "pos": "Nomen",
+    "level": "A2",
+    "translation": "die Zukunft",
+    "synonyms": [
+      "le futur",
+      "les perspectives"
+    ],
+    "example": "Les jeunes s'interrogent beaucoup sur l'avenir de la planète.",
+    "exampleDe": "Jugendliche machen sich viele Gedanken über die Zukunft des Planeten.",
+    "mnemonic": "à l'avenir = in Zukunft.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0190",
+    "language": "fr",
+    "word": "la réussite",
+    "ipa": "/la ʁe.y.sit/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "der Erfolg, das Gelingen",
+    "synonyms": [
+      "le succès",
+      "l'accomplissement"
+    ],
+    "example": "La réussite scolaire ne dépend pas uniquement des notes.",
+    "exampleDe": "Schulerfolg hängt nicht nur von Noten ab.",
+    "mnemonic": "réussir = schaffen / bestehen.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0191",
+    "language": "fr",
+    "word": "l'échec (m.)",
+    "ipa": "/le.ʃɛk/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "das Scheitern, der Misserfolg",
+    "synonyms": [
+      "la défaite",
+      "le revers"
+    ],
+    "example": "Un échec peut devenir une étape utile si l'on en tire une leçon.",
+    "exampleDe": "Ein Misserfolg kann ein nützlicher Schritt sein, wenn man daraus lernt.",
+    "mnemonic": "Gegenteil von 'la réussite'.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0192",
+    "language": "fr",
+    "word": "le progrès",
+    "ipa": "/lə pʁɔ.ɡʁɛ/",
+    "pos": "Nomen",
+    "level": "A2",
+    "translation": "der Fortschritt",
+    "synonyms": [
+      "l'avancée",
+      "l'amélioration"
+    ],
+    "example": "Tu as fait d'énormes progrès à l'oral cette année !",
+    "exampleDe": "Du hast dieses Jahr enorme Fortschritte im Mündlichen gemacht!",
+    "mnemonic": "faire des progrès (immer Plural!).",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0193",
+    "language": "fr",
+    "word": "la preuve",
+    "ipa": "/la pʁœv/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "der Beweis",
+    "synonyms": [
+      "l'indice",
+      "la démonstration"
+    ],
+    "example": "Les études scientifiques apportent des preuves irréfutables.",
+    "exampleDe": "Wissenschaftliche Studien liefern unwiderlegbare Beweise.",
+    "mnemonic": "faire preuve de = beweisen / zeigen (z. B. faire preuve de courage).",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0194",
+    "language": "fr",
+    "word": "le doute",
+    "ipa": "/lə dut/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "der Zweifel",
+    "synonyms": [
+      "l'incertitude",
+      "l'hésitation"
+    ],
+    "example": "Sans aucun doute, la pratique régulière est la clé de la fluidité.",
+    "exampleDe": "Ohne jeden Zweifel ist regelmäßiges Üben der Schlüssel zur Flüssigkeit.",
+    "mnemonic": "douter que + Subjonctif!",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0195",
+    "language": "fr",
+    "word": "le point de vue",
+    "ipa": "/lə pwɛ̃ də vy/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "der Standpunkt, die Sichtweise",
+    "synonyms": [
+      "l'opinion",
+      "la perspective",
+      "l'avis"
+    ],
+    "example": "D'un point de vue écologique, le train reste imbattable.",
+    "exampleDe": "Aus ökologischer Sicht bleibt der Zug unschlagbar.",
+    "mnemonic": "Variieren mit 'selon moi / à mon sens / d'après moi'.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0196",
+    "language": "fr",
+    "word": "la conséquence",
+    "ipa": "/la kɔ̃.se.kɑ̃s/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "die Folge, die Konsequenz",
+    "synonyms": [
+      "la répercussion",
+      "l'effet",
+      "l'impact"
+    ],
+    "example": "Chaque choix économique a des conséquences directes sur le climat.",
+    "exampleDe": "Jede wirtschaftliche Entscheidung hat direkte Folgen für das Klima.",
+    "mnemonic": "les répercussions = die Auswirkungen (C1!).",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0197",
+    "language": "fr",
+    "word": "la cause",
+    "ipa": "/la koz/",
+    "pos": "Nomen",
+    "level": "A2",
+    "translation": "die Ursache, der Grund; die gute Sache",
+    "synonyms": [
+      "l'origine",
+      "la raison",
+      "le motif"
+    ],
+    "example": "Il faut s'attaquer aux causes profondes plutôt qu'aux symptômes.",
+    "exampleDe": "Man muss die tiefen Ursachen statt nur die Symptome angehen.",
+    "mnemonic": "s'engager pour une noble cause = sich für eine gute Sache einsetzen.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0198",
+    "language": "fr",
+    "word": "la menace",
+    "ipa": "/la mə.nas/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Bedrohung, die Gefahr",
+    "synonyms": [
+      "le danger",
+      "le péril",
+      "le risque"
+    ],
+    "example": "Les cyberattaques représentent une menace croissante pour les hôpitaux.",
+    "exampleDe": "Cyberangriffe stellen eine wachsende Bedrohung für Krankenhäuser dar.",
+    "mnemonic": "croissant(e) = wachsend.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0199",
+    "language": "fr",
+    "word": "l'atout (m.)",
+    "ipa": "/la.tu/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "der Trumpf, der große Vorteil",
+    "synonyms": [
+      "l'avantage",
+      "la force",
+      "le point fort"
+    ],
+    "example": "Parler deux langues étrangères est un atout majeur sur le marché du travail.",
+    "exampleDe": "Zwei Fremdsprachen zu sprechen ist ein großer Trumpf auf dem Arbeitsmarkt.",
+    "mnemonic": "C1-Upgrade für 'un avantage'!",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0200",
+    "language": "fr",
+    "word": "l'inconvénient (m.)",
+    "ipa": "/lɛ̃.kɔ̃.ve.njɑ̃/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "der Nachteil",
+    "synonyms": [
+      "le défaut",
+      "le point faible",
+      "le désavantage"
+    ],
+    "example": "L'inconvénient principal de la grande ville, c'est le coût du loyer.",
+    "exampleDe": "Der Hauptnachteil der Großstadt sind die Mietkosten.",
+    "mnemonic": "Gegenteil: l'avantage / l'atout.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0201",
+    "language": "fr",
+    "word": "le compromis",
+    "ipa": "/lə kɔ̃.pʁɔ.mi/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "der Kompromiss",
+    "synonyms": [
+      "l'accord",
+      "l'arrangement"
+    ],
+    "example": "En politique européenne, trouver un compromis exige de la patience.",
+    "exampleDe": "In der Europapolitik erfordert ein Kompromiss Geduld.",
+    "mnemonic": "trouver un compromis = einen Kompromiss finden.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0202",
+    "language": "fr",
+    "word": "l'équilibre (m.)",
+    "ipa": "/le.ki.libʁ/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "das Gleichgewicht, die Balance",
+    "synonyms": [
+      "l'harmonie",
+      "la stabilité"
+    ],
+    "example": "Trouver un équilibre entre études et loisirs est fondamental.",
+    "exampleDe": "Eine Balance zwischen Lernen und Freizeit zu finden ist grundlegend.",
+    "mnemonic": "équilibré(e) = ausgewogen.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0203",
+    "language": "fr",
+    "word": "le comportement",
+    "ipa": "/lə kɔ̃.pɔʁ.tə.mɑ̃/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "das Verhalten",
+    "synonyms": [
+      "l'attitude",
+      "la conduite"
+    ],
+    "example": "Nos comportements d'achat influencent directement les entreprises.",
+    "exampleDe": "Unser Kaufverhalten beeinflusst die Unternehmen direkt.",
+    "mnemonic": "se comporter = sich verhalten.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0204",
+    "language": "fr",
+    "word": "l'attitude (f.)",
+    "ipa": "/la.ti.tyd/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "die Haltung, die Einstellung",
+    "synonyms": [
+      "la posture",
+      "le comportement"
+    ],
+    "example": "Une attitude ouverte facilite toutes les rencontres interculturelles.",
+    "exampleDe": "Eine offene Haltung erleichtert alle interkulturellen Begegnungen.",
+    "mnemonic": "Gilt für innere Einstellung UND Körperhaltung.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0205",
+    "language": "fr",
+    "word": "la valeur",
+    "ipa": "/la va.lœʁ/",
+    "pos": "Nomen",
+    "level": "B1",
+    "translation": "der Wert (moralisch & finanziell)",
+    "synonyms": [
+      "le principe",
+      "l'idéal"
+    ],
+    "example": "Liberté, Égalité, Fraternité sont les valeurs fondatrices de la République.",
+    "exampleDe": "Freiheit, Gleichheit, Brüderlichkeit sind die Grundwerte der Republik.",
+    "mnemonic": "mettre en valeur = hervorheben / zur Geltung bringen!",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0206",
+    "language": "fr",
+    "word": "mettre en valeur",
+    "ipa": "/mɛtʁ ɑ̃ va.lœʁ/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "hervorheben, ins rechte Licht rücken",
+    "synonyms": [
+      "valoriser",
+      "sublimer",
+      "souligner"
+    ],
+    "example": "La lumière douce met en valeur l'architecture historique de la place.",
+    "exampleDe": "Das weiche Licht hebt die historische Architektur des Platzes hervor.",
+    "mnemonic": "Super für Kunst-, Film- & Textbeschreibungen!",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0207",
+    "language": "fr",
+    "word": "prendre parti",
+    "ipa": "/pʁɑ̃dʁ paʁ.ti/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "Partei ergreifen, Position beziehen",
+    "synonyms": [
+      "se prononcer",
+      "s'engager"
+    ],
+    "example": "Un bon journaliste informe sans prendre parti de manière biaisée.",
+    "exampleDe": "Ein guter Journalist informiert, ohne voreingenommen Partei zu ergreifen.",
+    "mnemonic": "biaisé(e) = voreingenommen.",
+    "category": "Medien"
+  },
+  {
+    "id": "fr_0208",
+    "language": "fr",
+    "word": "oser",
+    "ipa": "/o.ze/",
+    "pos": "Verb",
+    "level": "B1",
+    "translation": "wagen, sich trauen",
+    "synonyms": [
+      "prendre le risque de",
+      "avoir le courage de"
+    ],
+    "example": "N'aie pas peur : ose parler français même si tu cherches un mot !",
+    "exampleDe": "Hab keine Angst: trau dich Französisch zu sprechen, auch wenn du ein Wort suchst!",
+    "mnemonic": "oser + direkter Infinitiv (ohne 'de'!).",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0209",
+    "language": "fr",
+    "word": "craindre",
+    "ipa": "/kʁɛ̃dʁ/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "befürchten, fürchten",
+    "synonyms": [
+      "redouter",
+      "avoir peur de"
+    ],
+    "example": "Les experts craignent que la situation ne s'aggrave cet été.",
+    "exampleDe": "Experten befürchten, dass sich die Lage diesen Sommer verschlimmert.",
+    "mnemonic": "craindre que + Subjonctif!",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0210",
+    "language": "fr",
+    "word": "redouter",
+    "ipa": "/ʁə.du.te/",
+    "pos": "Verb",
+    "level": "C1",
+    "translation": "sehr fürchten, befürchten",
+    "synonyms": [
+      "craindre",
+      "appréhender"
+    ],
+    "example": "Beaucoup redoutent les conséquences de l'automatisation sur l'emploi.",
+    "exampleDe": "Viele fürchten die Folgen der Automatisierung für Arbeitsplätze.",
+    "mnemonic": "Gehobenes Synonym zu 'craindre' (mit Subjonctif nach 'redouter que').",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0211",
+    "language": "fr",
+    "word": "souhaiter",
+    "ipa": "/swɛ.te/",
+    "pos": "Verb",
+    "level": "A2",
+    "translation": "wünschen, möchten",
+    "synonyms": [
+      "désirer",
+      "vouloir",
+      "espérer"
+    ],
+    "example": "Je souhaite vivement que nous trouvions une solution commune.",
+    "exampleDe": "Ich wünsche mir sehr, dass wir eine gemeinsame Lösung finden.",
+    "mnemonic": "souhaiter que + Subjonctif!",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0212",
+    "language": "fr",
+    "word": "exiger",
+    "ipa": "/ɛɡ.zi.ʒe/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "fordern, verlangen, erfordern",
+    "synonyms": [
+      "demander",
+      "réclamer",
+      "nécessiter"
+    ],
+    "example": "La maîtrise d'une langue exige une pratique régulière.",
+    "exampleDe": "Das Beherrschen einer Sprache erfordert regelmäßige Übung.",
+    "mnemonic": "exiger que + Subjonctif!",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0213",
+    "language": "fr",
+    "word": "empêcher",
+    "ipa": "/ɑ̃.pɛ.ʃe/",
+    "pos": "Verb",
+    "level": "B1",
+    "translation": "verhindern, abhalten",
+    "synonyms": [
+      "bloquer",
+      "entraver",
+      "freiner"
+    ],
+    "example": "Rien ne doit empêcher un enfant d'accéder à l'éducation.",
+    "exampleDe": "Nichts darf ein Kind am Zugang zu Bildung hindern.",
+    "mnemonic": "empêcher quelqu'un de + Infinitiv / empêcher que + Subjonctif.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0214",
+    "language": "fr",
+    "word": "permettre",
+    "ipa": "/pɛʁ.mɛtʁ/",
+    "pos": "Verb",
+    "level": "A2",
+    "translation": "ermöglichen, erlauben",
+    "synonyms": [
+      "autoriser",
+      "rendre possible"
+    ],
+    "example": "Les bourses permettent aux étudiants modestes de partir à l'étranger.",
+    "exampleDe": "Stipendien ermöglichen es bedürftigen Studierenden, ins Ausland zu gehen.",
+    "mnemonic": "permettre à qn de faire qc.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0215",
+    "language": "fr",
+    "word": "interdire",
+    "ipa": "/ɛ̃.tɛʁ.diʁ/",
+    "pos": "Verb",
+    "level": "A2",
+    "translation": "verbieten",
+    "synonyms": [
+      "prohiber",
+      "bannir"
+    ],
+    "example": "Faut-il interdire les téléphones portables dans les lycées ?",
+    "exampleDe": "Sollte man Handys an Gymnasien verbieten?",
+    "mnemonic": "Achtung: vous interdisez (NICHT interdi-tes!).",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0216",
+    "language": "fr",
+    "word": "protéger",
+    "ipa": "/pʁɔ.te.ʒe/",
+    "pos": "Verb",
+    "level": "A2",
+    "translation": "schützen",
+    "synonyms": [
+      "préserver",
+      "défendre",
+      "sauvegarder"
+    ],
+    "example": "Il est impératif de protéger les forêts primaires.",
+    "exampleDe": "Es ist zwingend notwendig, die Urwälder zu schützen.",
+    "mnemonic": "Akzentwechsel: je protège, nous protégeons.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0217",
+    "language": "fr",
+    "word": "partager",
+    "ipa": "/paʁ.ta.ʒe/",
+    "pos": "Verb",
+    "level": "A2",
+    "translation": "teilen, gemeinsam nutzen",
+    "synonyms": [
+      "diviser",
+      "mettre en commun"
+    ],
+    "example": "Je ne partage pas entièrement ton opinion sur ce point.",
+    "exampleDe": "Ich teile deine Meinung in diesem Punkt nicht ganz.",
+    "mnemonic": "partager un avis = eine Meinung teilen.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0218",
+    "language": "fr",
+    "word": "réfléchir à",
+    "ipa": "/ʁe.fle.ʃiʁ a/",
+    "pos": "Verb",
+    "level": "A2",
+    "translation": "nachdenken über",
+    "synonyms": [
+      "penser à",
+      "méditer sur"
+    ],
+    "example": "Prenons le temps de réfléchir aux conséquences à long terme.",
+    "exampleDe": "Nehmen wir uns Zeit, über die langfristigen Folgen nachzudenken.",
+    "mnemonic": "Immer mit Präposition 'à' (réfléchir à un problème).",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0219",
+    "language": "fr",
+    "word": "soutenir",
+    "ipa": "/sut.niʁ/",
+    "pos": "Verb",
+    "level": "B1",
+    "translation": "unterstützen, vertreten (eine These)",
+    "synonyms": [
+      "appuyer",
+      "aider",
+      "défendre"
+    ],
+    "example": "Cette association soutient les jeunes entrepreneurs innovants.",
+    "exampleDe": "Dieser Verein unterstützt junge innovative Gründer.",
+    "mnemonic": "Konjugiert wie 'tenir'.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0220",
+    "language": "fr",
+    "word": "refuser",
+    "ipa": "/ʁə.fy.ze/",
+    "pos": "Verb",
+    "level": "A2",
+    "translation": "ablehnen, verweigern",
+    "synonyms": [
+      "rejeter",
+      "décliner"
+    ],
+    "example": "Ils refusent catégoriquement de céder à la pression.",
+    "exampleDe": "Sie weigern sich kategorisch, dem Druck nachzugeben.",
+    "mnemonic": "refuser de + Infinitiv.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0221",
+    "language": "fr",
+    "word": "accepter",
+    "ipa": "/ak.sɛp.te/",
+    "pos": "Verb",
+    "level": "A2",
+    "translation": "akzeptieren, annehmen",
+    "synonyms": [
+      "admettre",
+      "consentir à"
+    ],
+    "example": "Apprendre à accepter la différence enrichit toute une société.",
+    "exampleDe": "Zu lernen, Andersartigkeit zu akzeptieren, bereichert die ganze Gesellschaft.",
+    "mnemonic": "accepter de + Infinitiv.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0222",
+    "language": "fr",
+    "word": "reconnaître",
+    "ipa": "/ʁə.kɔ.nɛtʁ/",
+    "pos": "Verb",
+    "level": "B1",
+    "translation": "anerkennen, erkennen, zugeben",
+    "synonyms": [
+      "admettre",
+      "identifier"
+    ],
+    "example": "Il faut reconnaître que des progrès réels ont été accomplis.",
+    "exampleDe": "Man muss anerkennen, dass echte Fortschritte erzielt wurden.",
+    "mnemonic": "Konjugiert wie 'connaître'.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0223",
+    "language": "fr",
+    "word": "s'engager",
+    "ipa": "/sɑ̃.ɡa.ʒe/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "sich engagieren, sich verpflichten",
+    "synonyms": [
+      "s'impliquer",
+      "se mobiliser"
+    ],
+    "example": "De plus en plus de lycéens s'engagent pour le climat.",
+    "exampleDe": "Immer mehr Gymnasiasten engagieren sich fürs Klima.",
+    "mnemonic": "s'engager à + Inf. / s'engager pour + Nomen.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0224",
+    "language": "fr",
+    "word": "se concentrer sur",
+    "ipa": "/sə kɔ̃.sɑ̃.tʁe syʁ/",
+    "pos": "Verb",
+    "level": "A2",
+    "translation": "sich konzentrieren auf",
+    "synonyms": [
+      "se focaliser sur"
+    ],
+    "example": "Les notifications constantes empêchent de se concentrer sur un texte.",
+    "exampleDe": "Ständige Benachrichtigungen verhindern, sich auf einen Text zu konzentrieren.",
+    "mnemonic": "Immer mit Präposition 'sur'!",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0225",
+    "language": "fr",
+    "word": "dépendre de",
+    "ipa": "/de.pɑ̃dʁ də/",
+    "pos": "Verb",
+    "level": "B1",
+    "translation": "abhängen von",
+    "synonyms": [
+      "reposer sur",
+      "être lié à"
+    ],
+    "example": "La réussite de la transition dépend de la volonté politique.",
+    "exampleDe": "Der Erfolg der Wende hängt vom politischen Willen ab.",
+    "mnemonic": "ça dépend = es kommt darauf an.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0226",
+    "language": "fr",
+    "word": "s'adapter à",
+    "ipa": "/sa.dap.te a/",
+    "pos": "Verb",
+    "level": "B1",
+    "translation": "sich anpassen an",
+    "synonyms": [
+      "s'ajuster à",
+      "évoluer avec"
+    ],
+    "example": "L'école doit s'adapter aux réalités du monde numérique.",
+    "exampleDe": "Die Schule muss sich den Realitäten der digitalen Welt anpassen.",
+    "mnemonic": "l'adaptation (f.).",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0227",
+    "language": "fr",
+    "word": "évoluer",
+    "ipa": "/e.vɔ.lɥe/",
+    "pos": "Verb",
+    "level": "B1",
+    "translation": "sich entwickeln, sich wandeln",
+    "synonyms": [
+      "progresser",
+      "changer",
+      "se transformer"
+    ],
+    "example": "Les rôles familiaux ont profondément évolué en cinquante ans.",
+    "exampleDe": "Die Familienrollen haben sich in fünfzig Jahren tiefgreifend gewandelt.",
+    "mnemonic": "l'évolution (f.) = die Entwicklung.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0228",
+    "language": "fr",
+    "word": "remplacer",
+    "ipa": "/ʁɑ̃.pla.se/",
+    "pos": "Verb",
+    "level": "A2",
+    "translation": "ersetzen",
+    "synonyms": [
+      "substituer à",
+      "succéder à"
+    ],
+    "example": "L'IA ne remplacera jamais totalement le lien humain d'un professeur.",
+    "exampleDe": "KI wird die menschliche Bindung einer Lehrkraft nie ganz ersetzen.",
+    "mnemonic": "remplacer A par B.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0229",
+    "language": "fr",
+    "word": "gérer",
+    "ipa": "/ʒe.ʁe/",
+    "pos": "Verb",
+    "level": "B1",
+    "translation": "verwalten, managen, bewältigen",
+    "synonyms": [
+      "administrer",
+      "maîtriser",
+      "piloter"
+    ],
+    "example": "Savoir gérer son stress est indispensable avant un oral.",
+    "exampleDe": "Seinen Stress bewältigen zu können ist vor einer mündlichen Prüfung unverzichtbar.",
+    "mnemonic": "la gestion = die Verwaltung / das Management.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0230",
+    "language": "fr",
+    "word": "maîtriser",
+    "ipa": "/mɛ.tʁi.ze/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "beherrschen, im Griff haben",
+    "synonyms": [
+      "dominer",
+      "contrôler",
+      "posséder parfaitement"
+    ],
+    "example": "Il maîtrise parfaitement les nuances du français soutenu.",
+    "exampleDe": "Er beherrscht die Nuancen des gehobenen Französisch perfekt.",
+    "mnemonic": "la maîtrise = die Beherrschung.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0231",
+    "language": "fr",
+    "word": "provoquer",
+    "ipa": "/pʁɔ.vɔ.ke/",
+    "pos": "Verb",
+    "level": "B1",
+    "translation": "verursachen, auslösen, provozieren",
+    "synonyms": [
+      "causer",
+      "susciter",
+      "engendrer"
+    ],
+    "example": "Cette annonce a provoqué une vague de réactions sur les réseaux.",
+    "exampleDe": "Diese Ankündigung löste eine Welle von Reaktionen in den Netzwerken aus.",
+    "mnemonic": "une vague de = eine Welle von.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0232",
+    "language": "fr",
+    "word": "éviter",
+    "ipa": "/e.vi.te/",
+    "pos": "Verb",
+    "level": "A2",
+    "translation": "vermeiden",
+    "synonyms": [
+      "esquiver",
+      "prévenir"
+    ],
+    "example": "Pour éviter les répétitions, utilise des synonymes précis.",
+    "exampleDe": "Um Wiederholungen zu vermeiden, nutze präzise Synonyme.",
+    "mnemonic": "éviter de + Infinitiv!",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0233",
+    "language": "fr",
+    "word": "risquer de",
+    "ipa": "/ʁis.ke də/",
+    "pos": "Verb",
+    "level": "B1",
+    "translation": "riskieren, drohen zu",
+    "synonyms": [
+      "menacer de",
+      "courir le risque de"
+    ],
+    "example": "Sans régulation, les inégalités risquent de s'accentuer.",
+    "exampleDe": "Ohne Regulierung drohen sich die Ungleichheiten zu verschärfen.",
+    "mnemonic": "s'accentuer = sich verstärken.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0234",
+    "language": "fr",
+    "word": "mériter",
+    "ipa": "/me.ʁi.te/",
+    "pos": "Verb",
+    "level": "B1",
+    "translation": "verdienen, wert sein",
+    "synonyms": [
+      "être digne de"
+    ],
+    "example": "Cette initiative locale mérite d'être connue partout en Europe.",
+    "exampleDe": "Diese lokale Initiative verdient es, europaweit bekannt zu sein.",
+    "mnemonic": "mériter de + Infinitiv.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0235",
+    "language": "fr",
+    "word": "rappeler",
+    "ipa": "/ʁa.ple/",
+    "pos": "Verb",
+    "level": "A2",
+    "translation": "erinnern an, in Erinnerung rufen",
+    "synonyms": [
+      "évoquer",
+      "mentionner"
+    ],
+    "example": "Ce monument rappelle les sacrifices des générations passées.",
+    "exampleDe": "Dieses Denkmal erinnert an die Opfer vergangener Generationen.",
+    "mnemonic": "se rappeler qc (OHNE de!) vs. se souvenir de qc!",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0236",
+    "language": "fr",
+    "word": "évoquer",
+    "ipa": "/e.vɔ.ke/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "erwähnen, ansprechen, heraufbeschwören",
+    "synonyms": [
+      "mentionner",
+      "aborder",
+      "rappeler"
+    ],
+    "example": "Dans son discours, elle évoque les défis de la jeunesse européenne.",
+    "exampleDe": "In ihrer Rede spricht sie die Herausforderungen der europäischen Jugend an.",
+    "mnemonic": "Sehr elegant für Textzusammenfassungen!",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0237",
+    "language": "fr",
+    "word": "aborder",
+    "ipa": "/a.bɔʁ.de/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "anschneiden, behandeln (ein Thema)",
+    "synonyms": [
+      "traiter",
+      "évoquer"
+    ],
+    "example": "Dans une deuxième partie, j'aborderai la question de l'environnement.",
+    "exampleDe": "Im zweiten Teil werde ich die Umweltfrage behandeln.",
+    "mnemonic": "Top-Verb für die Gliederung eines Referats!",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0238",
+    "language": "fr",
+    "word": "conclure",
+    "ipa": "/kɔ̃.klyʁ/",
+    "pos": "Verb",
+    "level": "B1",
+    "translation": "schließen, folgern, ein Fazit ziehen",
+    "synonyms": [
+      "terminer",
+      "achever",
+      "déduire"
+    ],
+    "example": "Pour conclure, je dirais que le dialogue reste la seule issue.",
+    "exampleDe": "Abschließend würde ich sagen, dass der Dialog der einzige Ausweg bleibt.",
+    "mnemonic": "la conclusion = das Fazit.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0239",
+    "language": "fr",
+    "word": "comparer",
+    "ipa": "/kɔ̃.pa.ʁe/",
+    "pos": "Verb",
+    "level": "A2",
+    "translation": "vergleichen",
+    "synonyms": [
+      "mettre en parallèle",
+      "opposer"
+    ],
+    "example": "Si l'on compare les deux systèmes scolaires, les différences sautent aux yeux.",
+    "exampleDe": "Vergleicht man beide Schulsysteme, springen die Unterschiede ins Auge.",
+    "mnemonic": "sauter aux yeux = ins Auge springen.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0240",
+    "language": "fr",
+    "word": "distinguer",
+    "ipa": "/dis.tɛ̃.ɡe/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "unterscheiden",
+    "synonyms": [
+      "différencier",
+      "discerner"
+    ],
+    "example": "Il importe de distinguer les faits vérifiés des simples opinions.",
+    "exampleDe": "Es ist wichtig, geprüfte Fakten von bloßen Meinungen zu unterscheiden.",
+    "mnemonic": "faire la distinction entre = unterscheiden zwischen.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0241",
+    "language": "fr",
+    "word": "influencer",
+    "ipa": "/ɛ̃.fly.ɑ̃.se/",
+    "pos": "Verb",
+    "level": "B1",
+    "translation": "beeinflussen",
+    "synonyms": [
+      "orienter",
+      "façonner",
+      "marquer"
+    ],
+    "example": "Notre entourage influence subtilement nos choix quotidiens.",
+    "exampleDe": "Unser Umfeld beeinflusst subtil unsere täglichen Entscheidungen.",
+    "mnemonic": "l'entourage (m.) = das nähere Umfeld.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0242",
+    "language": "fr",
+    "word": "façonner",
+    "ipa": "/fa.sɔ.ne/",
+    "pos": "Verb",
+    "level": "C1",
+    "translation": "formen, prägen",
+    "synonyms": [
+      "modeler",
+      "forger",
+      "sculpter"
+    ],
+    "example": "Les voyages et les lectures façonnent notre vision du monde.",
+    "exampleDe": "Reisen und Lektüre prägen unsere Sicht auf die Welt.",
+    "mnemonic": "la façon = die Art und Weise -> in Form bringen.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0243",
+    "language": "fr",
+    "word": "enrichir",
+    "ipa": "/ɑ̃.ʁi.ʃiʁ/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "bereichern",
+    "synonyms": [
+      "étoffer",
+      "compléter"
+    ],
+    "example": "Apprendre le français enrichit aussi notre compréhension de l'histoire européenne.",
+    "exampleDe": "Französisch zu lernen bereichert auch unser Verständnis europäischer Geschichte.",
+    "mnemonic": "riche -> en-richir (reich machen).",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0244",
+    "language": "fr",
+    "word": "sensibiliser à",
+    "ipa": "/sɑ̃.si.bi.li.ze a/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "sensibilisieren für, aufmerksam machen auf",
+    "synonyms": [
+      "alerter sur",
+      "éveiller à"
+    ],
+    "example": "Cette campagne vise à sensibiliser les citoyens au tri des déchets.",
+    "exampleDe": "Diese Kampagne zielt darauf ab, Bürger für Mülltrennung zu sensibilisieren.",
+    "mnemonic": "viser à = abzielen auf.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0245",
+    "language": "fr",
+    "word": "inciter à",
+    "ipa": "/ɛ̃.si.te a/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "anregen zu, ermutigen zu",
+    "synonyms": [
+      "encourager à",
+      "pousser à"
+    ],
+    "example": "Des pistes cyclables sûres incitent les habitants à laisser la voiture.",
+    "exampleDe": "Sichere Radwege regen Bewohner an, das Auto stehen zu lassen.",
+    "mnemonic": "inciter qn à faire qc.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0246",
+    "language": "fr",
+    "word": "dissuader de",
+    "ipa": "/di.sɥa.de də/",
+    "pos": "Verb",
+    "level": "C1",
+    "translation": "abbringen von, abschrecken von",
+    "synonyms": [
+      "décourager de",
+      "détourner de"
+    ],
+    "example": "Le prix élevé du stationnement dissuade les automobilistes d'entrer en centre-ville.",
+    "exampleDe": "Hohe Parkgebühren halten Autofahrer davon ab, in die Innenstadt zu fahren.",
+    "mnemonic": "Gegenteil von 'persuader / inciter'!",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0247",
+    "language": "fr",
+    "word": "reprocher à",
+    "ipa": "/ʁə.pʁɔ.ʃe a/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "vorwerfen",
+    "synonyms": [
+      "blâmer",
+      "critiquer"
+    ],
+    "example": "On reproche souvent aux médias de dramatiser l'actualité.",
+    "exampleDe": "Man wirft den Medien oft vor, Nachrichten zu dramatisieren.",
+    "mnemonic": "reprocher qc à qn (Dativ!).",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0248",
+    "language": "fr",
+    "word": "accorder",
+    "ipa": "/a.kɔʁ.de/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "gewähren, beimessen, schenken",
+    "synonyms": [
+      "octroyer",
+      "donner",
+      "concéder"
+    ],
+    "example": "Les jeunes accordent une grande importance au sens de leur travail.",
+    "exampleDe": "Junge Menschen messen dem Sinn ihrer Arbeit große Bedeutung bei.",
+    "mnemonic": "accorder de l'importance à = Bedeutung beimessen.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0249",
+    "language": "fr",
+    "word": "bénéficier de",
+    "ipa": "/be.ne.fi.sje də/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "profitieren von, genießen",
+    "synonyms": [
+      "profiter de",
+      "jouir de"
+    ],
+    "example": "Les étudiants bénéficient de tarifs réduits dans les musées nationaux.",
+    "exampleDe": "Studierende profitieren von ermäßigten Preisen in Nationalmuseen.",
+    "mnemonic": "Immer mit Präposition 'de'!",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0250",
+    "language": "fr",
+    "word": "subir",
+    "ipa": "/sy.biʁ/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "erleiden, über sich ergehen lassen",
+    "synonyms": [
+      "endurer",
+      "supporter"
+    ],
+    "example": "De nombreuses régions côtières subissent déjà les effets du changement climatique.",
+    "exampleDe": "Viele Küstenregionen erleiden bereits die Folgen des Klimawandels.",
+    "mnemonic": "subir une pression / une perte / les conséquences.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0251",
+    "language": "fr",
+    "word": "prévoir",
+    "ipa": "/pʁe.vwaʁ/",
+    "pos": "Verb",
+    "level": "B1",
+    "translation": "vorhersehen, planen, vorsehen",
+    "synonyms": [
+      "anticiper",
+      "planifier"
+    ],
+    "example": "La loi prévoit des aides concrètes pour la rénovation énergétique.",
+    "exampleDe": "Das Gesetz sieht konkrete Hilfen für die energetische Sanierung vor.",
+    "mnemonic": "Futur: je prévoirai (NICHT préverrai!).",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0252",
+    "language": "fr",
+    "word": "anticiper",
+    "ipa": "/ɑ̃.ti.si.pe/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "vorwegnehmen, vorausschauend planen",
+    "synonyms": [
+      "prévoir",
+      "devancer"
+    ],
+    "example": "Il vaut mieux anticiper les crises que de réagir dans l'urgence.",
+    "exampleDe": "Es ist besser, Krisen vorwegzunehmen, als in Eile zu reagieren.",
+    "mnemonic": "dans l'urgence = unter Zeitdruck / in Eile.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0253",
+    "language": "fr",
+    "word": "maintenir",
+    "ipa": "/mɛ̃t.niʁ/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "aufrechterhalten, beibehalten",
+    "synonyms": [
+      "conserver",
+      "préserver",
+      "garder"
+    ],
+    "example": "Il est crucial de maintenir le dialogue même en cas de désaccord.",
+    "exampleDe": "Es ist entscheidend, den Dialog auch bei Uneinigkeit aufrechtzuerhalten.",
+    "mnemonic": "main (Hand) + tenir (halten) = in der Hand behalten.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0254",
+    "language": "fr",
+    "word": "renforcer",
+    "ipa": "/ʁɑ̃.fɔʁ.se/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "stärken, verstärken",
+    "synonyms": [
+      "consolider",
+      "intensifier"
+    ],
+    "example": "Les jumelages de villes renforcent l'amitié franco-allemande.",
+    "exampleDe": "Städtepartnerschaften stärken die deutsch-französische Freundschaft.",
+    "mnemonic": "le jumelage = die Städtepartnerschaft.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0255",
+    "language": "fr",
+    "word": "affaiblir",
+    "ipa": "/a.fɛ.bliʁ/",
+    "pos": "Verb",
+    "level": "B2",
+    "translation": "schwächen",
+    "synonyms": [
+      "fragiliser",
+      "diminuer"
+    ],
+    "example": "La méfiance mutuelle affaiblit la cohésion de l'Union européenne.",
+    "exampleDe": "Gegenseitiges Misstrauen schwächt den Zusammenhalt der EU.",
+    "mnemonic": "faible (schwach) -> af-faiblir (schwach machen).",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0256",
+    "language": "fr",
+    "word": "fragiliser",
+    "ipa": "/fʁa.ʒi.li.ze/",
+    "pos": "Verb",
+    "level": "C1",
+    "translation": "schwächen, anfällig machen",
+    "synonyms": [
+      "affaiblir",
+      "ébranler"
+    ],
+    "example": "La montée des extrêmes fragilise nos institutions démocratiques.",
+    "exampleDe": "Der Aufstieg von Extremen schwächt unsere demokratischen Institutionen.",
+    "mnemonic": "fragile (zerbrechlich) -> fragiliser.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0257",
+    "language": "fr",
+    "word": "concilier",
+    "ipa": "/kɔ̃.si.lje/",
+    "pos": "Verb",
+    "level": "C1",
+    "translation": "vereinbaren, in Einklang bringen",
+    "synonyms": [
+      "harmoniser",
+      "allier"
+    ],
+    "example": "Comment concilier croissance économique et protection du climat ?",
+    "exampleDe": "Wie lassen sich Wirtschaftswachstum und Klimaschutz vereinbaren?",
+    "mnemonic": "Traum-Verb für Erörterungs-Leitfragen!",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0258",
+    "language": "fr",
+    "word": "allier",
+    "ipa": "/a.lje/",
+    "pos": "Verb",
+    "level": "C1",
+    "translation": "verbinden, vereinen",
+    "synonyms": [
+      "combiner",
+      "concilier",
+      "unir"
+    ],
+    "example": "Ce projet allie modernité architecturale et respect de la nature.",
+    "exampleDe": "Dieses Projekt verbindet architektonische Moderne mit Respekt vor der Natur.",
+    "mnemonic": "Auch: un allié = ein Verbündeter.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0259",
+    "language": "fr",
+    "word": "se démarquer",
+    "ipa": "/sə de.maʁ.ke/",
+    "pos": "Verb",
+    "level": "C1",
+    "translation": "sich abheben, hervorstechen",
+    "synonyms": [
+      "se distinguer",
+      "sortir du lot"
+    ],
+    "example": "Ce film se démarque par son humour tendre et sa sincérité.",
+    "exampleDe": "Dieser Film hebt sich durch seinen zärtlichen Humor und seine Ehrlichkeit ab.",
+    "mnemonic": "sortir du lot = aus der Masse herausstechen.",
+    "category": "Verben"
+  },
+  {
+    "id": "fr_0260",
+    "language": "fr",
+    "word": "s'épanouir pleinement",
+    "ipa": "/se.pa.nwiʁ plɛn.mɑ̃/",
+    "pos": "Redewendung",
+    "level": "C1",
+    "translation": "sich voll und ganz entfalten",
+    "synonyms": [
+      "réaliser son potentiel"
+    ],
+    "example": "Un climat de confiance aide chaque élève à s'épanouir pleinement.",
+    "exampleDe": "Ein Klima des Vertrauens hilft jedem Schüler, sich voll zu entfalten.",
+    "mnemonic": "pleinement = voll und ganz.",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0261",
+    "language": "fr",
+    "word": "à long terme",
+    "ipa": "/a lɔ̃ tɛʁm/",
+    "pos": "Redewendung",
+    "level": "B1",
+    "translation": "langfristig",
+    "synonyms": [
+      "dans la durée",
+      "sur le long terme"
+    ],
+    "example": "À long terme, investir dans les énergies propres coûte moins cher.",
+    "exampleDe": "Langfristig kostet das Investieren in saubere Energie weniger.",
+    "mnemonic": "Gegenteil: à court terme (kurzfristig).",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0262",
+    "language": "fr",
+    "word": "en plein essor",
+    "ipa": "/ɑ̃ plɛ̃.n‿e.sɔʁ/",
+    "pos": "Redewendung",
+    "level": "C1",
+    "translation": "im vollen Aufschwung, boomend",
+    "synonyms": [
+      "en plein développement",
+      "en pleine croissance"
+    ],
+    "example": "Le secteur des podcasts éducatifs est en plein essor.",
+    "exampleDe": "Der Bereich der Bildungs-Podcasts befindet sich im vollen Aufschwung.",
+    "mnemonic": "l'essor (m.) = der Aufschwung.",
+    "category": "Arbeitswelt"
+  },
+  {
+    "id": "fr_0263",
+    "language": "fr",
+    "word": "un cercle vicieux",
+    "ipa": "/œ̃ sɛʁkl vi.sjø/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "ein Teufelskreis",
+    "synonyms": [
+      "une spirale négative"
+    ],
+    "example": "La précarité et l'échec scolaire forment parfois un cercle vicieux.",
+    "exampleDe": "Prekarität und Schulversagen bilden manchmal einen Teufelskreis.",
+    "mnemonic": "Gegenteil: un cercle vertueux (positiver Kreislauf)!",
+    "category": "Gesellschaft"
+  },
+  {
+    "id": "fr_0264",
+    "language": "fr",
+    "word": "un cercle vertueux",
+    "ipa": "/œ̃ sɛʁkl vɛʁ.tɥø/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "ein positiver Kreislauf / Engelskreis",
+    "synonyms": [
+      "une dynamique positive"
+    ],
+    "example": "La confiance mutuelle crée un cercle vertueux d'apprentissage.",
+    "exampleDe": "Gegenseitiges Vertrauen schafft einen positiven Lernkreislauf.",
+    "mnemonic": "Perfektes Gegenstück zu 'cercle vicieux'!",
+    "category": "Gesellschaft"
+  },
+  {
+    "id": "fr_0265",
+    "language": "fr",
+    "word": "la prise de conscience",
+    "ipa": "/la pʁiz də kɔ̃.sjɑ̃s/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "das Bewusstwerden, die Erkenntnis",
+    "synonyms": [
+      "l'éveil",
+      "la sensibilisation"
+    ],
+    "example": "Les marches pour le climat ont accéléré la prise de conscience collective.",
+    "exampleDe": "Die Klimademos haben das kollektive Bewusstwerden beschleunigt.",
+    "mnemonic": "Substantivierung von 'prendre conscience'.",
+    "category": "Umwelt"
+  },
+  {
+    "id": "fr_0266",
+    "language": "fr",
+    "word": "la remise en question",
+    "ipa": "/la ʁə.miz ɑ̃ kɛs.tjɔ̃/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "das Hinterfragen, die Selbstkritik",
+    "synonyms": [
+      "l'autocritique",
+      "la contestation"
+    ],
+    "example": "La remise en question régulière permet d'éviter les erreurs répétées.",
+    "exampleDe": "Regelmäßiges Hinterfragen hilft, wiederholte Fehler zu vermeiden.",
+    "mnemonic": "Substantivierung von 'remettre en question'.",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0267",
+    "language": "fr",
+    "word": "le libre arbitre",
+    "ipa": "/lə libʁ aʁ.bitʁ/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "der freie Wille",
+    "synonyms": [
+      "la liberté de choix",
+      "l'autonomie"
+    ],
+    "example": "Les algorithmes menacent-ils notre libre arbitre ?",
+    "exampleDe": "Bedrohen Algorithmen unseren freien Willen?",
+    "mnemonic": "Philosophie- & KI-Topbegriff!",
+    "category": "Medien"
+  },
+  {
+    "id": "fr_0268",
+    "language": "fr",
+    "word": "la diversité culturelle",
+    "ipa": "/la di.vɛʁ.si.te kyl.ty.ʁɛl/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die kulturelle Vielfalt",
+    "synonyms": [
+      "la richesse culturelle",
+      "le pluralisme"
+    ],
+    "example": "La francophonie défend la diversité culturelle face à l'uniformisation.",
+    "exampleDe": "Die Frankophonie verteidigt kulturelle Vielfalt gegen Vereinheitlichung.",
+    "mnemonic": "l'uniformisation = die Vereinheitlichung.",
+    "category": "Frankophonie"
+  },
+  {
+    "id": "fr_0269",
+    "language": "fr",
+    "word": "le rayonnement culturel",
+    "ipa": "/lə ʁɛ.jɔn.mɑ̃ kyl.ty.ʁɛl/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "die kulturelle Ausstrahlung",
+    "synonyms": [
+      "l'influence culturelle",
+      "le prestige"
+    ],
+    "example": "Le cinéma et la gastronomie contribuent au rayonnement culturel de la France.",
+    "exampleDe": "Kino und Gastronomie tragen zur kulturellen Ausstrahlung Frankreichs bei.",
+    "mnemonic": "rayon = Strahl -> rayonnement = Ausstrahlung.",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0270",
+    "language": "fr",
+    "word": "l'essor démographique (m.)",
+    "ipa": "/le.sɔʁ de.mɔ.ɡʁa.fik/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "das Bevölkerungswachstum",
+    "synonyms": [
+      "la croissance démographique"
+    ],
+    "example": "L'essor démographique africain fait du français une langue d'avenir.",
+    "exampleDe": "Das afrikanische Bevölkerungswachstum macht Französisch zu einer Zukunftssprache.",
+    "mnemonic": "Kernargument bei 'La Francophonie'!",
+    "category": "Frankophonie"
+  },
+  {
+    "id": "fr_0271",
+    "language": "fr",
+    "word": "la mixité sociale",
+    "ipa": "/la mik.si.te sɔ.sjal/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "die soziale Durchmischung",
+    "synonyms": [
+      "la diversité sociale"
+    ],
+    "example": "Favoriser la mixité sociale dans les quartiers réduit la ségrégation.",
+    "exampleDe": "Soziale Durchmischung in Vierteln zu fördern reduziert die Abschottung.",
+    "mnemonic": "Schlüsselbegriff zu 'Paris, banlieues & société'.",
+    "category": "Gesellschaft"
+  },
+  {
+    "id": "fr_0272",
+    "language": "fr",
+    "word": "le déclassement",
+    "ipa": "/lə de.klas.mɑ̃/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "der soziale Abstieg",
+    "synonyms": [
+      "la perte de statut social"
+    ],
+    "example": "La peur du déclassement alimente le malaise social dans les classes moyennes.",
+    "exampleDe": "Die Angst vor sozialem Abstieg nährt das Unbehagen in der Mittelschicht.",
+    "mnemonic": "alimenter = nähren / anheizen.",
+    "category": "Gesellschaft"
+  },
+  {
+    "id": "fr_0273",
+    "language": "fr",
+    "word": "la consommation responsable",
+    "ipa": "/la kɔ̃.sɔ.ma.sjɔ̃ ʁɛs.pɔ̃.sabl/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "der bewusste / nachhaltige Konsum",
+    "synonyms": [
+      "l'achat éthique",
+      "la consommation durable"
+    ],
+    "example": "Acheter d'occasion est un geste concret de consommation responsable.",
+    "exampleDe": "Secondhand zu kaufen ist eine konkrete Geste bewussten Konsums.",
+    "mnemonic": "d'occasion = gebraucht / Secondhand.",
+    "category": "Umwelt"
+  },
+  {
+    "id": "fr_0274",
+    "language": "fr",
+    "word": "le savoir-vivre",
+    "ipa": "/lə sa.vwaʁ vivʁ/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "die Lebensart, gute Manieren",
+    "synonyms": [
+      "la politesse",
+      "l'art de vivre"
+    ],
+    "example": "En France, dire 'bonjour' en entrant dans une boutique relève du savoir-vivre.",
+    "exampleDe": "In Frankreich gehört 'Bonjour' beim Betreten eines Ladens zur Lebensart.",
+    "mnemonic": "Unterschied zu 'savoir-faire' (handwerkliches Können)!",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0275",
+    "language": "fr",
+    "word": "le savoir-faire",
+    "ipa": "/lə sa.vwaʁ fɛʁ/",
+    "pos": "Nomen",
+    "level": "B2",
+    "translation": "das Know-how, das handwerkliche Können",
+    "synonyms": [
+      "l'expertise",
+      "la maîtrise technique"
+    ],
+    "example": "L'artisanat français est réputé dans le monde entier pour son savoir-faire.",
+    "exampleDe": "Das französische Handwerk ist weltweit für sein Können bekannt.",
+    "mnemonic": "réputé(e) = renommiert / bekannt.",
+    "category": "Arbeitswelt"
+  },
+  {
+    "id": "fr_0276",
+    "language": "fr",
+    "word": "l'épanouissement personnel (m.)",
+    "ipa": "/le.pa.nwis.mɑ̃ pɛʁ.sɔ.nɛl/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "die persönliche Entfaltung",
+    "synonyms": [
+      "l'accomplissement de soi"
+    ],
+    "example": "La nouvelle génération privilégie l'épanouissement personnel au simple prestige.",
+    "exampleDe": "Die neue Generation bevorzugt persönliche Entfaltung gegenüber bloßem Prestige.",
+    "mnemonic": "Top-Begriff für 'Modes de vie' & 'Monde du travail'.",
+    "category": "Arbeitswelt"
+  },
+  {
+    "id": "fr_0277",
+    "language": "fr",
+    "word": "la bien-pensance",
+    "ipa": "/la bjɛ̃ pɑ̃.sɑ̃s/",
+    "pos": "Nomen",
+    "level": "C1",
+    "translation": "das moralisierende Konformitätsdenken",
+    "synonyms": [
+      "le conformisme moral"
+    ],
+    "example": "La satire cherche souvent à bousculer la bien-pensance.",
+    "exampleDe": "Satire versucht oft, moralische Selbstgefälligkeit aufzurütteln.",
+    "mnemonic": "bousculer = aufrütteln / anrempeln.",
+    "category": "Kultur"
+  },
+  {
+    "id": "fr_0278",
+    "language": "fr",
+    "word": "à l'échelle mondiale",
+    "ipa": "/a le.ʃɛl mɔ̃.djal/",
+    "pos": "Redewendung",
+    "level": "B2",
+    "translation": "auf globaler / weltweiter Ebene",
+    "synonyms": [
+      "au niveau planétaire",
+      "dans le monde entier"
+    ],
+    "example": "Les défis écologiques doivent être pensés à l'échelle mondiale.",
+    "exampleDe": "Ökologische Herausforderungen müssen weltweit gedacht werden.",
+    "mnemonic": "l'échelle = die Leiter / der Maßstab.",
+    "category": "Umwelt"
+  },
+  {
+    "id": "fr_0279",
+    "language": "fr",
+    "word": "à première vue",
+    "ipa": "/a pʁə.mjɛʁ vy/",
+    "pos": "Redewendung",
+    "level": "B1",
+    "translation": "auf den ersten Blick",
+    "synonyms": [
+      "au premier abord",
+      "en apparence"
+    ],
+    "example": "À première vue, cette solution paraît simple, mais elle comporte des risques.",
+    "exampleDe": "Auf den ersten Blick wirkt diese Lösung einfach, birgt aber Risiken.",
+    "mnemonic": "Perfekt für differenzierte Analysen!",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0280",
+    "language": "fr",
+    "word": "au premier abord",
+    "ipa": "/o pʁə.mje.ʁ‿a.bɔʁ/",
+    "pos": "Redewendung",
+    "level": "C1",
+    "translation": "auf den ersten Eindruck / zunächst",
+    "synonyms": [
+      "à première vue",
+      "de prime abord"
+    ],
+    "example": "Au premier abord, Philippe semble distant, mais il se révèle très humain.",
+    "exampleDe": "Auf den ersten Eindruck wirkt Philippe distanziert, erweist sich aber als sehr menschlich.",
+    "mnemonic": "Gehobeneres Synonym zu 'à première vue'.",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0281",
+    "language": "fr",
+    "word": "loin de là",
+    "ipa": "/lwɛ̃ də la/",
+    "pos": "Redewendung",
+    "level": "B2",
+    "translation": "weit gefehlt, ganz und gar nicht",
+    "synonyms": [
+      "pas du tout",
+      "bien au contraire"
+    ],
+    "example": "L'apprentissage des langues n'est pas réservé aux surdoués, loin de là !",
+    "exampleDe": "Sprachenlernen ist nicht Hochbegabten vorbehalten, weit gefehlt!",
+    "mnemonic": "Super natürlich im mündlichen Ausdruck!",
+    "category": "Alltag"
+  },
+  {
+    "id": "fr_0282",
+    "language": "fr",
+    "word": "il va sans dire que",
+    "ipa": "/il va sɑ̃ diʁ kə/",
+    "pos": "Redewendung",
+    "level": "C1",
+    "translation": "es versteht sich von selbst, dass",
+    "synonyms": [
+      "il est évident que",
+      "bien entendu"
+    ],
+    "example": "Il va sans dire que la liberté implique aussi la responsabilité.",
+    "exampleDe": "Es versteht sich von selbst, dass Freiheit auch Verantwortung beinhaltet.",
+    "mnemonic": "Mit Indikativ in der Bejahung!",
+    "category": "Argumentation"
+  },
+  {
+    "id": "fr_0283",
+    "language": "fr",
+    "word": "quitte à + Inf.",
+    "ipa": "/kit a/",
+    "pos": "Redewendung",
+    "level": "C1",
+    "translation": "selbst auf die Gefahr hin zu / notfalls",
+    "synonyms": [
+      "au risque de",
+      "même s'il faut"
+    ],
+    "example": "Elle défend ses convictions, quitte à déplaire à la majorité.",
+    "exampleDe": "Sie verteidigt ihre Überzeugungen, selbst auf die Gefahr hin, der Mehrheit zu missfallen.",
+    "mnemonic": "Echtes C1-Juwel!",
+    "category": "Argumentation"
+  }
+]

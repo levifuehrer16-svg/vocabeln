@@ -26,47 +26,65 @@
     <header class="topbar">
       <div class="topbar-inner">
         <button type="button" class="brand" id="brand-btn">
-          <span class="brand-logo" aria-hidden="true">✦</span>
+          <span class="brand-logo" aria-hidden="true">
+            <svg class="lg-svg" viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg>
+          </span>
           <span class="brand-text">
-            <strong>Oxford 5000</strong>
-            <small>HIG Studio · AI-Router</small>
+            <strong>Vocabeln</strong>
+            <small>EN · FR Studio</small>
           </span>
         </button>
 
         <nav class="nav-tabs" aria-label="Hauptnavigation">
           <button type="button" class="nav-tab active" data-tab="daily">
-            <span class="nav-tab-icon" aria-hidden="true">✦</span>
+            <span class="nav-tab-icon" aria-hidden="true">
+              <svg class="lg-svg" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 10h10M7 14h6"/></svg>
+            </span>
             <span class="nav-tab-label">Training</span>
           </button>
-          <button type="button" class="nav-tab" data-tab="triage">
-            <span class="nav-tab-icon" aria-hidden="true">⚡</span>
-            <span class="nav-tab-label"><span class="hide-on-phone">Schnell-</span>Check</span>
-            <span class="tab-pill" id="unseen-pill">0</span>
-          </button>
-          <button type="button" class="nav-tab" data-tab="folders">
-            <span class="nav-tab-icon" aria-hidden="true">📁</span>
-            <span class="nav-tab-label">Ordner</span>
-          </button>
           <button type="button" class="nav-tab" data-tab="manager">
-            <span class="nav-tab-icon" aria-hidden="true">📖</span>
+            <span class="nav-tab-icon" aria-hidden="true">
+              <svg class="lg-svg" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v17H6.5A2.5 2.5 0 0 0 4 22z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v17h5.5A2.5 2.5 0 0 1 20 22z"/></svg>
+            </span>
             <span class="nav-tab-label">Wortliste</span>
             <span class="tab-pill subtle" id="total-pill">0</span>
           </button>
           <button type="button" class="nav-tab" data-tab="loop">
-            <span class="nav-tab-icon" aria-hidden="true">🔁</span>
+            <span class="nav-tab-icon" aria-hidden="true">
+              <svg class="lg-svg" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+            </span>
             <span class="nav-tab-label">Loop</span>
             <span class="tab-pill" id="loop-pill">0</span>
           </button>
           <button type="button" class="nav-tab" data-tab="podcast">
-            <span class="nav-tab-icon" aria-hidden="true">🎙️</span>
+            <span class="nav-tab-icon" aria-hidden="true">
+              <svg class="lg-svg" viewBox="0 0 24 24"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+            </span>
             <span class="nav-tab-label">Podcast</span>
           </button>
+          <button type="button" class="nav-tab" data-tab="triage">
+            <span class="nav-tab-icon" aria-hidden="true">
+              <svg class="lg-svg" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </span>
+            <span class="nav-tab-label">Check</span>
+            <span class="tab-pill" id="unseen-pill">0</span>
+          </button>
+          <button type="button" class="nav-tab" data-tab="folders">
+            <span class="nav-tab-icon" aria-hidden="true">
+              <svg class="lg-svg" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            </span>
+            <span class="nav-tab-label">Ordner</span>
+          </button>
           <button type="button" class="nav-tab" data-tab="abitur">
-            <span class="nav-tab-icon" aria-hidden="true">🎓</span>
+            <span class="nav-tab-icon" aria-hidden="true">
+              <svg class="lg-svg" viewBox="0 0 24 24"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg>
+            </span>
             <span class="nav-tab-label">Abitur</span>
           </button>
           <button type="button" class="nav-tab" data-tab="feed">
-            <span class="nav-tab-icon" aria-hidden="true">🎬</span>
+            <span class="nav-tab-icon" aria-hidden="true">
+              <svg class="lg-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+            </span>
             <span class="nav-tab-label">Feed</span>
           </button>
         </nav>
@@ -74,19 +92,20 @@
         <div class="topbar-actions">
           <button
             type="button"
-            class="btn btn-secondary btn-sm"
+            class="glass-pill-btn"
             id="quick-save-progress-btn"
-            title="Lernstand sofort in Downloads/Vocabeln_Lernstand.json speichern (neue App erkennt ihn automatisch)"
+            title="Lernstand direkt in Downloads/Vocabeln_Lernstand.json speichern"
           >
-            💾 <span class="hide-on-phone">Lernstand speichern</span>
+            <svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            <span class="hide-on-phone">Speichern</span>
           </button>
           <button
             type="button"
             class="btn btn-primary btn-sm hidden pwa-install-pill"
             id="pwa-install-btn"
-            title="Als eigenständige App auf iPhone, iPad, Samsung Tablet oder Desktop installieren"
+            title="Als eigenständige App installieren"
           >
-            📲 App
+            App
           </button>
           <button
             type="button"
@@ -99,17 +118,18 @@
           </button>
 
           <div class="streak-chip" id="streak-chip" title="Lernserie in Tagen">
-            <span aria-hidden="true">🔥</span>
+            <svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M12 2c.5 3.5-2.5 5.5-2.5 9a4.5 4.5 0 0 0 9 0c0-3.2-2-5.5-3.5-7.5-.3 1.8-1.3 2.8-2.5 2.5C13 4.5 12.6 3.1 12 2z"/></svg>
             <span id="streak-count">0</span>
           </div>
 
           <button
             type="button"
-            class="icon-btn timer-btn"
+            class="icon-btn timer-btn hide-on-phone"
             id="timer-toggle-btn"
             title="Fokus-Timer starten / pausieren (Klick) · Doppelklick = Reset"
           >
-            ⏱ <span id="timer-display">00:00</span>
+            <svg class="lg-svg sm" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg>
+            <span id="timer-display">00:00</span>
           </button>
 
           <button
@@ -119,7 +139,7 @@
             aria-label="Design umschalten (Hell/Dunkel)"
             title="Hell / Dunkel umschalten"
           >
-            🌙
+            <svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           </button>
 
           <button
@@ -129,21 +149,21 @@
             aria-label="Einstellungen & AI-Router"
             title="AI-Router & Einstellungen"
           >
-            ⚙️
+            <svg class="lg-svg sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
           </button>
         </div>
       </div>
 
-      <!-- Dezentes Live-Status-Badge für Multi-Modell Fallback -->
+      <!-- Dezenter Status-Streifen (auf Mobilgeräten ausgeblendet für maximale Ruhe & Klarheit) -->
       <div class="router-strip" id="router-strip" aria-live="polite">
         <div class="router-strip-inner">
           <span class="status-dot" id="router-dot"></span>
           <span class="router-badge-text" id="router-status-badge">
-            AI-Router bereit · Pollinations + Browser-TTS aktiv
+            TTS &amp; Lern-Engine bereit
           </span>
           <span class="sim-indicator hidden" id="sim-indicator">TEST-MODUS</span>
-          <button type="button" class="router-trace-btn" id="open-json-editor-btn" title="Transparenter Live-JSON & Daten-Editor (Keine Blackbox)">
-            { } JSON-Editor
+          <button type="button" class="router-trace-btn" id="open-json-editor-btn" title="Transparenter Live-JSON & Daten-Editor">
+            JSON-Editor
           </button>
           <button type="button" class="router-trace-btn" id="toggle-trace-btn">
             Protokoll
@@ -384,50 +404,62 @@
 
       <!-- ==================== TAB 4: WORTLISTE & VERWALTUNG ==================== -->
       <section class="tab-view hidden" id="view-manager">
-        <div class="card panel">
-          <div class="panel-header">
+        <div class="manager-clean-head">
+          <div class="manager-head-row">
             <div>
-              <h1>Wortliste &amp; CEFR-Fortschritt</h1>
-              <p class="muted" id="manager-summary">
-                Durchsuche alle Vokabeln, setze Mastered-Wörter zurück oder füge eigene hinzu.
+              <h1 style="margin:0;">Wortliste</h1>
+              <p class="muted" id="manager-summary" style="margin:0.2rem 0 0;">
+                Englisch &amp; Französisch übersichtlich an einem Ort
               </p>
             </div>
             <div class="btn-row">
-              <button type="button" class="btn btn-secondary btn-sm" id="random-word-btn" title="Ein zufälliges ungelehrtes Wort entdecken">
-                🎲 Zufallswort
-              </button>
               <button type="button" class="btn btn-primary btn-sm" id="open-add-word-btn">
-                + Vokabel hinzufügen
+                + Vokabel
               </button>
-              <button type="button" class="btn btn-secondary btn-sm" id="export-json-btn">
-                ⬇ JSON
+              <button type="button" class="btn btn-secondary btn-sm" id="random-word-btn" title="Zufallswort entdecken">
+                Zufall
               </button>
-              <button type="button" class="btn btn-secondary btn-sm" id="export-csv-btn" title="Aktuell gefilterte Wortliste als Anki/Excel-CSV exportieren">
-                📄 CSV (Anki)
+              <button type="button" class="btn btn-secondary btn-sm hide-on-phone" id="export-json-btn">
+                JSON
               </button>
-              <button type="button" class="btn btn-secondary btn-sm" id="import-json-btn">
-                ⬆ Import
+              <button type="button" class="btn btn-secondary btn-sm hide-on-phone" id="export-csv-btn" title="Als CSV exportieren">
+                CSV
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm hide-on-phone" id="import-json-btn">
+                Import
               </button>
               <input type="file" id="import-json-file" accept=".json,application/json" class="hidden" />
               <button type="button" class="btn btn-danger-soft btn-sm hidden" id="reset-mastered-btn">
-                Alle Mastered zurücksetzen
+                Mastered zurücksetzen
               </button>
             </div>
           </div>
 
-          <!-- CEFR Level Fortschrittsbalken -->
-          <div class="cefr-progress-grid" id="cefr-progress-grid"></div>
+          <!-- Extra Spalte für Französisch & Sprach-Umschalter -->
+          <div class="lang-column-bar" id="manager-lang-tabs" role="tablist" aria-label="Sprache oder Spalten wählen">
+            <button type="button" class="lang-pill active" data-lang-mode="split">EN + FR Spalten</button>
+            <button type="button" class="lang-pill" data-lang-mode="en">Englisch</button>
+            <button type="button" class="lang-pill" data-lang-mode="fr">Französisch</button>
+          </div>
+
+          <!-- CEFR Level Fortschrittsbalken (kompakt & schlicht) -->
+          <div class="cefr-progress-grid compact" id="cefr-progress-grid"></div>
 
           <!-- Formular: Neue Vokabel -->
           <form class="add-word-form hidden" id="add-word-form">
             <div class="add-word-grid">
-              <input required id="new-word" placeholder="Englisches Wort *" />
+              <input required id="new-word" placeholder="Wort (Englisch oder Französisch) *" />
               <input required id="new-translation" placeholder="Deutsche Übersetzung *" />
+              <select id="new-lang">
+                <option value="en">Englisch (EN)</option>
+                <option value="fr">Französisch (FR)</option>
+              </select>
               <select id="new-pos">
                 <option value="Verb">Verb</option>
                 <option value="Nomen">Nomen</option>
                 <option value="Adjektiv">Adjektiv</option>
                 <option value="Adverb">Adverb</option>
+                <option value="Konnektor">Konnektor</option>
               </select>
               <select id="new-level">
                 <option value="A1">A1</option>
@@ -438,12 +470,12 @@
               </select>
             </div>
             <div class="add-word-grid two-col">
-              <input id="new-example" placeholder="Englischer Beispielsatz" />
+              <input id="new-example" placeholder="Beispielsatz" />
               <input id="new-mnemonic" placeholder="Kurze Eselsbrücke (optional)" />
             </div>
             <input
               id="new-image-prompt"
-              placeholder="Bild-Metapher (englisch, konkret & ohne Text — optional)"
+              placeholder="Bild-Metapher (optional)"
             />
             <div class="btn-row end">
               <button type="button" class="btn btn-secondary btn-sm" id="cancel-add-word-btn">
@@ -459,56 +491,56 @@
               type="search"
               id="manager-search"
               class="search-input"
-              placeholder="🔍 Suchen (Taste / · Wort, Deutsch, Beispielsatz, Eselsbrücke)..."
+              placeholder="Wort, Übersetzung, Synonym oder Beispiel suchen..."
             />
             <button
               type="button"
               class="btn btn-secondary btn-sm"
               id="filter-false-friends-btn"
-              title="Alle deutsch-englischen Falschen Freunde anzeigen"
+              title="Falsche Freunde anzeigen"
             >
-              ⚠️ Falsche Freunde
+              Falsche Freunde
             </button>
             <button
               type="button"
               class="btn btn-emerald-soft btn-sm hidden"
               id="train-filtered-btn"
-              title="Aktuell gefilterte Vokabeln direkt als Fisher-Yates-Deck trainieren"
+              title="Gefilterte Vokabeln direkt trainieren"
             >
-              ▶ Filter üben
+              Filter üben
             </button>
             <button
               type="button"
               class="btn btn-secondary btn-sm hidden"
               id="mark-filtered-active-btn"
-              title="Alle aktuell gefilterten Vokabeln (z. B. wichtige B2/C1-Verben) auf einmal als 🎯 Aktiv-Wortschatz markieren"
+              title="Gefilterte als Aktiv markieren"
             >
-              🎯 Alle als Aktiv
+              Alle als Aktiv
             </button>
             <button
               type="button"
               class="btn btn-primary btn-sm hidden"
               id="add-filtered-loop-btn"
-              title="Alle aktuell gefilterten Vokabeln in deinen täglichen Closed-Loop aufnehmen"
+              title="Gefilterte Vokabeln in deinen Daily Loop aufnehmen"
             >
-              🔁 Gefilterte in Loop
+              Gefilterte in Loop
             </button>
             <button
               type="button"
               class="link-btn hidden"
               id="clear-filters-btn"
-              title="Alle Wortliste-Filter zurücksetzen"
+              title="Alle Filter zurücksetzen"
             >
-              ✕ Filter leeren
+              Filter leeren
             </button>
             <div class="status-segment" id="manager-status-tabs"></div>
             <select id="manager-level-select" class="select-sm">
               <option value="ALL">Alle Levels</option>
-              <option value="A1">Level A1</option>
-              <option value="A2">Level A2</option>
-              <option value="B1">Level B1</option>
-              <option value="B2">Level B2</option>
-              <option value="C1">Level C1</option>
+              <option value="A1">A1</option>
+              <option value="A2">A2</option>
+              <option value="B1">B1</option>
+              <option value="B2">B2</option>
+              <option value="C1">C1</option>
             </select>
             <select id="manager-pos-select" class="select-sm" aria-label="Wortart filtern">
               <option value="ALL">Alle Wortarten</option>
@@ -516,11 +548,12 @@
               <option value="Nomen">Nomen</option>
               <option value="Adjektiv">Adjektive</option>
               <option value="Adverb">Adverbien</option>
+              <option value="Konnektor">Konnektoren</option>
             </select>
             <select id="manager-sort-select" class="select-sm" aria-label="Sortierung">
-              <option value="default">Sort: Standard</option>
-              <option value="az">Sort: A–Z</option>
-              <option value="level">Sort: CEFR-Level</option>
+              <option value="default">Standard</option>
+              <option value="az">A–Z</option>
+              <option value="level">CEFR-Level</option>
             </select>
           </div>
         </div>

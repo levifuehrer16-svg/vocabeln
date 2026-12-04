@@ -1,4 +1,4 @@
-const CACHE_NAME = 'oxford5000-hig-pwa-v5';
+const CACHE_NAME = 'oxford5000-hig-pwa-v6';
 const APP_SHELL = [
   './',
   './index.html',
@@ -20,6 +20,7 @@ const APP_SHELL = [
   './manifest.webmanifest',
   './data/folders.json',
   './data/vocab.json',
+  './data/french-vocab.json',
   './data/settings.json',
   './abitur-tasks.json',
   './icons/app-icon.svg',

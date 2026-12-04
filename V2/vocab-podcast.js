@@ -1,18 +1,22 @@
 /**
- * vocab-podcast.js — Integrierter TTS-Vokabel-Podcast Generator & Player
+ * vocab-podcast.js — Integrierter TTS-Vokabel-Podcast Generator & Player (V2.2 Liquid Glass)
  *
  * Generiert automatisch eine zusammenhängende, zweisprachige Podcast-Folge
- * (Deutsch-Moderator + authentische EN/FR-Aussprache + aktive Denk-Pause + Beispielsätze),
- * in der ALLE gewählten Vokabeln vorkommen.
- *
- * TTS-Engines:
- *  - Android Native Offline TTS (mit echtem UtteranceProgressListener Callback!)
- *  - Browser Web Speech API (Desktop / Web)
- *  - Optional Premium KI-TTS (OpenAI tts-1 / ElevenLabs / Gemini TTS via Settings API-Key)
+ * (Moderator DE + authentische EN/FR-Aussprache + aktive Denk-Pause + Beispielsatz)
+ * für deine Daily-Loop VOCs, Französisch-Vokabeln oder Oxford 5000.
  */
 
 import { FRENCH_ABITUR_SEED_CARDS } from './french-abitur-data.js';
 import { stopAllAudio } from './ai-router.js';
+
+const SVG = {
+  play: '<svg class="lg-svg sm" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>',
+  pause: '<svg class="lg-svg sm" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>',
+  prev: '<svg class="lg-svg sm" viewBox="0 0 24 24"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>',
+  next: '<svg class="lg-svg sm" viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>',
+  stop: '<svg class="lg-svg sm" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>',
+  doc: '<svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>',
+};
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -25,6 +29,7 @@ function escapeHtml(str) {
 
 export function createVocabPodcastController({
   getAllVocab,
+  getFrenchVocab,
   getUserProgress,
   getDailyLoopItems,
   getAllLoopItems,
@@ -33,9 +38,9 @@ export function createVocabPodcastController({
   showToast,
 }) {
   let hostEl = null;
-  let sourceMode = 'daily_loop'; // 'daily_loop' | 'all_loop' | 'french_abitur' | 'learning_active' | 'custom_override'
+  let sourceMode = 'daily_loop';
   let customItemsOverride = null;
-  let ttsMode = 'auto'; // 'auto' | 'openai' | 'elevenlabs'
+  let ttsMode = 'auto';
   let speed = 1.0;
   let pauseSec = 2.0;
   let loopEpisode = false;
@@ -50,7 +55,6 @@ export function createVocabPodcastController({
   let pendingAndroidResolver = null;
   let pauseTimeoutId = null;
 
-  // Register global Android TTS completion hook for seamless segment-to-segment chaining
   if (typeof window !== 'undefined') {
     const prevHook = window.__onAndroidTtsDone;
     window.__onAndroidTtsDone = (utteranceId) => {
@@ -83,6 +87,19 @@ export function createVocabPodcastController({
       const allLoop = getAllLoopItems?.() || [];
       if (allLoop.length) return allLoop.slice(0, maxWords);
     }
+    if (sourceMode === 'french_all') {
+      const fr = getFrenchVocab?.() || [];
+      if (fr.length) {
+        return fr.slice(0, maxWords).map((w) => ({
+          id: w.id,
+          word: w.word,
+          translation: w.translation,
+          example: w.example || '',
+          mnemonic: w.synonyms?.length ? `Synonyme: ${w.synonyms.join(', ')}. ${w.mnemonic || ''}` : w.mnemonic || '',
+          language: 'fr',
+        }));
+      }
+    }
     if (sourceMode === 'french_abitur') {
       return (FRENCH_ABITUR_SEED_CARDS || []).slice(0, maxWords).map((c) => ({
         id: c.id,
@@ -97,7 +114,7 @@ export function createVocabPodcastController({
     }
     if (sourceMode === 'learning_active') {
       const progress = getUserProgress?.() || {};
-      const all = getAllVocab?.() || [];
+      const all = [...(getFrenchVocab?.() || []), ...(getAllVocab?.() || [])];
       const picked = all.filter((w) => {
         const p = progress[w.id];
         return p?.status === 'learning' || p?.vocabScope === 'active';
@@ -109,24 +126,20 @@ export function createVocabPodcastController({
           translation: w.translation,
           example: w.example || '',
           mnemonic: w.mnemonic || '',
-          language: 'en',
+          language: w.language === 'fr' ? 'fr' : 'en',
         }));
       }
     }
-    // Clean fallback: first N words from vocab list so podcast is ALWAYS playable
     return (getAllVocab?.() || []).slice(0, Math.min(10, maxWords)).map((w) => ({
       id: w.id,
       word: w.word,
       translation: w.translation,
       example: w.example || '',
       mnemonic: w.mnemonic || '',
-      language: 'en',
+      language: w.language === 'fr' ? 'fr' : 'en',
     }));
   }
 
-  /**
-   * Builds a rich, natural bilingual podcast script containing ALL selected vocabularies.
-   */
   function buildEpisodeScript(items) {
     const segments = [];
     const count = items.length;
@@ -140,8 +153,8 @@ export function createVocabPodcastController({
       wordIndex: -1,
       role: 'host',
       lang: 'de-DE',
-      label: '🎙️ Intro',
-      text: `Willkommen zu deinem persönlichen Vokabel-Podcast! Heute festigen wir ${count} ausgewählte Vokabeln im aktiven Hör-Loop. Lehn dich zurück, sprich beim kurzen Break laut mit — los geht's!`,
+      label: 'Intro',
+      text: `Willkommen zu deinem persönlichen Vokabel-Podcast! Heute festigen wir ${count} ausgewählte Vokabeln im aktiven Hör-Loop. Sprich in den kurzen Pausen laut mit — los geht's.`,
     });
 
     items.forEach((item, idx) => {
@@ -166,7 +179,7 @@ export function createVocabPodcastController({
         wordIndex: idx,
         role: 'native',
         lang: targetLang,
-        label: `${isFr ? '🇫🇷' : '🇬🇧'} Aussprache`,
+        label: `${isFr ? 'FR' : 'EN'} · Aussprache`,
         wordTitle: item.word,
         text: `${item.word}.`,
         pauseAfterMs: 450,
@@ -178,7 +191,7 @@ export function createVocabPodcastController({
           wordIndex: idx,
           role: 'native',
           lang: targetLang,
-          label: `${isFr ? '🇫🇷' : '🇬🇧'} Beispielsatz`,
+          label: `${isFr ? 'FR' : 'EN'} · Beispielsatz`,
           wordTitle: item.word,
           text: item.example,
           pauseAfterMs: 500,
@@ -191,7 +204,7 @@ export function createVocabPodcastController({
           wordIndex: idx,
           role: 'host',
           lang: 'de-DE',
-          label: '💡 Merk-Tipp',
+          label: 'Merk-Tipp',
           wordTitle: item.word,
           text: `Merk-Tipp: ${item.mnemonic}`,
           pauseAfterMs: 400,
@@ -199,17 +212,14 @@ export function createVocabPodcastController({
       }
     });
 
-    const summaryWords = items
-      .slice(0, 8)
-      .map((i) => i.word)
-      .join(', ');
+    const summaryWords = items.slice(0, 8).map((i) => i.word).join(', ');
     segments.push({
       id: 'outro',
       wordIndex: count,
       role: 'host',
       lang: 'de-DE',
-      label: '🏁 Outro & Recap',
-      text: `Stark durchgezogen! Du hast alle ${count} Vokabeln gehört — unter anderem: ${summaryWords}. Dein täglicher Loop ist damit bereit zum Abschließen!`,
+      label: 'Outro & Recap',
+      text: `Stark durchgezogen! Du hast alle ${count} Vokabeln gehört — unter anderem: ${summaryWords}. Dein täglicher Loop ist damit bereit zum Abschließen.`,
     });
 
     return segments;
@@ -218,9 +228,7 @@ export function createVocabPodcastController({
   function rebuildEpisode() {
     const items = resolvePodcastItems();
     episodeSegments = buildEpisodeScript(items);
-    if (currentSegIdx >= episodeSegments.length) {
-      currentSegIdx = 0;
-    }
+    if (currentSegIdx >= episodeSegments.length) currentSegIdx = 0;
     return items;
   }
 
@@ -273,8 +281,7 @@ export function createVocabPodcastController({
         }),
       });
       if (!res.ok) throw new Error(`OpenAI TTS HTTP ${res.status}`);
-      const blob = await res.blob();
-      return playAudioBlob(blob);
+      return playAudioBlob(await res.blob());
     }
     if (ttsMode === 'elevenlabs' && settings.elevenlabsApiKey?.trim()) {
       const voiceId = segment.role === 'host' ? 'EXAVITQu4vr4xnSDxMaL' : 'JBFqnCBsd6RMkjVDRZzb';
@@ -292,8 +299,7 @@ export function createVocabPodcastController({
         }),
       });
       if (!res.ok) throw new Error(`ElevenLabs HTTP ${res.status}`);
-      const blob = await res.blob();
-      return playAudioBlob(blob);
+      return playAudioBlob(await res.blob());
     }
     return false;
   }
@@ -317,12 +323,9 @@ export function createVocabPodcastController({
 
   function speakSegmentNativeOrWeb(segment) {
     return new Promise((resolve) => {
-      // 1. Android APK Native TTS with real UtteranceProgressListener callback!
       if (typeof window !== 'undefined' && window.AndroidTTS) {
         const uid = `pod_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
         if (typeof window.AndroidTTS.speakWithCallback === 'function') {
-          pendingAndroidResolver = { id: uid, resolve };
-          // Safety fallback timeout based on text length
           const safetyMs = Math.max(4000, Math.min(28000, segment.text.length * 115));
           const guard = setTimeout(() => {
             if (pendingAndroidResolver && pendingAndroidResolver.id === uid) {
@@ -330,12 +333,11 @@ export function createVocabPodcastController({
               resolve();
             }
           }, safetyMs);
-          const origResolve = resolve;
           pendingAndroidResolver = {
             id: uid,
             resolve: () => {
               clearTimeout(guard);
-              origResolve();
+              resolve();
             },
           };
           try {
@@ -353,7 +355,6 @@ export function createVocabPodcastController({
         }
       }
 
-      // 2. Standard Browser Web Speech API
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         try {
           window.speechSynthesis.cancel();
@@ -383,7 +384,6 @@ export function createVocabPodcastController({
         }
       }
 
-      // 3. Fallback timer if no TTS engine exists
       pauseTimeoutId = setTimeout(resolve, 2500);
     });
   }
@@ -413,12 +413,8 @@ export function createVocabPodcastController({
       }
 
       if (token !== activeRunToken || !isPlaying) return;
-
-      if (seg.pauseAfterMs > 0) {
-        await waitMs(seg.pauseAfterMs);
-      }
+      if (seg.pauseAfterMs > 0) await waitMs(seg.pauseAfterMs);
       if (token !== activeRunToken || !isPlaying) return;
-
       currentSegIdx += 1;
     }
 
@@ -431,15 +427,13 @@ export function createVocabPodcastController({
         isPlaying = false;
         currentSegIdx = 0;
         updatePlayerVisuals();
-        showToast?.('🎙️ Vokabel-Podcast fertig! Alle Wörter im Ohr gefestigt.');
+        showToast?.('Vokabel-Podcast abgeschlossen');
       }
     }
   }
 
   function startOrResumePlayback() {
-    if (episodeSegments.length === 0) {
-      rebuildEpisode();
-    }
+    if (episodeSegments.length === 0) rebuildEpisode();
     if (episodeSegments.length === 0) {
       showToast?.('Keine Vokabeln für den Podcast gefunden.');
       return;
@@ -464,11 +458,8 @@ export function createVocabPodcastController({
 
   function jumpToSegment(idx) {
     currentSegIdx = Math.max(0, Math.min(episodeSegments.length - 1, idx));
-    if (isPlaying) {
-      startOrResumePlayback();
-    } else {
-      updatePlayerVisuals();
-    }
+    if (isPlaying) startOrResumePlayback();
+    else updatePlayerVisuals();
   }
 
   function launchWithCustomItems(items) {
@@ -490,14 +481,16 @@ export function createVocabPodcastController({
     a.download = `vocabeln-podcast-skript.txt`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast?.('📄 Podcast-Skript exportiert!');
+    showToast?.('Podcast-Skript exportiert');
   }
 
   function updatePlayerVisuals() {
     if (!hostEl) return;
     const playBtn = hostEl.querySelector('#pod-play-btn');
     if (playBtn) {
-      playBtn.textContent = isPlaying ? '⏸ Pause' : isPaused ? '▶ Weiter' : '▶ Podcast abspielen';
+      playBtn.innerHTML = isPlaying
+        ? `${SVG.pause} <span>Pause</span>`
+        : `${SVG.play} <span>${isPaused ? 'Weiter' : 'Abspielen'}</span>`;
     }
     const seg = episodeSegments[currentSegIdx];
     const nowLabel = hostEl.querySelector('#pod-now-label');
@@ -509,8 +502,7 @@ export function createVocabPodcastController({
       progFill.style.width = `${Math.round(((currentSegIdx + 1) / episodeSegments.length) * 100)}%`;
     }
     hostEl.querySelectorAll('.pod-seg-row').forEach((el) => {
-      const idx = Number(el.dataset.segIdx);
-      el.classList.toggle('active', idx === currentSegIdx);
+      el.classList.toggle('active', Number(el.dataset.segIdx) === currentSegIdx);
     });
   }
 
@@ -523,60 +515,60 @@ export function createVocabPodcastController({
     const hasEleven = Boolean(settings.elevenlabsApiKey?.trim());
     const engineLabel =
       ttsMode === 'openai' && hasOpenAi
-        ? 'OpenAI TTS-1 (Nova/Onyx)'
+        ? 'OpenAI TTS-1'
         : ttsMode === 'elevenlabs' && hasEleven
-          ? 'ElevenLabs Multilingual v2'
+          ? 'ElevenLabs v2'
           : typeof window !== 'undefined' && window.AndroidTTS
-            ? 'Android Offline-TTS (DE + EN/FR)'
+            ? 'Android Neural TTS (DE + EN/FR)'
             : 'Browser TTS (DE + EN/FR)';
 
     const currentSeg = episodeSegments[currentSegIdx] || episodeSegments[0];
 
     container.innerHTML = `
       <div class="pod-shell">
-        <div class="card panel pod-hero">
-          <div class="panel-header">
+        <div class="manager-clean-head">
+          <div class="manager-head-row">
             <div>
-              <span class="dl-kicker">TTS VOKABEL-PODCAST STUDIO · AUTOMATISCH GENERIERT</span>
-              <h1 style="margin:0.2rem 0 0.25rem;">🎙️ Dein persönlicher Vokabel-Podcast</h1>
-              <p class="muted" style="margin:0;">
-                Generiert aus deinen Vokabeln automatisch eine zweisprachige Hör-Episode (Moderator DE + Aussprache &amp; Beispielsatz EN/FR + Denk-Pause).
+              <h1 style="margin:0;">Vokabel-Podcast</h1>
+              <p class="muted" style="margin:0.2rem 0 0;">
+                Zweisprachige TTS-Episode mit deinen gewählten Vokabeln · ${escapeHtml(engineLabel)}
               </p>
             </div>
-            <div class="btn-row">
-              <button type="button" class="btn btn-secondary btn-sm" id="pod-export-txt-btn">📄 Skript (.txt)</button>
-            </div>
+            <button type="button" class="glass-pill-btn" id="pod-export-txt-btn">
+              ${SVG.doc} <span>Skript</span>
+            </button>
           </div>
 
           <div class="pod-config-grid">
             <label class="input-group">
-              <span>Vokabel-Quelle (alle VOCs im Podcast)</span>
+              <span>Vokabel-Quelle</span>
               <select id="pod-source-select">
                 ${
                   customItemsOverride
                     ? `<option value="custom_override" ${
                         sourceMode === 'custom_override' ? 'selected' : ''
-                      }>🎯 Aktuelle Daily-Loop Auswahl (${customItemsOverride.length} VOCs)</option>`
+                      }>Aktuelle Loop-Auswahl (${customItemsOverride.length} VOCs)</option>`
                     : ''
                 }
-                <option value="daily_loop" ${sourceMode === 'daily_loop' ? 'selected' : ''}>🔁 Heutige Daily-Loop VOCs</option>
-                <option value="all_loop" ${sourceMode === 'all_loop' ? 'selected' : ''}>⭐ Alle meine gewollten Loop-VOCs</option>
-                <option value="french_abitur" ${sourceMode === 'french_abitur' ? 'selected' : ''}>🇫🇷 Französisch-Abitur C1</option>
-                <option value="learning_active" ${sourceMode === 'learning_active' ? 'selected' : ''}>📚 Alle „Am Lernen“ &amp; „Aktiv“ VOCs</option>
+                <option value="daily_loop" ${sourceMode === 'daily_loop' ? 'selected' : ''}>Heutige Daily-Loop VOCs</option>
+                <option value="all_loop" ${sourceMode === 'all_loop' ? 'selected' : ''}>Alle meine gewollten Loop-VOCs</option>
+                <option value="french_all" ${sourceMode === 'french_all' ? 'selected' : ''}>Französisch-Wortliste (A2–C1)</option>
+                <option value="french_abitur" ${sourceMode === 'french_abitur' ? 'selected' : ''}>Französisch-Abitur C1</option>
+                <option value="learning_active" ${sourceMode === 'learning_active' ? 'selected' : ''}>Alle „Am Lernen“ &amp; „Aktiv“ VOCs</option>
               </select>
             </label>
 
             <label class="input-group">
               <span>TTS-Modell</span>
               <select id="pod-tts-select">
-                <option value="auto" ${ttsMode === 'auto' ? 'selected' : ''}>🔊 Offline Android / Browser TTS (100% gratis)</option>
-                <option value="openai" ${ttsMode === 'openai' ? 'selected' : ''}>✨ OpenAI TTS-1 ${hasOpenAi ? '(Key aktiv)' : '(Key in ⚙️)'}</option>
-                <option value="elevenlabs" ${ttsMode === 'elevenlabs' ? 'selected' : ''}>✨ ElevenLabs Multilingual v2 ${hasEleven ? '(Key aktiv)' : '(Key in ⚙️)'}</option>
+                <option value="auto" ${ttsMode === 'auto' ? 'selected' : ''}>Offline Android / Browser TTS</option>
+                <option value="openai" ${ttsMode === 'openai' ? 'selected' : ''}>OpenAI TTS-1 ${hasOpenAi ? '(Key aktiv)' : '(Key in Einstellungen)'}</option>
+                <option value="elevenlabs" ${ttsMode === 'elevenlabs' ? 'selected' : ''}>ElevenLabs v2 ${hasEleven ? '(Key aktiv)' : '(Key in Einstellungen)'}</option>
               </select>
             </label>
 
             <label class="input-group">
-              <span>Tempo (${speed.toFixed(2)}×) &amp; Denk-Pause (${pauseSec}s)</span>
+              <span>Tempo · Pause · Umfang</span>
               <div style="display:flex;gap:0.4rem;">
                 <select id="pod-speed-select" class="select-sm">
                   ${[0.85, 0.95, 1.0, 1.15, 1.3]
@@ -585,12 +577,12 @@ export function createVocabPodcastController({
                 </select>
                 <select id="pod-pause-select" class="select-sm">
                   ${[0, 1.5, 2.0, 3.0]
-                    .map((v) => `<option value="${v}" ${pauseSec === v ? 'selected' : ''}>Pause ${v}s</option>`)
+                    .map((v) => `<option value="${v}" ${pauseSec === v ? 'selected' : ''}>${v}s Pause</option>`)
                     .join('')}
                 </select>
                 <select id="pod-limit-select" class="select-sm">
                   ${[10, 20, 35, 50]
-                    .map((v) => `<option value="${v}" ${maxWords === v ? 'selected' : ''}>Bis ${v} VOCs</option>`)
+                    .map((v) => `<option value="${v}" ${maxWords === v ? 'selected' : ''}>${v} VOCs</option>`)
                     .join('')}
                 </select>
               </div>
@@ -601,9 +593,9 @@ export function createVocabPodcastController({
         <div class="card panel pod-player-card">
           <div class="pod-now-playing">
             <div class="pod-badge-row">
-              <span class="status-tag learning">${escapeHtml(engineLabel)}</span>
-              <span class="status-tag mastered">${items.length} Vokabeln · ${episodeSegments.length} Segmente</span>
-              <label style="margin-left:auto;font-size:0.82rem;display:flex;align-items:center;gap:0.3rem;cursor:pointer;">
+              <span class="lang-code-tag">${items.length} VOCs</span>
+              <span class="clean-word-meta">${episodeSegments.length} Segmente</span>
+              <label style="margin-left:auto;font-size:0.8rem;display:flex;align-items:center;gap:0.3rem;cursor:pointer;">
                 <input type="checkbox" id="pod-loop-toggle" ${loopEpisode ? 'checked' : ''} />
                 Endlos-Schleife
               </label>
@@ -614,7 +606,7 @@ export function createVocabPodcastController({
             <div class="pod-now-text" id="pod-now-text">
               ${currentSeg ? escapeHtml(currentSeg.text) : 'Wähle Vokabeln aus und starte den Podcast.'}
             </div>
-            <div class="dl-progress-bar" style="margin-top:0.8rem;">
+            <div class="dl-progress-bar" style="margin-top:0.85rem;">
               <div class="dl-progress-fill" id="pod-progress-fill" style="width:${
                 episodeSegments.length ? Math.round(((currentSegIdx + 1) / episodeSegments.length) * 100) : 0
               }%"></div>
@@ -622,17 +614,19 @@ export function createVocabPodcastController({
           </div>
 
           <div class="pod-controls">
-            <button type="button" class="btn btn-secondary" id="pod-prev-btn">⏮ Zurück</button>
-            <button type="button" class="btn btn-primary" id="pod-play-btn">
-              ${isPlaying ? '⏸ Pause' : '▶ Podcast abspielen'}
+            <button type="button" class="glass-pill-btn" id="pod-prev-btn">${SVG.prev} <span>Zurück</span></button>
+            <button type="button" class="btn btn-primary" id="pod-play-btn" style="display:inline-flex;align-items:center;gap:0.4rem;">
+              ${isPlaying ? `${SVG.pause} <span>Pause</span>` : `${SVG.play} <span>Abspielen</span>`}
             </button>
-            <button type="button" class="btn btn-secondary" id="pod-next-btn">⏭ Weiter</button>
-            <button type="button" class="btn btn-danger-soft btn-sm" id="pod-stop-btn">⏹ Stopp</button>
+            <button type="button" class="glass-pill-btn" id="pod-next-btn"><span>Weiter</span> ${SVG.next}</button>
+            <button type="button" class="glass-pill-btn" id="pod-stop-btn" title="Stopp">${SVG.stop}</button>
           </div>
         </div>
 
-        <div class="card panel">
-          <h3 style="margin-top:0;">📜 Live-Transkript (antippen zum Springen)</h3>
+        <div class="vocab-col-section">
+          <div class="vocab-col-header">
+            <span class="vocab-col-title">Transkript (antippen zum Springen)</span>
+          </div>
           <div class="pod-transcript-list">
             ${episodeSegments
               .map(

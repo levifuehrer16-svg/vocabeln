@@ -326,12 +326,18 @@ public class MainActivity extends Activity {
 
     /**
      * Native JavaScript bridge exposed as `window.AndroidTTS` inside the WebView.
-     * Supports single utterance playback AND chained Podcast segment callbacks.
+     * Picks the highest-quality local/neural voice installed on Android/Samsung for each language
+     * and supports custom playback rate + chained Podcast segment callbacks.
      */
     private class AndroidTtsBridge {
         @JavascriptInterface
         public void speak(final String text, final String langTag) {
             speakWithCallback(text, langTag, 0.95f, "vocabeln_" + System.currentTimeMillis());
+        }
+
+        @JavascriptInterface
+        public void speakWithRate(final String text, final String langTag, final float rate) {
+            speakWithCallback(text, langTag, rate, "vocabeln_" + System.currentTimeMillis());
         }
 
         @JavascriptInterface
@@ -344,17 +350,8 @@ public class MainActivity extends Activity {
                 try {
                     String safeLang = (langTag == null || langTag.trim().isEmpty()) ? "en-GB" : langTag.trim();
                     Locale locale = Locale.forLanguageTag(safeLang);
-                    int avail = textToSpeech.setLanguage(locale);
-                    if (avail == TextToSpeech.LANG_MISSING_DATA || avail == TextToSpeech.LANG_NOT_SUPPORTED) {
-                        String lower = safeLang.toLowerCase(Locale.ROOT);
-                        if (lower.startsWith("fr")) {
-                            textToSpeech.setLanguage(Locale.FRENCH);
-                        } else if (lower.startsWith("de")) {
-                            textToSpeech.setLanguage(Locale.GERMAN);
-                        } else {
-                            textToSpeech.setLanguage(Locale.UK);
-                        }
-                    }
+                    selectBestVoiceForLocale(locale, safeLang);
+
                     float safeRate = Math.max(0.65f, Math.min(1.5f, rate > 0 ? rate : 0.95f));
                     textToSpeech.setSpeechRate(safeRate);
                     String uid = (utteranceId == null || utteranceId.isEmpty())
@@ -365,6 +362,55 @@ public class MainActivity extends Activity {
                     notifyJsTtsDone(utteranceId);
                 }
             });
+        }
+
+        private void selectBestVoiceForLocale(Locale targetLocale, String rawLang) {
+            try {
+                java.util.Set<android.speech.tts.Voice> voices = textToSpeech.getVoices();
+                if (voices != null && !voices.isEmpty()) {
+                    String wantLang = targetLocale.getLanguage().toLowerCase(Locale.ROOT);
+                    String wantCountry = targetLocale.getCountry().toLowerCase(Locale.ROOT);
+                    android.speech.tts.Voice best = null;
+                    int bestScore = -1;
+                    for (android.speech.tts.Voice v : voices) {
+                        if (v == null || v.getLocale() == null) continue;
+                        Locale vl = v.getLocale();
+                        if (!vl.getLanguage().toLowerCase(Locale.ROOT).equals(wantLang)) continue;
+                        int score = v.getQuality();
+                        if (!wantCountry.isEmpty() && vl.getCountry().toLowerCase(Locale.ROOT).equals(wantCountry)) {
+                            score += 180;
+                        }
+                        if (!v.isNetworkConnectionRequired()) {
+                            score += 120; // Instant offline reliability
+                        }
+                        String name = v.getName() != null ? v.getName().toLowerCase(Locale.ROOT) : "";
+                        if (name.contains("neural") || name.contains("local") || name.contains("x-")) {
+                            score += 40;
+                        }
+                        if (score > bestScore) {
+                            bestScore = score;
+                            best = v;
+                        }
+                    }
+                    if (best != null) {
+                        textToSpeech.setVoice(best);
+                        return;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+
+            int avail = textToSpeech.setLanguage(targetLocale);
+            if (avail == TextToSpeech.LANG_MISSING_DATA || avail == TextToSpeech.LANG_NOT_SUPPORTED) {
+                String lower = rawLang.toLowerCase(Locale.ROOT);
+                if (lower.startsWith("fr")) {
+                    textToSpeech.setLanguage(Locale.FRENCH);
+                } else if (lower.startsWith("de")) {
+                    textToSpeech.setLanguage(Locale.GERMAN);
+                } else {
+                    textToSpeech.setLanguage(Locale.UK);
+                }
+            }
         }
 
         @JavascriptInterface
