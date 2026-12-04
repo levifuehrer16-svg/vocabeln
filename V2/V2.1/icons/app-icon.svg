@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0A84FF"/>
+      <stop offset="52%" stop-color="#5856D6"/>
+      <stop offset="100%" stop-color="#30D158"/>
+    </linearGradient>
+    <linearGradient id="glassCard" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.96)"/>
+      <stop offset="100%" stop-color="rgba(242,244,255,0.86)"/>
+    </linearGradient>
+  </defs>
+  <rect x="28" y="28" width="456" height="456" rx="108" fill="url(#bgGrad)"/>
+  <rect x="44" y="44" width="424" height="424" rx="94" fill="none" stroke="rgba(255,255,255,0.48)" stroke-width="6"/>
+  <!-- Back layered flashcard -->
+  <rect x="128" y="108" width="278" height="264" rx="40" transform="rotate(-7 267 240)" fill="rgba(255,255,255,0.28)" stroke="rgba(255,255,255,0.55)" stroke-width="4"/>
+  <!-- Front Liquid Glass flashcard -->
+  <rect x="116" y="138" width="280" height="262" rx="40" fill="url(#glassCard)"/>
+  <!-- Card typography/abstraction bars -->
+  <rect x="156" y="182" width="110" height="22" rx="11" fill="#0066D6"/>
+  <rect x="156" y="226" width="200" height="28" rx="14" fill="#1C1C1E" opacity="0.88"/>
+  <rect x="156" y="274" width="152" height="18" rx="9" fill="#5856D6" opacity="0.55"/>
+  <!-- Sparkle emblem -->
+  <path d="M352 178 C354 198 360 204 380 206 C360 208 354 214 352 234 C350 214 344 208 324 206 C344 204 350 198 352 178 Z" fill="#0A84FF"/>
+  <!-- Mastery green check pill -->
+  <rect x="156" y="324" width="124" height="40" rx="20" fill="#248A3D"/>
+  <path d="M190 344 L204 358 L234 328" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

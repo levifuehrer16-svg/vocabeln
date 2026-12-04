@@ -1,0 +1,4788 @@
+import {
+  routeTTS,
+  routeImage,
+  routeMnemonicExplanation,
+  routeFolderSuggestion,
+  buildVisualPrompt,
+  stopAllAudio,
+  getEnglishBrowserVoices,
+} from './ai-router.js';
+import { createAbiturController } from './abitur.js';
+import { createAntiShelfHelpController } from './anti-shelf-help.js';
+import { createDopamineFeedController } from './dopamine-feed.js';
+import { createDailyLoopController } from './daily-loop.js';
+import { createVocabPodcastController } from './vocab-podcast.js';
+import { createBackupSyncController } from './backup-sync.js';
+import { initFirebaseApp } from './firebase-config.js';
+import {
+  getRootFolderId,
+  findDeepestFolderId,
+  getFolderById,
+  getDescendantIds,
+  buildFolderOptions,
+  getFolderPathLabel,
+  inferDefaultFolderId,
+  resolveWordFolderId,
+  canMoveFolder,
+  renderRecursiveFolderTree,
+} from './folder-tree.js';
+
+const STORAGE_KEY = 'oxford5000_ai_router_app_v1';
+const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1'];
+
+const DEFAULT_SETTINGS = {
+  dailyLimit: 10,
+  selectedLevels: [...CEFR_LEVELS],
+  prioritizeLearning: true,
+  geminiApiKey: '',
+  openaiApiKey: '',
+  anthropicApiKey: '',
+  elevenlabsApiKey: '',
+  simulateFailure: 'none',
+  speechLang: 'en-GB',
+  speechRate: 0.95,
+  preferredVoiceName: '',
+  autoLoadImage: false,
+  autoSpeak: false,
+  listeningMode: false,
+  reverseDirection: false,
+  clozeMode: false,
+  micMode: false,
+  dailyFolderId: 'ALL',
+  theme: 'light',
+};
+
+function addDaysToToday(days = 1) {
+  const d = new Date();
+  d.setDate(d.getDate() + Number(days || 0));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+}
+
+function formatShortTimestamp(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
+  return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(
+    2,
+    '0'
+  )}. ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function getTodayKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+}
+
+/**
+ * Echter Fisher-Yates-Shuffle ohne Duplikate
+ */
+function fisherYatesShuffle(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function buildDailyDeckIds(
+  vocabList,
+  progress,
+  levels,
+  limit,
+  prioritizeLearning = false,
+  folderFilterId = 'ALL',
+  folders = []
+) {
+  const lvlSet = new Set(levels?.length ? levels : CEFR_LEVELS);
+  const rootId = getRootFolderId(folders);
+  const allowedFolders =
+    folderFilterId && folderFilterId !== 'ALL' && folderFilterId !== rootId
+      ? getDescendantIds(folders, folderFilterId)
+      : null;
+
+  const candidates = vocabList.filter((w) => {
+    if (progress[w.id]?.status === 'mastered') return false;
+    if (!lvlSet.has(w.level)) return false;
+    if (allowedFolders && !allowedFolders.has(w.folderId)) return false;
+    return true;
+  });
+  const count = Math.max(1, Math.min(Number(limit) || 10, candidates.length));
+
+  if (prioritizeLearning) {
+    const today = getTodayKey();
+    const duePool = fisherYatesShuffle(
+      candidates.filter((w) => {
+        const p = progress[w.id];
+        return p?.status === 'learning' && p?.nextDueAt && p.nextDueAt <= today;
+      })
+    );
+    const dueIds = new Set(duePool.map((w) => w.id));
+    const learningPool = fisherYatesShuffle(
+      candidates.filter((w) => progress[w.id]?.status === 'learning' && !dueIds.has(w.id))
+    );
+    const freshPool = fisherYatesShuffle(
+      candidates.filter((w) => (progress[w.id]?.status || 'new') === 'new')
+    );
+    const combined = [...duePool, ...learningPool, ...freshPool].slice(0, count);
+    return Array.from(new Set(fisherYatesShuffle(combined).map((w) => w.id)));
+  }
+
+  const shuffled = fisherYatesShuffle(candidates);
+  return Array.from(new Set(shuffled.slice(0, count).map((w) => w.id)));
+}
+
+function escapeHtml(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function buildWordMatchRegex(word) {
+  const clean = word.trim();
+  const stems = [clean];
+  if (clean.length > 4 && clean.endsWith('e')) stems.push(clean.slice(0, -1));
+  if (clean.length > 4 && clean.endsWith('y')) stems.push(clean.slice(0, -1) + 'i');
+  const pattern = stems
+    .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|');
+  return new RegExp(`\\b((?:${pattern})[a-z]*)\\b`, 'gi');
+}
+
+function maskTargetWord(sentence, word) {
+  const safeSentence = escapeHtml(sentence || '');
+  if (!word) return safeSentence;
+  return safeSentence.replace(buildWordMatchRegex(word), '<span class="cloze-blank">_____</span>');
+}
+
+function highlightTargetWord(sentence, word) {
+  const safeSentence = escapeHtml(sentence || '');
+  if (!word) return safeSentence;
+  return safeSentence.replace(buildWordMatchRegex(word), '<span class="highlight-word">$1</span>');
+}
+
+// ============================================================================
+// APP STATE & LOCALSTORAGE (STRIKTE TRENNUNG: SOFTCODE JSON + USER-DELTA)
+// ============================================================================
+
+let baseFolders = [];
+let baseVocab = [];
+let softcodeDefaultSettings = { ...DEFAULT_SETTINGS };
+let state = loadState();
+let ui = {
+  activeTab: 'daily',
+  dailyEngineMode: 'ash',
+  isFlipped: false,
+  showContextHint: false,
+  listeningRevealed: false,
+  imageLoadingFor: null,
+  showPromptDetails: false,
+  lastAudioBadge: '',
+  lastRouterBadge: 'AI-Router bereit · Wörterbuch-MP3 + Online-Englisch-TTS + Pollinations aktiv',
+  lastRouterStage: 1,
+  lastRouterTrace: ['System gestartet — Bereit für automatische Multi-Modell-Fallbacks.'],
+  liveMnemonics: {}, // { [wordId]: { text, badge } }
+  editingMnemonicFor: null,
+  triageLevels: [...CEFR_LEVELS],
+  triageFolderId: 'ALL',
+  triageIncludeLearning: false,
+  triagePeek: false,
+  triageHistory: [],
+  triageBusy: false,
+  activeFolderId: null,
+  folderSearchQuery: '',
+  micTranscript: '',
+  micVerdict: null, // { ok: boolean, message: string }
+  micActive: false,
+  clozeInput: '',
+  clozeVerdict: null, // { ok: boolean, message: string }
+  managerQuery: '',
+  managerStatus: 'all',
+  managerLevel: 'ALL',
+  managerPos: 'ALL',
+  managerSort: 'default',
+  managerVisibleCount: 40,
+  expandedWordId: null,
+};
+
+function getFreshState() {
+  return {
+    progress: {},
+    customFolders: [],
+    folderOverrides: {},
+    deletedFolderIds: [],
+    wordOverrides: {},
+    deletedWordIds: [],
+    customWords: [],
+    customMnemonics: {},
+    recentTriage: [],
+    settings: { ...softcodeDefaultSettings },
+    dailyDeck: null,
+    imageCache: {},
+    streak: { count: 0, lastActiveDate: null, reviewedToday: 0, todayDate: getTodayKey() },
+  };
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return getFreshState();
+    const parsed = JSON.parse(raw);
+    const base = getFreshState();
+    return {
+      ...base,
+      ...parsed,
+      // Legacy-Feld für einmalige Migration nach dem Laden von data/folders.json merken
+      _legacyFolders: Array.isArray(parsed.folders) ? parsed.folders : null,
+      customFolders: Array.isArray(parsed.customFolders) ? parsed.customFolders : [],
+      folderOverrides: parsed.folderOverrides && typeof parsed.folderOverrides === 'object' ? parsed.folderOverrides : {},
+      deletedFolderIds: Array.isArray(parsed.deletedFolderIds) ? parsed.deletedFolderIds : [],
+      wordOverrides: parsed.wordOverrides || {},
+      deletedWordIds: Array.isArray(parsed.deletedWordIds) ? parsed.deletedWordIds : [],
+      recentTriage: Array.isArray(parsed.recentTriage) ? parsed.recentTriage : [],
+      settings: { ...softcodeDefaultSettings, ...(parsed.settings || {}) },
+      streak: { ...base.streak, ...(parsed.streak || {}) },
+      progress: parsed.progress || {},
+      customWords: Array.isArray(parsed.customWords) ? parsed.customWords : [],
+      customMnemonics: parsed.customMnemonics || {},
+      imageCache: parsed.imageCache || {},
+    };
+  } catch {
+    return getFreshState();
+  }
+}
+
+/**
+ * Einmalige verlustfreie Migration eines älteren localStorage-Snapshots (state.folders)
+ * in die saubere Delta-Struktur (customFolders + folderOverrides), sodass neue Einträge
+ * in data/folders.json künftig immer automatisch nachgeladen werden!
+ */
+function migrateLegacyFolders() {
+  if (!Array.isArray(state._legacyFolders)) {
+    delete state._legacyFolders;
+    delete state.folders;
+    return;
+  }
+  const baseById = new Map(baseFolders.map((f) => [f.id, f]));
+  const existingCustomIds = new Set((state.customFolders || []).map((f) => f.id));
+  for (const lf of state._legacyFolders) {
+    if (!lf?.id) continue;
+    const bf = baseById.get(lf.id);
+    if (!bf) {
+      if (!existingCustomIds.has(lf.id)) {
+        state.customFolders.push({
+          id: lf.id,
+          name: lf.name || 'Ordner',
+          parentId: lf.parentId ?? getRootFolderId(baseFolders),
+          icon: lf.icon || '📁',
+        });
+        existingCustomIds.add(lf.id);
+      }
+    } else if (
+      (lf.name && lf.name !== bf.name) ||
+      (lf.icon && lf.icon !== bf.icon) ||
+      (lf.parentId ?? null) !== (bf.parentId ?? null)
+    ) {
+      state.folderOverrides[lf.id] = {
+        ...(state.folderOverrides[lf.id] || {}),
+        name: lf.name || bf.name,
+        icon: lf.icon || bf.icon,
+        parentId: lf.parentId ?? null,
+      };
+    }
+  }
+  delete state._legacyFolders;
+  delete state.folders;
+  persistState();
+}
+
+function persistState() {
+  try {
+    const safeCache = {};
+    let inlineCount = 0;
+    for (const [id, entry] of Object.entries(state.imageCache || {})) {
+      if (entry?.url?.startsWith('data:image/') && !entry.url.startsWith('data:image/svg')) {
+        if (inlineCount < 4) {
+          safeCache[id] = entry;
+          inlineCount++;
+        }
+      } else {
+        safeCache[id] = entry;
+      }
+    }
+    const cleanState = { ...state, imageCache: safeCache };
+    delete cleanState._legacyFolders;
+    delete cleanState.folders;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanState));
+  } catch {
+    // ignore quota errors gracefully
+  }
+}
+
+/**
+ * Intelligente ID-basierte Merge-Logik für Ordner:
+ * Softcode (data/folders.json) + Nutzer-Overrides + eigene Ordner (localStorage) minus gelöschte IDs.
+ */
+function getAllFolders() {
+  const deleted = new Set(state.deletedFolderIds || []);
+  const overrides = state.folderOverrides || {};
+  const map = new Map();
+  for (const f of baseFolders) {
+    if (!deleted.has(f.id)) map.set(f.id, f);
+  }
+  for (const cf of state.customFolders || []) {
+    if (cf?.id && !deleted.has(cf.id)) map.set(cf.id, cf);
+  }
+  const out = [];
+  for (const f of map.values()) {
+    const ov = overrides[f.id];
+    out.push(ov ? { ...f, ...ov, id: f.id } : { ...f });
+  }
+  return out;
+}
+
+/**
+ * Diff-Helfer für den Live-JSON-Editor: übersetzt eine bearbeitete Ordner-Gesamtliste
+ * sauber zurück in Nutzer-Deltas (customFolders, folderOverrides, deletedFolderIds).
+ */
+function applyFoldersSnapshotFromJson(parsedFolders) {
+  if (!Array.isArray(parsedFolders) || parsedFolders.length === 0) return;
+  const baseById = new Map(baseFolders.map((f) => [f.id, f]));
+  const seenIds = new Set();
+  const nextCustom = [];
+  const nextOverrides = {};
+
+  for (const pf of parsedFolders) {
+    if (!pf?.id) continue;
+    seenIds.add(pf.id);
+    const bf = baseById.get(pf.id);
+    if (!bf) {
+      nextCustom.push({
+        id: pf.id,
+        name: pf.name || 'Ordner',
+        parentId: pf.parentId ?? getRootFolderId(baseFolders),
+        icon: pf.icon || '📁',
+      });
+    } else if (
+      pf.name !== bf.name ||
+      (pf.icon || '📁') !== (bf.icon || '📁') ||
+      (pf.parentId ?? null) !== (bf.parentId ?? null)
+    ) {
+      nextOverrides[pf.id] = {
+        name: pf.name || bf.name,
+        icon: pf.icon || bf.icon || '📁',
+        parentId: pf.parentId ?? null,
+      };
+    }
+  }
+  const rootId = getRootFolderId(baseFolders);
+  const nextDeleted = [];
+  for (const bf of baseFolders) {
+    if (bf.id !== rootId && !seenIds.has(bf.id)) {
+      nextDeleted.push(bf.id);
+    }
+  }
+  state.customFolders = nextCustom;
+  state.folderOverrides = nextOverrides;
+  state.deletedFolderIds = nextDeleted;
+}
+
+/**
+ * Intelligente ID-basierte Merge-Logik für Vokabeln:
+ * Softcode (data/vocab.json) + Nutzer-Overrides + eigene Vokabeln (localStorage) minus gelöschte IDs.
+ */
+function getAllVocab() {
+  const deleted = new Set(state.deletedWordIds || []);
+  const folders = getAllFolders();
+  const overrides = state.wordOverrides || {};
+  const map = new Map();
+  for (const w of baseVocab) {
+    if (!deleted.has(w.id)) map.set(w.id, w);
+  }
+  for (const cw of state.customWords || []) {
+    if (cw?.id && !deleted.has(cw.id)) map.set(cw.id, cw);
+  }
+  const out = [];
+  for (const w of map.values()) {
+    const ov = overrides[w.id];
+    const merged = ov ? { ...w, ...ov, id: w.id } : { ...w };
+    merged.folderId = resolveWordFolderId(merged, folders);
+    out.push(merged);
+  }
+  return out;
+}
+
+function getVocabById(id) {
+  return getAllVocab().find((w) => w.id === id) || null;
+}
+
+function bumpStreak() {
+  const today = getTodayKey();
+  const y = new Date();
+  y.setDate(y.getDate() - 1);
+  const yesterday = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(
+    y.getDate()
+  ).padStart(2, '0')}`;
+
+  const reviewedToday =
+    state.streak.todayDate === today ? (state.streak.reviewedToday || 0) + 1 : 1;
+  let count = state.streak.count || 0;
+  if (state.streak.lastActiveDate !== today) {
+    count = state.streak.lastActiveDate === yesterday ? count + 1 : 1;
+  }
+  state.streak = { count, lastActiveDate: today, reviewedToday, todayDate: today };
+}
+
+let toastTimer = null;
+function showToast(message) {
+  const el = document.getElementById('app-toast');
+  if (!el) return;
+  el.textContent = message;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.classList.add('hidden');
+  }, 2400);
+}
+
+function updateRouterStatus(badge, stage = 1, trace = []) {
+  ui.lastRouterBadge = badge;
+  ui.lastRouterStage = stage;
+  if (trace && trace.length) {
+    ui.lastRouterTrace = trace;
+  }
+  renderRouterStrip();
+}
+
+function renderRouterStrip() {
+  const badgeEl = document.getElementById('router-status-badge');
+  const dotEl = document.getElementById('router-dot');
+  const simEl = document.getElementById('sim-indicator');
+  const traceEl = document.getElementById('router-trace-panel');
+
+  if (badgeEl) badgeEl.textContent = ui.lastRouterBadge;
+  if (dotEl) dotEl.className = `status-dot ${ui.lastRouterStage > 1 ? 'fallback' : ''}`;
+  if (simEl) {
+    const sim = state.settings.simulateFailure;
+    simEl.classList.toggle('hidden', !sim || sim === 'none');
+    simEl.textContent =
+      sim === 'all_offline'
+        ? 'SIMULATION: OFFLINE'
+        : sim === 'stage1_2'
+          ? 'SIMULATION: HTTP 503'
+          : 'SIMULATION: HTTP 429';
+  }
+  if (traceEl) {
+    traceEl.innerHTML = ui.lastRouterTrace
+      .map((line, idx) => `<div>${idx + 1}. ${escapeHtml(line)}</div>`)
+      .join('');
+  }
+}
+
+// ============================================================================
+// DAILY DECK MANAGEMENT
+// ============================================================================
+
+function syncDeckAfterRemoval(wordId) {
+  if (!state.dailyDeck) return;
+  const wasActiveCard = state.dailyDeck.queue[0] === wordId;
+  const beforeLen = state.dailyDeck.queue.length;
+  state.dailyDeck.queue = state.dailyDeck.queue.filter((id) => id !== wordId);
+  state.dailyDeck.reQueuedIds = (state.dailyDeck.reQueuedIds || []).filter((id) => id !== wordId);
+  if (state.dailyDeck.queue.length !== beforeLen) {
+    // Halte totalInitial immer exakt konsistent mit completed + verbleibenden Karten
+    state.dailyDeck.totalInitial =
+      (state.dailyDeck.completedIds?.length || 0) + state.dailyDeck.queue.length;
+  }
+  if (wasActiveCard) {
+    // Neue nachrückende Karte startet immer wieder auf der Vorderseite (Active Recall)
+    ui.isFlipped = false;
+    ui.showContextHint = false;
+    ui.listeningRevealed = false;
+    ui.showPromptDetails = false;
+    ui.micTranscript = '';
+    ui.micVerdict = null;
+    ui.clozeInput = '';
+    ui.clozeVerdict = null;
+  }
+}
+
+function ensureDailyDeck(forceRebuild = false) {
+  const vocab = getAllVocab();
+  if (vocab.length === 0) return;
+
+  const today = getTodayKey();
+  if (!forceRebuild && state.dailyDeck && state.dailyDeck.date === today) {
+    const validIds = new Set(vocab.map((w) => w.id));
+    state.dailyDeck.queue = state.dailyDeck.queue.filter(
+      (id) => validIds.has(id) && state.progress[id]?.status !== 'mastered'
+    );
+    state.dailyDeck.totalInitial =
+      (state.dailyDeck.completedIds?.length || 0) + state.dailyDeck.queue.length;
+    persistState();
+    return;
+  }
+
+  const ids = buildDailyDeckIds(
+    vocab,
+    state.progress,
+    state.settings.selectedLevels,
+    state.settings.dailyLimit,
+    !!state.settings.prioritizeLearning,
+    state.settings.dailyFolderId || 'ALL',
+    getAllFolders()
+  );
+
+  state.dailyDeck = {
+    date: today,
+    queue: ids,
+    completedIds: [],
+    reQueuedIds: [],
+    totalInitial: ids.length,
+    sessionStats: { again: 0, good: 0, perfect: 0 },
+  };
+  ui.isFlipped = false;
+  ui.showContextHint = false;
+  ui.listeningRevealed = false;
+  ui.showPromptDetails = false;
+  ui.micTranscript = '';
+  ui.micVerdict = null;
+  ui.clozeInput = '';
+  ui.clozeVerdict = null;
+  persistState();
+}
+
+function rateDailyCard(wordId, rating, sourceMode = null) {
+  const prev = state.progress[wordId] || {
+    status: 'new',
+    repetitions: 0,
+    interval: 0,
+    easeFactor: 2.5,
+    timesSeen: 0,
+    reviewLog: [],
+    vocabScope: 'passive',
+  };
+  const now = new Date().toISOString();
+  const mode =
+    sourceMode ||
+    (state.settings.clozeMode
+      ? 'cloze'
+      : state.settings.micMode
+        ? 'mic'
+        : state.settings.reverseDirection
+          ? 'de-en'
+          : 'card');
+
+  const prevLog = Array.isArray(prev.reviewLog) ? prev.reviewLog : [];
+  const promoteToActive =
+    (rating === 'good' || rating === 'perfect') &&
+    (mode === 'cloze' || mode === 'de-en' || prev.vocabScope === 'active');
+  const nextScope = promoteToActive ? 'active' : prev.vocabScope || 'passive';
+
+  if (rating === 'again') {
+    const nextDueAt = getTodayKey();
+    state.progress[wordId] = {
+      ...prev,
+      status: 'learning',
+      repetitions: 0,
+      interval: 0,
+      nextDueAt,
+      easeFactor: Math.max(1.3, (prev.easeFactor || 2.5) - 0.2),
+      lastReviewed: now,
+      timesSeen: (prev.timesSeen || 0) + 1,
+      timesAgain: (prev.timesAgain || 0) + 1,
+      vocabScope: prev.vocabScope || 'passive',
+      reviewLog: [...prevLog, { at: now, outcome: 'fail', mode, nextDueAt }].slice(-15),
+    };
+  } else if (rating === 'good') {
+    const reps = (prev.repetitions || 0) + 1;
+    const interval = reps === 1 ? 1 : reps === 2 ? 3 : Math.round((prev.interval || 3) * 2.2);
+    const nextDueAt = addDaysToToday(interval);
+    state.progress[wordId] = {
+      ...prev,
+      status: 'learning',
+      repetitions: reps,
+      interval,
+      nextDueAt,
+      lastReviewed: now,
+      timesSeen: (prev.timesSeen || 0) + 1,
+      vocabScope: nextScope,
+      reviewLog: [...prevLog, { at: now, outcome: 'ok', mode, nextDueAt }].slice(-15),
+    };
+  } else if (rating === 'perfect') {
+    const nextDueAt = addDaysToToday(30);
+    state.progress[wordId] = {
+      ...prev,
+      status: 'mastered',
+      repetitions: Math.max(3, (prev.repetitions || 0) + 1),
+      interval: 30,
+      nextDueAt,
+      lastReviewed: now,
+      timesSeen: (prev.timesSeen || 0) + 1,
+      vocabScope: nextScope,
+      reviewLog: [...prevLog, { at: now, outcome: 'perfect', mode, nextDueAt }].slice(-15),
+    };
+  }
+
+  const deck = state.dailyDeck;
+  if (deck && deck.queue[0] === wordId) {
+    const rest = deck.queue.slice(1);
+    if (rating === 'again') {
+      deck.queue = [...rest, wordId];
+      if (!deck.reQueuedIds.includes(wordId)) deck.reQueuedIds.push(wordId);
+    } else {
+      deck.queue = rest;
+      if (!deck.completedIds.includes(wordId)) deck.completedIds.push(wordId);
+      deck.reQueuedIds = deck.reQueuedIds.filter((id) => id !== wordId);
+    }
+    deck.sessionStats[rating] = (deck.sessionStats[rating] || 0) + 1;
+  }
+
+  bumpStreak();
+  ui.isFlipped = false;
+  ui.showContextHint = false;
+  ui.listeningRevealed = false;
+  ui.showPromptDetails = false;
+  ui.micTranscript = '';
+  ui.micVerdict = null;
+  ui.clozeInput = '';
+  ui.clozeVerdict = null;
+  stopAllAudio();
+  persistState();
+  renderAll();
+
+  if (
+    !state.settings.reverseDirection &&
+    (state.settings.autoSpeak || state.settings.listeningMode) &&
+    state.dailyDeck?.queue?.[0]
+  ) {
+    const nextVocab = getVocabById(state.dailyDeck.queue[0]);
+    if (nextVocab) handleSpeak(nextVocab.word);
+  }
+  if (state.settings.micMode && ui.activeTab === 'daily' && state.dailyDeck?.queue?.[0]) {
+    startMicForActiveCard();
+  }
+}
+
+// ============================================================================
+// AI ROUTER ACTIONS (AUDIO, IMAGE, LIVE MNEMONIC & HANDS-FREE MIC)
+// ============================================================================
+
+let micRecognition = null;
+
+function stopMicRecognition() {
+  ui.micActive = false;
+  if (micRecognition) {
+    try {
+      micRecognition.onend = null;
+      micRecognition.stop();
+    } catch {
+      // ignore
+    }
+    micRecognition = null;
+  }
+}
+
+function evaluateSpokenExplanation(transcript, vocab) {
+  const cleanSpoken = String(transcript || '')
+    .toLowerCase()
+    .replace(/[^a-zäöüß0-9\s-]/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleanSpoken) return null;
+
+  // Sprachkommandos nach dem Umdrehen
+  if (ui.isFlipped) {
+    if (/\b(nochmal|wiederholen|falsch|nein)\b/.test(cleanSpoken)) {
+      return { command: 'again' };
+    }
+    if (/\b(perfekt|abhaken|kann ich|meister|raus)\b/.test(cleanSpoken)) {
+      return { command: 'perfect' };
+    }
+    if (/\b(gut|weiter|ok|okay|ja|passt|nächste)\b/.test(cleanSpoken)) {
+      return { command: 'good' };
+    }
+    return null;
+  }
+
+  const isRev = !!state.settings.reverseDirection || !!state.settings.clozeMode;
+  if (isRev) {
+    const target = vocab.word.toLowerCase();
+    const ok =
+      cleanSpoken.includes(target) ||
+      (target.length >= 5 && cleanSpoken.includes(target.slice(0, -1)));
+    return {
+      ok,
+      message: ok
+        ? `✅ Ja! Richtig ausgesprochen: „${transcript}“`
+        : `❌ Knapp daneben — gehört: „${transcript}“ (Gesucht: ${vocab.word})`,
+    };
+  }
+
+  // EN -> DE: Prüfe Schlüsselbegriffe aus der deutschen Übersetzung & Eselsbrücke
+  const rawTargets = `${vocab.translation}`
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .split(/[,;/\s]+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 3 && !['der', 'die', 'das', 'ein', 'eine', 'sich', 'und', 'oder', 'nicht', 'mit', 'von', 'für', 'zum', 'zur', 'auf'].includes(t));
+
+  const matched = rawTargets.filter((kw) => {
+    const stem = kw.length > 5 ? kw.slice(0, Math.max(4, kw.length - 2)) : kw;
+    return cleanSpoken.includes(stem);
+  });
+
+  const ok = matched.length > 0;
+  return {
+    ok,
+    message: ok
+      ? `✅ Ja! Passt („${transcript}“ → Treffer: ${matched[0]}) — sag „Gut“ oder „Perfekt“ für weiter!`
+      : `❌ Nein / unklar — gehört: „${transcript}“ (Lösung: ${vocab.translation}) — sag „Nochmal“ oder „Gut“.`,
+  };
+}
+
+function startMicForActiveCard() {
+  if (!state.settings.micMode || ui.activeTab !== 'daily') {
+    stopMicRecognition();
+    return;
+  }
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    ui.micVerdict = {
+      ok: false,
+      message:
+        '⚠️ Spracherkennung (SpeechRecognition) wird in diesem Browser nicht unterstützt — Chrome/Edge empfohlen.',
+    };
+    renderDailyStage();
+    return;
+  }
+  stopMicRecognition();
+  const id = state.dailyDeck?.queue?.[0];
+  const vocab = id ? getVocabById(id) : null;
+  if (!vocab) return;
+
+  const rec = new SpeechRec();
+  rec.lang = state.settings.reverseDirection || state.settings.clozeMode ? 'en-GB' : 'de-DE';
+  rec.continuous = false;
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+  micRecognition = rec;
+  ui.micActive = true;
+
+  rec.onresult = (event) => {
+    let finalStr = '';
+    let interimStr = '';
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const t = event.results[i][0]?.transcript || '';
+      if (event.results[i].isFinal) finalStr += t;
+      else interimStr += t;
+    }
+    const text = (finalStr || interimStr).trim();
+    if (!text) return;
+    ui.micTranscript = text;
+    const liveEl = document.getElementById('mic-live-text');
+    if (liveEl) liveEl.textContent = `🎙️ Gehört: „${text}“`;
+
+    if (finalStr.trim()) {
+      const curId = state.dailyDeck?.queue?.[0];
+      const curVocab = curId ? getVocabById(curId) : null;
+      if (!curVocab) return;
+      const evalRes = evaluateSpokenExplanation(finalStr.trim(), curVocab);
+      if (evalRes?.command) {
+        rateDailyCard(curVocab.id, evalRes.command, 'mic');
+        return;
+      }
+      if (evalRes) {
+        ui.micVerdict = evalRes;
+        ui.isFlipped = true;
+        renderDailyStage();
+      }
+    }
+  };
+
+  rec.onerror = (event) => {
+    if (event.error === 'not-allowed') {
+      state.settings.micMode = false;
+      persistState();
+      stopMicRecognition();
+      renderDailyControls();
+      showToast('🎙️ Mikrofon-Berechtigung verweigert — oben am Regler wieder einschaltbar');
+    }
+  };
+
+  rec.onend = () => {
+    ui.micActive = false;
+    if (state.settings.micMode && ui.activeTab === 'daily' && state.dailyDeck?.queue?.[0]) {
+      setTimeout(() => {
+        if (state.settings.micMode && ui.activeTab === 'daily') startMicForActiveCard();
+      }, 450);
+    }
+  };
+
+  try {
+    rec.start();
+  } catch {
+    // ignore double-start
+  }
+}
+
+async function handleSpeak(text) {
+  const result = await routeTTS(text, state.settings);
+  ui.lastAudioBadge = result.badge;
+  updateRouterStatus(result.badge, result.stage, result.trace);
+  const audioBadge = document.getElementById('card-audio-badge');
+  if (audioBadge) audioBadge.textContent = result.badge;
+}
+
+async function handleLoadVisual(vocab, forceNewSeed = false) {
+  if (!vocab || ui.imageLoadingFor === vocab.id) return;
+  ui.imageLoadingFor = vocab.id;
+  renderDailyStage();
+
+  const existing = state.imageCache[vocab.id];
+  const seed = forceNewSeed
+    ? Math.floor(Math.random() * 999999) + 1
+    : existing?.seed || Math.floor(Math.random() * 999999) + 1;
+
+  try {
+    const result = await routeImage(vocab, state.settings, { seed });
+    state.imageCache[vocab.id] = {
+      url: result.url,
+      prompt: result.prompt,
+      badge: result.badge,
+      endpoint: result.endpoint || 'local://fallback',
+      model: result.model || result.badge,
+      stage: result.stage,
+      seed: result.seed,
+      updatedAt: Date.now(),
+    };
+    persistState();
+    updateRouterStatus(result.badge, result.stage, result.trace);
+  } finally {
+    ui.imageLoadingFor = null;
+    renderDailyStage();
+  }
+}
+
+async function handleLiveMnemonic(vocab) {
+  const btn = document.getElementById('live-mnemonic-btn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Lädt…';
+  }
+  const res = await routeMnemonicExplanation(vocab, state.settings);
+  ui.liveMnemonics[vocab.id] = { text: res.text, badge: res.badge };
+  updateRouterStatus(res.badge, res.stage, res.trace);
+  renderDailyStage();
+}
+
+// ============================================================================
+// RENDERING: HEADER & STATS
+// ============================================================================
+
+function renderHeaderStats() {
+  const vocab = getAllVocab();
+  let mastered = 0;
+  let unseen = 0;
+  for (const w of vocab) {
+    const st = state.progress[w.id]?.status || 'new';
+    if (st === 'mastered') mastered++;
+    else if (st === 'new') unseen++;
+  }
+  const pct = vocab.length ? Math.round((mastered / vocab.length) * 100) : 0;
+
+  document.getElementById('mastery-counter').textContent = `${mastered}/${vocab.length}`;
+  document.getElementById('mastery-bar-fill').style.width = `${pct}%`;
+  document.getElementById('unseen-pill').textContent = String(unseen);
+  document.getElementById('total-pill').textContent = String(vocab.length);
+  const loopPill = document.getElementById('loop-pill');
+  if (loopPill && typeof dailyLoopController !== 'undefined') {
+    loopPill.textContent = String(dailyLoopController.getStats().optedInCount);
+  }
+  const reviewedToday =
+    state.streak.todayDate === getTodayKey() ? state.streak.reviewedToday || 0 : 0;
+  const streakChipEl = document.getElementById('streak-chip');
+  document.getElementById('streak-count').textContent =
+    reviewedToday > 0
+      ? `${state.streak.count || 0}T (${reviewedToday})`
+      : String(state.streak.count || 0);
+  if (streakChipEl) {
+    streakChipEl.title = `Lernserie: ${state.streak.count || 0} Tag(e) · Heute ${reviewedToday} Vokabel(n) bearbeitet`;
+  }
+
+  // Active tab states
+  document.querySelectorAll('.nav-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === ui.activeTab);
+  });
+  ['daily', 'triage', 'folders', 'manager', 'loop', 'podcast', 'abitur', 'feed'].forEach((tab) => {
+    document.getElementById(`view-${tab}`)?.classList.toggle('hidden', ui.activeTab !== tab);
+  });
+
+  // Theme
+  document.documentElement.setAttribute('data-theme', state.settings.theme || 'light');
+  document.getElementById('theme-toggle').textContent =
+    state.settings.theme === 'dark' ? '☀️' : '🌙';
+
+  renderRouterStrip();
+}
+
+// ============================================================================
+// RENDERING: TAB 1 (DAILY TRAINER)
+// ============================================================================
+
+function renderDailyControls() {
+  const vocab = getAllVocab();
+  const folders = getAllFolders();
+  const rootId = getRootFolderId(folders);
+  const lvlSet = new Set(state.settings.selectedLevels);
+  const folderId = state.settings.dailyFolderId || 'ALL';
+  const allowedFolders =
+    folderId !== 'ALL' && folderId !== rootId
+      ? getDescendantIds(folders, folderId)
+      : null;
+
+  const avail = vocab.filter(
+    (w) =>
+      state.progress[w.id]?.status !== 'mastered' &&
+      lvlSet.has(w.level) &&
+      (!allowedFolders || allowedFolders.has(w.folderId))
+  ).length;
+
+  const folderSuffix =
+    folderId !== 'ALL' && folderId !== rootId
+      ? ` · 📁 ${getFolderPathLabel(folders, folderId)}`
+      : '';
+
+  document.getElementById(
+    'deck-subtitle'
+  ).textContent = `Fisher-Yates-Zufall ohne Wiederholung · ${avail} ungelehrte Vokabeln im Filter (${vocab.length} gesamt)${folderSuffix}`;
+
+  const chipsEl = document.getElementById('daily-level-chips');
+  chipsEl.innerHTML = CEFR_LEVELS.map((lvl) => {
+    const active = state.settings.selectedLevels.includes(lvl);
+    return `<button type="button" class="cefr-chip ${active ? 'active' : ''}" data-level="${lvl}">${lvl}</button>`;
+  }).join('');
+
+  chipsEl.querySelectorAll('.cefr-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const lvl = btn.dataset.level;
+      const cur = state.settings.selectedLevels;
+      if (cur.includes(lvl)) {
+        if (cur.length === 1) return;
+        state.settings.selectedLevels = cur.filter((l) => l !== lvl);
+      } else {
+        state.settings.selectedLevels = CEFR_LEVELS.filter((l) => [...cur, lvl].includes(l));
+      }
+      ensureDailyDeck(true);
+      renderAll();
+    });
+  });
+
+  // Ordner-Filter-Dropdown synchronisieren
+  const folderSel = document.getElementById('daily-folder-filter');
+  if (folderSel) {
+    const opts = buildFolderOptions(folders);
+    folderSel.innerHTML =
+      '<option value="ALL">📁 Alle Ordner (gesamter Baum)</option>' +
+      opts
+        .map(
+          (o) =>
+            `<option value="${escapeHtml(o.id)}" ${o.id === folderId ? 'selected' : ''}>${escapeHtml(
+              o.indentLabel
+            )}</option>`
+        )
+        .join('');
+    folderSel.value = folderId;
+  }
+
+  // Globaler Mikrofon-Schieberegler OBEN
+  const micWrap = document.getElementById('global-mic-wrap');
+  const micChk = document.getElementById('global-mic-toggle');
+  const micLbl = document.getElementById('global-mic-label');
+  if (micWrap && micChk && micLbl) {
+    const on = !!state.settings.micMode;
+    micChk.checked = on;
+    micWrap.classList.toggle('active', on);
+    micLbl.textContent = on ? '🎙️ Mikrofon: An' : '🎙️ Mikrofon: Aus';
+  }
+
+  document.getElementById('daily-limit-num').value = state.settings.dailyLimit;
+  document.getElementById('daily-limit-slider').value = Math.min(50, state.settings.dailyLimit);
+  const prioEl = document.getElementById('daily-prioritize-learning');
+  if (prioEl) prioEl.checked = !!state.settings.prioritizeLearning;
+
+  const todayKey = getTodayKey();
+  const dueCount = vocab.filter((w) => {
+    const p = state.progress[w.id];
+    return p?.status === 'learning' && p?.nextDueAt && p.nextDueAt <= todayKey;
+  }).length;
+  const dueBtn = document.getElementById('practice-due-btn');
+  if (dueBtn) {
+    dueBtn.classList.toggle('hidden', dueCount === 0);
+    dueBtn.textContent = `⏰ Fällige (${dueCount})`;
+  }
+
+  const activeVocabCount = vocab.filter((w) => state.progress[w.id]?.vocabScope === 'active').length;
+  const activeBtn = document.getElementById('practice-active-btn');
+  if (activeBtn) {
+    activeBtn.classList.toggle('hidden', activeVocabCount === 0);
+    activeBtn.textContent = `🎯 Aktiv üben (${activeVocabCount})`;
+  }
+
+  const hardCount = vocab.filter(
+    (w) => (state.progress[w.id]?.timesAgain || 0) > 0 && state.progress[w.id]?.status !== 'mastered'
+  ).length;
+  const hardBtn = document.getElementById('practice-hard-btn');
+  if (hardBtn) {
+    hardBtn.classList.toggle('hidden', hardCount === 0);
+    hardBtn.textContent = `🎯 Schwierige üben (${hardCount})`;
+  }
+
+  const clozeBtn = document.getElementById('quick-cloze-btn');
+  if (clozeBtn) {
+    const on = !!state.settings.clozeMode;
+    clozeBtn.textContent = on ? '✍️ Einsetzen: An' : '✍️ Einsetzen: Aus';
+    clozeBtn.classList.toggle('btn-emerald-soft', on);
+    clozeBtn.classList.toggle('btn-secondary', !on);
+  }
+
+  const dirBtn = document.getElementById('quick-direction-btn');
+  if (dirBtn) {
+    const rev = !!state.settings.reverseDirection;
+    dirBtn.textContent = rev ? '🔄 DE → EN' : '🔄 EN → DE';
+    dirBtn.classList.toggle('btn-emerald-soft', rev);
+    dirBtn.classList.toggle('btn-secondary', !rev);
+  }
+
+  const listenBtn = document.getElementById('quick-listening-btn');
+  if (listenBtn) {
+    const on = !!state.settings.listeningMode;
+    listenBtn.textContent = on ? '🎧 Hör-Modus: An' : '🎧 Hör-Modus: Aus';
+    listenBtn.classList.toggle('btn-emerald-soft', on);
+    listenBtn.classList.toggle('btn-secondary', !on);
+  }
+
+  const autoImgBtn = document.getElementById('quick-autoimg-btn');
+  if (autoImgBtn) {
+    const on = !!state.settings.autoLoadImage;
+    autoImgBtn.textContent = on ? '🖼️ Auto-Bild: An' : '🖼️ Auto-Bild: Aus';
+    autoImgBtn.classList.toggle('btn-emerald-soft', on);
+    autoImgBtn.classList.toggle('btn-secondary', !on);
+  }
+
+  renderDailyMissionBar();
+}
+
+function renderDailyMissionBar() {
+  const bar = document.getElementById('daily-mission-bar');
+  if (!bar) return;
+  const today = getTodayKey();
+  const reviewedToday = state.streak?.todayDate === today ? state.streak.reviewedToday || 0 : 0;
+  const target = state.settings.dailyLimit || 10;
+  const todayStart = new Date(`${today}T00:00:00`).getTime();
+  const triagedToday = (Array.isArray(state.recentTriage) ? state.recentTriage : []).filter(
+    (x) => (x.at || 0) >= todayStart
+  ).length;
+
+  let abiDoneToday = false;
+  let abiDoneCount = 0;
+  try {
+    const raw = localStorage.getItem('oxford5000_abitur_progress_v1');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const completed = parsed?.completed || {};
+      abiDoneCount = Object.keys(completed).length;
+      abiDoneToday = Object.values(completed).some((c) => c?.completedDate === today);
+    }
+  } catch {
+    // ignore
+  }
+
+  const vocabDone = reviewedToday >= target;
+  const triageDone = triagedToday >= 5;
+
+  bar.innerHTML = `
+    <span class="muted">🎯 Tages-Plan:</span>
+    <div class="daily-mission-items">
+      <button type="button" class="dm-chip ${vocabDone ? 'done' : ''}" data-dm-tab="daily">
+        ${vocabDone ? '✅' : '⬜'} Vokabeln: ${reviewedToday}/${target}
+      </button>
+      <button type="button" class="dm-chip ${triageDone ? 'done' : ''}" data-dm-tab="triage">
+        ${triageDone ? '✅' : '⬜'} Schnell-Check: ${triagedToday}
+      </button>
+      <button type="button" class="dm-chip ${abiDoneToday ? 'done' : ''}" data-dm-tab="abitur">
+        ${abiDoneToday ? '✅' : '⬜'} Abitur-Katalog: ${abiDoneCount}/15${abiDoneToday ? ' (heute ✓)' : ''}
+      </button>
+    </div>
+  `;
+
+  bar.querySelectorAll('[data-dm-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.dmTab;
+      if (tab !== ui.activeTab) {
+        ui.activeTab = tab;
+        stopAllAudio();
+        renderAll();
+      }
+    });
+  });
+}
+
+function renderDailyStage() {
+  const deck = state.dailyDeck;
+  const stage = document.getElementById('daily-stage');
+  const progressBox = document.getElementById('round-progress');
+
+  const totalInitial = deck?.totalInitial || 0;
+  const completed = deck?.completedIds?.length || 0;
+  const remaining = deck?.queue?.length || 0;
+  const reQueued = deck?.reQueuedIds?.length || 0;
+
+  progressBox.classList.toggle('hidden', totalInitial === 0);
+  if (totalInitial > 0) {
+    const pct = Math.min(100, Math.round((completed / totalInitial) * 100));
+    document.getElementById(
+      'round-progress-label'
+    ).textContent = `Heutige Runde: ${completed} / ${totalInitial} abgeschlossen`;
+    document.getElementById('round-remaining').textContent = `Noch ${remaining} offen`;
+    document.getElementById('round-progress-fill').style.width = `${pct}%`;
+    const rqEl = document.getElementById('requeue-pill');
+    rqEl.classList.toggle('hidden', reQueued === 0);
+    rqEl.textContent = `${reQueued}× Nochmal am Ende`;
+  }
+
+  const currentId = deck?.queue?.[0];
+  const vocab = currentId ? getVocabById(currentId) : null;
+
+  if (!vocab) {
+    if (totalInitial > 0) {
+      const s = deck.sessionStats || { again: 0, good: 0, perfect: 0 };
+      const confettiColors = ['#4f46e5', '#10b981', '#f59e0b', '#ec4899', '#06b6d4', '#8b5cf6'];
+      const confettiHtml = Array.from({ length: 18 }, (_, i) => {
+        const left = Math.round(((i + 0.5) / 18) * 96);
+        const delay = ((i * 0.13) % 0.9).toFixed(2);
+        const color = confettiColors[i % confettiColors.length];
+        return `<span class="confetti-piece" style="left:${left}%;animation-delay:${delay}s;background:${color};"></span>`;
+      }).join('');
+      stage.innerHTML = `
+        <div class="card state-card celebration-card">
+          <div class="confetti-wrap" aria-hidden="true">${confettiHtml}</div>
+          <div class="state-icon">🏆</div>
+          <h2>Tagesziel erreicht!</h2>
+          <p class="muted">${
+            totalInitial === 1
+              ? 'Deine Vokabel der heutigen Runde wurde erfolgreich durchgearbeitet.'
+              : `Alle ${totalInitial} Vokabeln deiner heutigen Runde erfolgreich durchgearbeitet.`
+          }</p>
+          <div class="triage-stats-grid" style="max-width:420px;margin:1.3rem auto;">
+            <div class="stat-box"><strong style="color:var(--rose)">${s.again}</strong><span>Nochmal</span></div>
+            <div class="stat-box"><strong style="color:var(--primary)">${s.good}</strong><span>Gut</span></div>
+            <div class="stat-box"><strong class="text-emerald">${s.perfect}</strong><span>Abgehakt</span></div>
+          </div>
+          <div class="btn-row" style="justify-content:center;margin-top:1.1rem;">
+            <button type="button" class="btn btn-primary" id="bonus-round-btn">✨ Neue Bonus-Runde mischen</button>
+            <button type="button" class="btn btn-secondary" id="goto-triage-btn">Zum Schnell-Check →</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('bonus-round-btn')?.addEventListener('click', () => {
+        ensureDailyDeck(true);
+        renderAll();
+      });
+      document.getElementById('goto-triage-btn')?.addEventListener('click', () => {
+        ui.activeTab = 'triage';
+        renderAll();
+      });
+    } else {
+      stage.innerHTML = `
+        <div class="card state-card">
+          <div class="state-icon">✓</div>
+          <h2>Alle Vokabeln dieser Levels sind gemeistert!</h2>
+          <p class="muted">Wähle oben weitere CEFR-Levels aus oder setze gemeisterte Wörter in der Wortliste zurück.</p>
+          <div class="btn-row" style="justify-content:center;margin-top:1.1rem;">
+            <button type="button" class="btn btn-dark" id="enable-all-lvls-btn">Alle CEFR-Levels (A1–C1) aktivieren</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('enable-all-lvls-btn')?.addEventListener('click', () => {
+        state.settings.selectedLevels = [...CEFR_LEVELS];
+        ensureDailyDeck(true);
+        renderAll();
+      });
+    }
+    return;
+  }
+
+  const promptPreview = buildVisualPrompt(vocab);
+  const cachedImg = vocab.customImageUrl
+    ? {
+        url: vocab.customImageUrl,
+        prompt: vocab.imagePrompt || promptPreview,
+        badge: 'Manuelles Bild (100% eigene Kontrolle)',
+        endpoint: 'local://manual-user-media',
+        model: 'Manueller Upload / URL / SVG',
+        stage: 0,
+      }
+    : state.imageCache[vocab.id];
+  const isLoadingImg = ui.imageLoadingFor === vocab.id;
+  const liveMnem = ui.liveMnemonics[vocab.id];
+  const personalMnem = state.customMnemonics?.[vocab.id];
+  const activeMnemonicText =
+    personalMnem || liveMnem?.text || vocab.mnemonic || 'Keine Eselsbrücke hinterlegt.';
+  const activeMnemonicBadge = personalMnem
+    ? 'Eigene Eselsbrücke'
+    : liveMnem?.badge || 'Eselsbrücke via Lokal (data/vocab.json)';
+  const isEditingMnem = ui.editingMnemonicFor === vocab.id;
+
+  const inspectorHtml = ui.showPromptDetails
+    ? `<div class="ai-inspector-box">
+         <div class="ai-inspector-meta">
+           <span><strong>Modell:</strong> ${escapeHtml(cachedImg?.model || 'Noch nicht ausgeführt')}</span>
+           <span><strong>Endpunkt:</strong> ${escapeHtml(cachedImg?.endpoint || 'On-Demand / Pollinations.ai')}</span>
+           <span><strong>Stufe:</strong> ${cachedImg?.stage ?? '—'}</span>
+         </div>
+         <label style="font-size:0.74rem;font-weight:700;">Transparenter imagePrompt (direkt umschreibbar):</label>
+         <textarea id="inspector-prompt-input" rows="2">${escapeHtml(
+           vocab.imagePrompt || cachedImg?.prompt || promptPreview
+         )}</textarea>
+         <div class="btn-row end">
+           <button type="button" class="btn btn-secondary btn-sm" id="inspector-save-only-btn">💾 Nur Prompt speichern</button>
+           <button type="button" class="btn btn-primary btn-sm" id="inspector-rerun-btn">🔄 Speichern &amp; neu generieren</button>
+         </div>
+       </div>`
+    : '';
+
+  let visualBlockHtml = '';
+  if (!cachedImg && !isLoadingImg) {
+    visualBlockHtml = `
+      <div class="visual-frame">
+        <div class="visual-cta" style="border:none;border-radius:0;">
+          <div>
+            <strong style="font-size:0.88rem;display:block;">Visuelle Eselsbrücke</strong>
+            <small class="muted">Konkrete Bild-Metapher ohne Text (Manuell oder KI-Fallback)</small>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="link-btn" id="toggle-prompt-btn">
+              ${ui.showPromptDetails ? '🔍 KI-Inspektor schließen' : '🔍 KI-Inspektor & Prompt'}
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" id="gen-img-btn">
+              ✨ Bild erstellen
+            </button>
+          </div>
+        </div>
+        ${inspectorHtml}
+      </div>
+    `;
+  } else {
+    visualBlockHtml = `
+      <div class="visual-frame">
+        <div class="visual-media-wrap">
+          ${
+            isLoadingImg
+              ? `<div class="visual-loader">
+                  <strong>🎨 Bild-Metapher wird gezeichnet…</strong>
+                  <small class="muted">AI-Router prüft Pollinations → KI-Bild → SVG → Symbol-Szene</small>
+                 </div>`
+              : `<img src="${escapeHtml(cachedImg.url)}" alt="Visuelle Eselsbrücke für ${escapeHtml(
+                  vocab.word
+                )}" />
+                 <span class="visual-overlay-badge">${escapeHtml(
+                   cachedImg.badge || 'Bild via Pollinations'
+                 )}</span>`
+          }
+        </div>
+        <div class="visual-toolbar">
+          <button type="button" class="link-btn" id="toggle-prompt-btn">
+            ${ui.showPromptDetails ? '🔍 KI-Inspektor schließen' : '🔍 KI-Inspektor & Prompt bearbeiten'}
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" id="regen-img-btn" ${
+            isLoadingImg ? 'disabled' : ''
+          }>
+            🔄 Neues Bild
+          </button>
+        </div>
+        ${inspectorHtml}
+      </div>
+    `;
+  }
+
+  const prevProg = state.progress[vocab.id];
+  const nextGoodReps = (prevProg?.repetitions || 0) + 1;
+  const nextGoodDays =
+    nextGoodReps === 1
+      ? 1
+      : nextGoodReps === 2
+        ? 3
+        : Math.round((prevProg?.interval || 3) * 2.2);
+  const nextGoodHint =
+    nextGoodDays === 1 ? 'Morgen wieder' : `In ${nextGoodDays} Tagen`;
+
+  const isReQueuedCard = (deck?.reQueuedIds || []).includes(vocab.id);
+  const isCloze = !!state.settings.clozeMode;
+  const isReverse = !isCloze && !!state.settings.reverseDirection;
+  const isListeningHidden =
+    !isCloze && !isReverse && !!state.settings.listeningMode && !ui.listeningRevealed;
+  const isActiveScope = prevProg?.vocabScope === 'active';
+  const reviewLog = Array.isArray(prevProg?.reviewLog) ? prevProg.reviewLog : [];
+  const recentLogText =
+    reviewLog.length > 0
+      ? reviewLog
+          .slice(-3)
+          .reverse()
+          .map((r) => `${r.outcome === 'fail' ? '❌' : '✅'} ${formatShortTimestamp(r.at)}`)
+          .join(' · ')
+      : 'Noch keine Abfrage protokolliert';
+
+  const micBannerHtml = state.settings.micMode
+    ? `<div class="mic-live-banner ${ui.micVerdict && !ui.micVerdict.ok ? 'verdict-fail' : ''}">
+         <strong id="mic-live-text">${
+           ui.micVerdict
+             ? escapeHtml(ui.micVerdict.message)
+             : ui.micTranscript
+               ? `🎙️ Gehört: „${escapeHtml(ui.micTranscript)}“`
+               : isReverse || isCloze
+                 ? '🎙️ Mikrofon aktiv — sprich das englische Wort laut aus (oben am Regler ausschaltbar)'
+                 : '🎙️ Mikrofon aktiv — erkläre kurz die deutsche Bedeutung (oben am Regler ausschaltbar)'
+         }</strong>
+       </div>`
+    : '';
+
+  stage.innerHTML = `
+    <div class="flip-scene">
+      <div class="flip-card ${ui.isFlipped ? 'flipped' : ''}" id="active-flashcard">
+        <!-- VORDERSEITE -->
+        <div class="flip-face flip-front" id="card-front">
+          <div class="face-top">
+            <div class="btn-row">
+              <span class="badge-level ${escapeHtml(vocab.level)}">${escapeHtml(vocab.level)}</span>
+              <span class="badge-pos" title="Ordner-Pfad">📁 ${escapeHtml(
+                getFolderById(getAllFolders(), vocab.folderId)?.name || 'Root'
+              )}</span>
+              ${
+                isActiveScope
+                  ? '<span class="requeue-pill" style="background:var(--emerald-soft);color:var(--emerald);">🎯 Aktiv</span>'
+                  : ''
+              }
+              ${
+                isReQueuedCard
+                  ? '<span class="requeue-pill">↻ Wiederholung dieser Runde</span>'
+                  : ''
+              }
+            </div>
+            <span class="muted">${
+              isCloze
+                ? '✍️ Satz-Einsetz-Übung'
+                : isReverse
+                  ? '🔄 DE → EN · Active Recall'
+                  : isListeningHidden
+                    ? '🎧 Hör-Modus'
+                    : 'Active Recall'
+            }</span>
+          </div>
+
+          <div class="word-hero">
+            ${
+              isCloze
+                ? `<div class="cloze-exercise-box">
+                     <p class="box-label" style="margin-bottom:0.35rem;">✍️ Setze das passende englische Wort (${escapeHtml(
+                       vocab.pos
+                     )}) in den Satz ein:</p>
+                     <p style="margin:0;font-size:0.98rem;font-weight:700;line-height:1.5;">„${maskTargetWord(
+                       vocab.example || `Use the word (${vocab.translation}) here.`,
+                       vocab.word
+                     )}“</p>
+                     <p class="muted" style="margin:0.35rem 0 0;font-size:0.82rem;">Bedeutung: <strong>${escapeHtml(
+                       vocab.translation
+                     )}</strong></p>
+                     <div class="cloze-input-row">
+                       <input type="text" id="cloze-answer-input" value="${escapeHtml(
+                         ui.clozeInput
+                       )}" placeholder="Englisches Wort eintippen..." autocomplete="off" />
+                       <button type="button" class="btn btn-primary btn-sm" id="cloze-check-btn">✓ Prüfen</button>
+                     </div>
+                     ${
+                       ui.clozeVerdict
+                         ? `<div class="cloze-verdict ${ui.clozeVerdict.ok ? 'ok' : 'miss'}">${escapeHtml(
+                             ui.clozeVerdict.message
+                           )}</div>`
+                         : ''
+                     }
+                   </div>`
+                : isReverse
+                  ? `<h2 class="word-display reverse-prompt">${escapeHtml(vocab.translation)}</h2>
+                     <span class="reverse-pos-pill">${escapeHtml(vocab.pos)}</span>
+                     <p class="muted" style="margin:0.45rem 0 0;font-size:0.8rem;">Wie heißt das englische Wort? Tippe zum Auflösen.</p>`
+                  : isListeningHidden
+                    ? `<div class="listening-mask">
+                         <div class="listening-wave" aria-hidden="true">🎧</div>
+                         <p class="listening-title">Erst hören, dann aufdecken</p>
+                         <small class="muted">Schreibweise ist im Hör-Modus verdeckt — drücke <kbd>A</kbd> zum Anhören</small>
+                       </div>`
+                    : `<h2 class="word-display">${escapeHtml(vocab.word)}</h2>
+                       ${vocab.phonetic ? `<p class="word-phonetic">${escapeHtml(vocab.phonetic)}</p>` : ''}`
+            }
+            <div class="audio-btn-wrap">
+              <div class="btn-row" style="justify-content:center;">
+                ${
+                  isReverse || isCloze
+                    ? ''
+                    : `<button type="button" class="audio-pill-btn" id="front-speak-btn">
+                         🔊 Anhören (${state.settings.speechLang === 'en-GB' ? 'UK' : 'US'})
+                       </button>`
+                }
+                ${
+                  isListeningHidden
+                    ? `<button type="button" class="audio-pill-btn subtle-hint-btn" id="reveal-word-btn">
+                         👁️ Schreibweise zeigen
+                       </button>`
+                    : ''
+                }
+                ${
+                  isCloze
+                    ? ''
+                    : `<button type="button" class="audio-pill-btn subtle-hint-btn" id="context-hint-btn">
+                         ${ui.showContextHint ? '💬 Kontext ausblenden' : '💬 Kontext-Hinweis (C)'}
+                       </button>`
+                }
+              </div>
+              ${
+                isReverse || isCloze
+                  ? ''
+                  : `<span class="mini-provider-badge" id="card-audio-badge">${escapeHtml(
+                      ui.lastAudioBadge || 'Audio bereit (Multi-TTS)'
+                    )}</span>`
+              }
+            </div>
+            ${
+              !isCloze && ui.showContextHint && vocab.example
+                ? `<div class="context-cloze-box">„${maskTargetWord(vocab.example, vocab.word)}“</div>`
+                : ''
+            }
+            ${micBannerHtml}
+          </div>
+
+          <div class="flip-hint">
+            Karte antippen oder <kbd>Leertaste</kbd> drücken zum Umdrehen
+          </div>
+        </div>
+
+        <!-- RÜCKSEITE: Übersetzung, Wortart, Beispielsatz, Eselsbrücke, Merkbild, KI-Inspektor & Verlauf -->
+        <div class="flip-face flip-back" id="card-back">
+          <div>
+            <div class="back-header">
+              <div>
+                <div class="back-word-row">
+                  <h2 class="back-word" id="back-word-tap" title="Antippen für Merkbild">${escapeHtml(
+                    vocab.word
+                  )}</h2>
+                  <button type="button" class="icon-btn" id="back-speak-btn" aria-label="Wort vorlesen">🔊</button>
+                </div>
+                <p class="back-translation">${escapeHtml(vocab.translation)}</p>
+              </div>
+              <div class="btn-row">
+                <button
+                  type="button"
+                  class="btn btn-sm ${isActiveScope ? 'btn-emerald-soft' : 'btn-secondary'}"
+                  id="toggle-active-scope-btn"
+                  title="Zwischen Aktiv-Wortschatz (aktiv anwenden/einsetzen) und Passiv-Wortschatz umschalten"
+                >
+                  ${isActiveScope ? '🎯 Aktiv-Wort' : '👁️ Passiv → Aktiv'}
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="card-edit-word-btn" title="Alle Felder dieser Vokabel manuell oder mit KI bearbeiten">
+                  ✏️ Bearbeiten
+                </button>
+                <span class="badge-level ${escapeHtml(vocab.level)}">${escapeHtml(vocab.level)}</span>
+                <span class="badge-pos">${escapeHtml(vocab.pos)}</span>
+                <button type="button" class="icon-btn" id="flip-back-btn" title="Umdrehen">↩</button>
+              </div>
+            </div>
+
+            ${micBannerHtml}
+
+            <div class="review-log-strip">
+              <span>📅 <strong>Verlauf (${reviewLog.length}×):</strong> ${escapeHtml(recentLogText)}</span>
+              <span>${
+                prevProg?.nextDueAt
+                  ? `Nächste SM-2 Abfrage: <strong>${escapeHtml(prevProg.nextDueAt)}</strong>`
+                  : 'Neu im Spaced Repetition'
+              }</span>
+            </div>
+
+            <div class="example-box">
+              <div>
+                <p class="box-label">Beispielsatz</p>
+                <p class="example-text">„${highlightTargetWord(vocab.example, vocab.word)}“</p>
+              </div>
+              <button type="button" class="icon-btn" id="example-speak-btn" title="Beispielsatz vorlesen">🔊</button>
+            </div>
+
+            <div class="mnemonic-box">
+              <div class="mnemonic-top">
+                <span class="box-label" style="margin:0;">💡 Eselsbrücke (Mnemonic)</span>
+                <div class="btn-row">
+                  <span class="mini-provider-badge">${escapeHtml(activeMnemonicBadge)}</span>
+                  <button type="button" class="link-btn" id="edit-mnemonic-btn">✏️ Eigene</button>
+                  <button type="button" class="link-btn" id="live-mnemonic-btn">✨ KI-Variante</button>
+                </div>
+              </div>
+              ${
+                isEditingMnem
+                  ? `<div class="mnemonic-editor">
+                       <textarea id="personal-mnemonic-input" rows="2" placeholder="Deine eigene Merkhilfe für ${escapeHtml(
+                         vocab.word
+                       )}...">${escapeHtml(personalMnem || vocab.mnemonic || '')}</textarea>
+                       <div class="btn-row end" style="margin-top:0.4rem;">
+                         ${
+                           personalMnem
+                             ? '<button type="button" class="btn btn-secondary btn-sm" id="reset-mnemonic-btn">Standard</button>'
+                             : ''
+                         }
+                         <button type="button" class="btn btn-secondary btn-sm" id="cancel-mnemonic-btn">Abbrechen</button>
+                         <button type="button" class="btn btn-dark btn-sm" id="save-mnemonic-btn">Speichern</button>
+                       </div>
+                     </div>`
+                  : `<p class="mnemonic-text">${escapeHtml(activeMnemonicText)}</p>`
+              }
+            </div>
+
+            <div class="visual-section">${visualBlockHtml}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Spaced Repetition Buttons -->
+    <div class="srs-bar ${ui.isFlipped ? '' : 'locked'}">
+      <button type="button" class="srs-btn again" id="rate-again" ${ui.isFlipped ? '' : 'disabled'}>
+        <strong>↩ Nochmal</strong>
+        <small>Ende der Runde · <kbd>1</kbd></small>
+      </button>
+      <button type="button" class="srs-btn good" id="rate-good" ${ui.isFlipped ? '' : 'disabled'}>
+        <strong>👍 Gut</strong>
+        <small>${nextGoodHint} · <kbd>2</kbd></small>
+      </button>
+      <button type="button" class="srs-btn perfect" id="rate-perfect" ${
+        ui.isFlipped ? '' : 'disabled'
+      }>
+        <strong>✓ Kann ich (Abhaken)</strong>
+        <small>Als Mastered · <kbd>3</kbd></small>
+      </button>
+    </div>
+  `;
+
+  // Event Bindings
+  const flipCardAction = () => {
+    ui.isFlipped = !ui.isFlipped;
+    renderDailyStage();
+    if (ui.isFlipped && state.settings.autoLoadImage && !state.imageCache[vocab.id]) {
+      handleLoadVisual(vocab, false);
+    }
+  };
+
+  document.getElementById('card-front')?.addEventListener('click', (e) => {
+    if (e.target.closest('button, input, textarea')) return;
+    flipCardAction();
+  });
+  document.getElementById('flip-back-btn')?.addEventListener('click', flipCardAction);
+
+  // Satz-Einsetz-Übung (Cloze) prüfen
+  const runClozeCheck = () => {
+    const inp = document.getElementById('cloze-answer-input');
+    const typed = (inp?.value || '').trim();
+    ui.clozeInput = typed;
+    if (!typed) return;
+    const normTyped = typed.toLowerCase();
+    const normTarget = vocab.word.toLowerCase();
+    const stem = normTarget.length > 4 && normTarget.endsWith('e') ? normTarget.slice(0, -1) : normTarget;
+    const ok =
+      normTyped === normTarget ||
+      (normTyped.startsWith(stem) && normTyped.length <= normTarget.length + 4);
+    ui.clozeVerdict = {
+      ok,
+      message: ok
+        ? `✅ Perfekt eingesetzt („${typed}“) — als 🎯 Aktiv-Wortschatz vermerkt!`
+        : `❌ Gesucht war „${vocab.word}“ — Karte wurde umgedreht zum Vergleichen.`,
+    };
+    if (ok) {
+      const p = state.progress[vocab.id] || {
+        status: 'learning',
+        repetitions: 0,
+        interval: 0,
+        easeFactor: 2.5,
+        timesSeen: 0,
+        reviewLog: [],
+      };
+      state.progress[vocab.id] = { ...p, vocabScope: 'active' };
+      persistState();
+    }
+    ui.isFlipped = true;
+    renderDailyStage();
+  };
+  document.getElementById('cloze-check-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    runClozeCheck();
+  });
+  document.getElementById('cloze-answer-input')?.addEventListener('input', (e) => {
+    ui.clozeInput = e.target.value;
+  });
+  document.getElementById('cloze-answer-input')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runClozeCheck();
+    }
+  });
+
+  // Aktiv / Passiv Wortschatz-Schalter direkt auf der Karte
+  document.getElementById('toggle-active-scope-btn')?.addEventListener('click', () => {
+    const prev = state.progress[vocab.id] || {
+      status: 'learning',
+      repetitions: 0,
+      interval: 0,
+      easeFactor: 2.5,
+      timesSeen: 0,
+      reviewLog: [],
+    };
+    const nextScope = prev.vocabScope === 'active' ? 'passive' : 'active';
+    state.progress[vocab.id] = { ...prev, vocabScope: nextScope };
+    persistState();
+    renderDailyControls();
+    renderDailyStage();
+    showToast(
+      nextScope === 'active'
+        ? `🎯 „${vocab.word}“ auf Aktiv-Wortschatz umgestellt!`
+        : `👁️ „${vocab.word}“ auf Passiv-Wortschatz gesetzt`
+    );
+  });
+
+  document.getElementById('card-edit-word-btn')?.addEventListener('click', () => {
+    openVocabEditor(vocab.id);
+  });
+
+  // Transparenter KI-Inspektor: Prompt direkt umschreiben & neu generieren
+  const saveInspectorPrompt = (andRegen) => {
+    const val = document.getElementById('inspector-prompt-input')?.value?.trim() || '';
+    if (!state.wordOverrides) state.wordOverrides = {};
+    state.wordOverrides[vocab.id] = {
+      ...(state.wordOverrides[vocab.id] || {}),
+      imagePrompt: val,
+    };
+    if (andRegen && state.wordOverrides[vocab.id].customImageUrl) {
+      delete state.wordOverrides[vocab.id].customImageUrl;
+    }
+    persistState();
+    const updated = getVocabById(vocab.id);
+    if (andRegen && updated) {
+      showToast('🔄 Neuer imagePrompt gespeichert — Bild wird neu generiert…');
+      handleLoadVisual(updated, true);
+    } else {
+      showToast('💾 imagePrompt gespeichert');
+      renderDailyStage();
+    }
+  };
+  document.getElementById('inspector-save-only-btn')?.addEventListener('click', () => {
+    saveInspectorPrompt(false);
+  });
+  document.getElementById('inspector-rerun-btn')?.addEventListener('click', () => {
+    saveInspectorPrompt(true);
+  });
+
+  document.getElementById('front-speak-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    handleSpeak(vocab.word);
+  });
+  document.getElementById('reveal-word-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    ui.listeningRevealed = true;
+    renderDailyStage();
+  });
+  document.getElementById('context-hint-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    ui.showContextHint = !ui.showContextHint;
+    renderDailyStage();
+  });
+  document.getElementById('back-speak-btn')?.addEventListener('click', () => handleSpeak(vocab.word));
+  document
+    .getElementById('example-speak-btn')
+    ?.addEventListener('click', () => handleSpeak(vocab.example));
+
+  document.getElementById('back-word-tap')?.addEventListener('click', () => {
+    if (!state.imageCache[vocab.id]) handleLoadVisual(vocab, false);
+  });
+  document
+    .getElementById('gen-img-btn')
+    ?.addEventListener('click', () => handleLoadVisual(vocab, false));
+  document
+    .getElementById('regen-img-btn')
+    ?.addEventListener('click', () => handleLoadVisual(vocab, true));
+  document.getElementById('toggle-prompt-btn')?.addEventListener('click', () => {
+    ui.showPromptDetails = !ui.showPromptDetails;
+    renderDailyStage();
+  });
+  document
+    .getElementById('live-mnemonic-btn')
+    ?.addEventListener('click', () => handleLiveMnemonic(vocab));
+  document.getElementById('edit-mnemonic-btn')?.addEventListener('click', () => {
+    ui.editingMnemonicFor = ui.editingMnemonicFor === vocab.id ? null : vocab.id;
+    renderDailyStage();
+    document.getElementById('personal-mnemonic-input')?.focus();
+  });
+  document.getElementById('cancel-mnemonic-btn')?.addEventListener('click', () => {
+    ui.editingMnemonicFor = null;
+    renderDailyStage();
+  });
+  document.getElementById('save-mnemonic-btn')?.addEventListener('click', () => {
+    const val = document.getElementById('personal-mnemonic-input')?.value?.trim() || '';
+    if (!state.customMnemonics) state.customMnemonics = {};
+    if (val) {
+      state.customMnemonics[vocab.id] = val;
+      showToast('💡 Eigene Eselsbrücke gespeichert');
+    } else {
+      delete state.customMnemonics[vocab.id];
+    }
+    ui.editingMnemonicFor = null;
+    persistState();
+    renderDailyStage();
+  });
+  document.getElementById('reset-mnemonic-btn')?.addEventListener('click', () => {
+    if (state.customMnemonics) delete state.customMnemonics[vocab.id];
+    ui.editingMnemonicFor = null;
+    persistState();
+    renderDailyStage();
+    showToast('↩ Standard-Eselsbrücke wiederhergestellt');
+  });
+
+  document.getElementById('rate-again')?.addEventListener('click', () => rateDailyCard(vocab.id, 'again'));
+  document.getElementById('rate-good')?.addEventListener('click', () => rateDailyCard(vocab.id, 'good'));
+  document
+    .getElementById('rate-perfect')
+    ?.addEventListener('click', () => rateDailyCard(vocab.id, 'perfect'));
+}
+
+// ============================================================================
+// RENDERING: TAB 2 (SCHNELL-CHECK / TRIAGE)
+// ============================================================================
+
+function getTriageQueue() {
+  const lvlSet = new Set(ui.triageLevels);
+  const folders = getAllFolders();
+  const rootId = getRootFolderId(folders);
+  const folderId = ui.triageFolderId || 'ALL';
+  const allowedFolders =
+    folderId !== 'ALL' && folderId !== rootId
+      ? getDescendantIds(folders, folderId)
+      : null;
+
+  return getAllVocab().filter((w) => {
+    if (!lvlSet.has(w.level)) return false;
+    if (allowedFolders && !allowedFolders.has(w.folderId)) return false;
+    const st = state.progress[w.id]?.status || 'new';
+    if (st === 'mastered') return false;
+    if (!ui.triageIncludeLearning && st === 'learning') return false;
+    return true;
+  });
+}
+
+function executeTriageDecision(decision) {
+  const queue = getTriageQueue();
+  const word = queue[0];
+  if (!word || ui.triageBusy) return;
+
+  ui.triageBusy = true;
+  const cardEl = document.getElementById('triage-active-card');
+  if (cardEl) {
+    cardEl.classList.add(decision === 'mastered' ? 'fly-right' : 'fly-left');
+  }
+
+  const prevEntry = state.progress[word.id] ? { ...state.progress[word.id] } : null;
+
+  setTimeout(() => {
+    const now = new Date().toISOString();
+    const prevLog = Array.isArray(prevEntry?.reviewLog) ? prevEntry.reviewLog : [];
+    const nextDueAt = decision === 'mastered' ? addDaysToToday(30) : getTodayKey();
+    state.progress[word.id] = {
+      ...(prevEntry || {
+        repetitions: 0,
+        interval: 0,
+        easeFactor: 2.5,
+        timesSeen: 0,
+        vocabScope: 'passive',
+      }),
+      status: decision,
+      lastReviewed: now,
+      nextDueAt,
+      timesSeen: (prevEntry?.timesSeen || 0) + 1,
+      reviewLog: [
+        ...prevLog,
+        { at: now, outcome: decision === 'mastered' ? 'perfect' : 'fail', mode: 'triage', nextDueAt },
+      ].slice(-15),
+    };
+
+    if (decision === 'mastered') {
+      syncDeckAfterRemoval(word.id);
+    }
+
+    ui.triageHistory.push({ wordId: word.id, prevEntry, decision });
+    if (!Array.isArray(state.recentTriage)) state.recentTriage = [];
+    state.recentTriage = [
+      { wordId: word.id, prevEntry, decision, at: Date.now() },
+      ...state.recentTriage.filter((item) => item.wordId !== word.id),
+    ].slice(0, 12);
+    ui.triagePeek = false;
+    ui.triageBusy = false;
+    bumpStreak();
+    persistState();
+    renderAll();
+  }, 220);
+}
+
+function restoreTriagedWord(wordId) {
+  const recent = Array.isArray(state.recentTriage) ? state.recentTriage : [];
+  const recIdx = recent.findIndex((item) => item.wordId === wordId);
+  const histIdx = ui.triageHistory.findLastIndex
+    ? ui.triageHistory.findLastIndex((h) => h.wordId === wordId)
+    : ui.triageHistory.map((h) => h.wordId).lastIndexOf(wordId);
+  const prevEntry =
+    (histIdx >= 0 ? ui.triageHistory[histIdx].prevEntry : null) ??
+    (recIdx >= 0 ? recent[recIdx].prevEntry : null);
+
+  if (!prevEntry) {
+    delete state.progress[wordId];
+  } else {
+    state.progress[wordId] = prevEntry;
+  }
+  if (recIdx >= 0) state.recentTriage.splice(recIdx, 1);
+  if (histIdx >= 0) ui.triageHistory.splice(histIdx, 1);
+
+  const w = getVocabById(wordId);
+  persistState();
+  ensureDailyDeck(false);
+  renderAll();
+  showToast(`↩ „${w?.word || wordId}“ wieder zurückgeholt`);
+}
+
+function undoTriage() {
+  if (ui.triageBusy) return;
+  if (ui.triageHistory.length > 0) {
+    const last = ui.triageHistory[ui.triageHistory.length - 1];
+    restoreTriagedWord(last.wordId);
+    return;
+  }
+  if (Array.isArray(state.recentTriage) && state.recentTriage.length > 0) {
+    restoreTriagedWord(state.recentTriage[0].wordId);
+  }
+}
+
+function renderTriageRecentBox() {
+  const box = document.getElementById('triage-recent-box');
+  if (!box) return;
+  const recent = (Array.isArray(state.recentTriage) ? state.recentTriage : []).filter((item) =>
+    Boolean(getVocabById(item.wordId))
+  );
+  if (recent.length === 0) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  box.classList.remove('hidden');
+  box.innerHTML = `
+    <div class="triage-recent-head">
+      <div>
+        <strong style="font-size:0.9rem;">↩ Zuletzt im Schnell-Check sortiert (${recent.length})</strong>
+        <small class="muted" style="display:block;">Versehentlich durchgewunken? Mit einem Klick sofort wieder zurückholen.</small>
+      </div>
+      <button type="button" class="link-btn" id="triage-open-mastered-btn">
+        Alle Gemeisterten in der Wortliste →
+      </button>
+    </div>
+    <div class="triage-recent-list">
+      ${recent
+        .map((item) => {
+          const w = getVocabById(item.wordId);
+          const isMastered = item.decision === 'mastered';
+          return `
+            <div class="triage-recent-row">
+              <div class="triage-recent-meta">
+                <span class="badge-level ${escapeHtml(w.level)}">${escapeHtml(w.level)}</span>
+                <strong>${escapeHtml(w.word)}</strong>
+                <span class="muted">— ${escapeHtml(w.translation)}</span>
+                <span class="status-pill ${isMastered ? 'mastered' : 'learning'}">${
+            isMastered ? '✓ Durchgewunken' : '📘 Noch lernen'
+          }</span>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm triage-restore-btn" data-id="${escapeHtml(
+                w.id
+              )}">
+                ↩ Zurückholen
+              </button>
+            </div>
+          `;
+        })
+        .join('')}
+    </div>
+  `;
+
+  box.querySelectorAll('.triage-restore-btn').forEach((btn) => {
+    btn.addEventListener('click', () => restoreTriagedWord(btn.dataset.id));
+  });
+  box.querySelector('#triage-open-mastered-btn')?.addEventListener('click', () => {
+    ui.activeTab = 'manager';
+    ui.managerStatus = 'mastered';
+    ui.managerLevel = 'ALL';
+    ui.managerPos = 'ALL';
+    ui.managerQuery = '';
+    document.getElementById('manager-search').value = '';
+    document.getElementById('manager-level-select').value = 'ALL';
+    document.getElementById('manager-pos-select').value = 'ALL';
+    renderAll();
+  });
+}
+
+function renderTriage() {
+  const chipsEl = document.getElementById('triage-level-chips');
+  chipsEl.innerHTML = CEFR_LEVELS.map((lvl) => {
+    const active = ui.triageLevels.includes(lvl);
+    return `<button type="button" class="cefr-chip ${active ? 'active' : ''}" data-level="${lvl}">${lvl}</button>`;
+  }).join('');
+
+  chipsEl.querySelectorAll('.cefr-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const lvl = btn.dataset.level;
+      if (ui.triageLevels.includes(lvl)) {
+        if (ui.triageLevels.length === 1) return;
+        ui.triageLevels = ui.triageLevels.filter((l) => l !== lvl);
+      } else {
+        ui.triageLevels = CEFR_LEVELS.filter((l) => [...ui.triageLevels, lvl].includes(l));
+      }
+      renderTriage();
+    });
+  });
+
+  document.getElementById('triage-include-learning').checked = ui.triageIncludeLearning;
+  const triageFolderSel = document.getElementById('triage-folder-filter');
+  if (triageFolderSel) {
+    const curF = ui.triageFolderId || 'ALL';
+    const opts = buildFolderOptions(getAllFolders());
+    triageFolderSel.innerHTML =
+      '<option value="ALL">📁 Alle Ordner</option>' +
+      opts
+        .map(
+          (o) =>
+            `<option value="${escapeHtml(o.id)}" ${o.id === curF ? 'selected' : ''}>${escapeHtml(
+              o.indentLabel
+            )}</option>`
+        )
+        .join('');
+    triageFolderSel.value = curF;
+  }
+  const hasUndoable =
+    ui.triageHistory.length > 0 || (Array.isArray(state.recentTriage) && state.recentTriage.length > 0);
+  document.getElementById('triage-undo-btn').classList.toggle('hidden', !hasUndoable);
+  renderTriageRecentBox();
+
+  const queue = getTriageQueue();
+  const lvlSet = new Set(ui.triageLevels);
+  const poolInLevels = getAllVocab().filter((w) => lvlSet.has(w.level));
+  const sortedInLevels = poolInLevels.length - queue.length;
+  const triagePct = poolInLevels.length
+    ? Math.round((sortedInLevels / poolInLevels.length) * 100)
+    : 0;
+  const tpLabel = document.getElementById('triage-progress-label');
+  const tpRatio = document.getElementById('triage-progress-ratio');
+  const tpFill = document.getElementById('triage-progress-fill');
+  if (tpLabel) tpLabel.textContent = `Triage-Fortschritt: ${triagePct}%`;
+  if (tpRatio) tpRatio.textContent = `${sortedInLevels} / ${poolInLevels.length} sortiert`;
+  if (tpFill) tpFill.style.width = `${triagePct}%`;
+
+  const learnedCount = ui.triageHistory.filter((h) => h.decision === 'learning').length;
+  const masteredCount = ui.triageHistory.filter((h) => h.decision === 'mastered').length;
+
+  document.getElementById('triage-stat-learning').textContent = String(learnedCount);
+  document.getElementById('triage-stat-open').textContent = String(queue.length);
+  document.getElementById('triage-stat-mastered').textContent = String(masteredCount);
+
+  const stage = document.getElementById('triage-stage');
+  const current = queue[0];
+  const next = queue[1];
+
+  if (!current) {
+    stage.innerHTML = `
+      <div class="card state-card">
+        <div class="state-icon">⚡</div>
+        <h2>Alles aussortiert!</h2>
+        <p class="muted">Keine weiteren ungesichteten Wörter in den gewählten CEFR-Levels.</p>
+        <div class="btn-row" style="justify-content:center;margin-top:1.1rem;">
+          <button type="button" class="btn btn-primary" id="triage-to-daily-btn">Zum täglichen Training →</button>
+        </div>
+      </div>
+    `;
+    document.getElementById('triage-to-daily-btn')?.addEventListener('click', () => {
+      ui.activeTab = 'daily';
+      ensureDailyDeck(false);
+      renderAll();
+    });
+    return;
+  }
+
+  stage.innerHTML = `
+    <div class="triage-stack">
+      ${next ? '<div class="triage-under-card" aria-hidden="true"></div>' : ''}
+      <div class="triage-card" id="triage-active-card">
+        <span class="stamp stamp-right hidden" id="stamp-right">Kann ich schon!</span>
+        <span class="stamp stamp-left hidden" id="stamp-left">Noch lernen</span>
+
+        <div class="face-top">
+          <div class="btn-row">
+            <span class="badge-level ${escapeHtml(current.level)}">${escapeHtml(current.level)}</span>
+            <span class="badge-pos">${escapeHtml(current.pos)}</span>
+          </div>
+          <button type="button" class="icon-btn" id="triage-speak-btn" aria-label="Vorlesen">🔊</button>
+        </div>
+
+        <div class="word-hero" style="margin:1.2rem 0;">
+          <h2 class="word-display">${escapeHtml(current.word)}</h2>
+          ${current.phonetic ? `<p class="word-phonetic">${escapeHtml(current.phonetic)}</p>` : ''}
+          <div class="peek-box">
+            ${
+              ui.triagePeek
+                ? `<div class="peek-reveal">
+                     <strong>${escapeHtml(current.translation)}</strong>
+                     <small class="muted">„${escapeHtml(current.example)}“</small>
+                   </div>`
+                : `<button type="button" class="btn btn-secondary btn-sm" id="triage-peek-btn">👁 Kurz spicken (Leertaste)</button>`
+            }
+          </div>
+        </div>
+
+        <div class="flip-hint" style="display:flex;justify-content:space-between;">
+          <span>← Wischen / Pfeil Links: Lernen</span>
+          <span>Wischen / Pfeil Rechts: Raus →</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="triage-buttons">
+      <button type="button" class="triage-action learn" id="triage-btn-learn">
+        <div>
+          <strong>Noch lernen</strong>
+          <small>Ins tägliche Deck aufnehmen</small>
+        </div>
+        <kbd>←</kbd>
+      </button>
+      <button type="button" class="triage-action known" id="triage-btn-known">
+        <div>
+          <strong>Kann ich schon – Raus damit</strong>
+          <small>Als mastered ausblenden</small>
+        </div>
+        <kbd style="background:rgba(255,255,255,0.2);border-color:rgba(255,255,255,0.35);color:#fff;">→</kbd>
+      </button>
+    </div>
+  `;
+
+  document
+    .getElementById('triage-speak-btn')
+    ?.addEventListener('click', () => handleSpeak(current.word));
+  document.getElementById('triage-peek-btn')?.addEventListener('click', () => {
+    ui.triagePeek = true;
+    renderTriage();
+  });
+  document
+    .getElementById('triage-btn-learn')
+    ?.addEventListener('click', () => executeTriageDecision('learning'));
+  document
+    .getElementById('triage-btn-known')
+    ?.addEventListener('click', () => executeTriageDecision('mastered'));
+
+  // Pointer Swipe Gesten
+  const cardEl = document.getElementById('triage-active-card');
+  const stampR = document.getElementById('stamp-right');
+  const stampL = document.getElementById('stamp-left');
+  let startX = null;
+  let deltaX = 0;
+
+  cardEl?.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    startX = e.clientX;
+    cardEl.setPointerCapture(e.pointerId);
+  });
+  cardEl?.addEventListener('pointermove', (e) => {
+    if (startX === null) return;
+    deltaX = e.clientX - startX;
+    const rot = Math.max(-12, Math.min(12, deltaX * 0.05));
+    cardEl.style.transform = `translateX(${deltaX}px) rotate(${rot}deg)`;
+    stampR?.classList.toggle('hidden', deltaX <= 45);
+    stampL?.classList.toggle('hidden', deltaX >= -45);
+  });
+  const endDrag = () => {
+    if (startX === null) return;
+    startX = null;
+    if (deltaX > 95) {
+      executeTriageDecision('mastered');
+    } else if (deltaX < -95) {
+      executeTriageDecision('learning');
+    } else {
+      cardEl.style.transition = 'transform 0.22s ease';
+      cardEl.style.transform = '';
+      stampR?.classList.add('hidden');
+      stampL?.classList.add('hidden');
+      setTimeout(() => {
+        if (cardEl) cardEl.style.transition = '';
+      }, 220);
+    }
+    deltaX = 0;
+  };
+  cardEl?.addEventListener('pointerup', endDrag);
+  cardEl?.addEventListener('pointercancel', endDrag);
+}
+
+// ============================================================================
+// RENDERING: TAB 3 (WORTLISTE & VERWALTUNG)
+// ============================================================================
+
+function renderManager() {
+  const vocab = getAllVocab();
+  const counts = { all: vocab.length, new: 0, learning: 0, mastered: 0, hard: 0, active: 0, loop: 0 };
+  const byLevel = Object.fromEntries(CEFR_LEVELS.map((l) => [l, { total: 0, mastered: 0 }]));
+
+  for (const w of vocab) {
+    const entry = state.progress[w.id];
+    const st = entry?.status || 'new';
+    counts[st] = (counts[st] || 0) + 1;
+    if ((entry?.timesAgain || 0) > 0 && st !== 'mastered') counts.hard++;
+    if (entry?.vocabScope === 'active') counts.active++;
+    if (typeof dailyLoopController !== 'undefined' && dailyLoopController.isOptedIn(w.id)) counts.loop++;
+    if (byLevel[w.level]) {
+      byLevel[w.level].total++;
+      if (st === 'mastered') byLevel[w.level].mastered++;
+    }
+  }
+
+  const totalMasteryPct = vocab.length ? Math.round((counts.mastered / vocab.length) * 100) : 0;
+  document.getElementById(
+    'manager-summary'
+  ).textContent = `${vocab.length} Oxford-5000-Vokabeln geladen · ${counts.mastered} gemeistert (${totalMasteryPct}%) · ${counts.loop} im Daily Loop`;
+
+  const resetBtn = document.getElementById('reset-mastered-btn');
+  resetBtn.classList.toggle('hidden', counts.mastered === 0);
+  resetBtn.textContent = `Alle Mastered zurücksetzen (${counts.mastered})`;
+
+  // CEFR Progress Meters (klickbar als Direktfilter!)
+  const cefrGrid = document.getElementById('cefr-progress-grid');
+  cefrGrid.innerHTML = CEFR_LEVELS.map((lvl) => {
+    const info = byLevel[lvl];
+    const pct = info.total ? Math.round((info.mastered / info.total) * 100) : 0;
+    const isActive = ui.managerLevel === lvl;
+    return `
+      <button type="button" class="cefr-meter ${isActive ? 'active' : ''}" data-filter-lvl="${lvl}" title="Nach Level ${lvl} filtern">
+        <div class="cefr-meter-top">
+          <span>${lvl}</span>
+          <span>${info.mastered}/${info.total}</span>
+        </div>
+        <div class="cefr-meter-bar"><div class="cefr-meter-fill" style="width:${pct}%"></div></div>
+      </button>
+    `;
+  }).join('');
+
+  cefrGrid.querySelectorAll('[data-filter-lvl]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const lvl = btn.dataset.filterLvl;
+      ui.managerLevel = ui.managerLevel === lvl ? 'ALL' : lvl;
+      ui.managerVisibleCount = 40;
+      document.getElementById('manager-level-select').value = ui.managerLevel;
+      renderManager();
+    });
+  });
+
+  // Status Filter Tabs
+  const statuses = [
+    { id: 'all', label: 'Alle' },
+    { id: 'loop', label: '🔁 Daily Loop' },
+    { id: 'new', label: 'Neu' },
+    { id: 'learning', label: 'Am Lernen' },
+    { id: 'active', label: '🎯 Aktiv' },
+    { id: 'hard', label: 'Schwierig' },
+    { id: 'mastered', label: 'Gemeistert' },
+  ];
+  const segEl = document.getElementById('manager-status-tabs');
+  segEl.innerHTML = statuses
+    .map(
+      (s) =>
+        `<button type="button" class="seg-btn ${
+          ui.managerStatus === s.id ? 'active' : ''
+        }" data-status="${s.id}">${s.label} (${counts[s.id]})</button>`
+    )
+    .join('');
+
+  segEl.querySelectorAll('.seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.managerStatus = btn.dataset.status;
+      ui.managerVisibleCount = 40;
+      renderManager();
+    });
+  });
+
+  // Filtered & Sorted List
+  const q = ui.managerQuery.trim().toLowerCase();
+  const filtered = vocab.filter((w) => {
+    const entry = state.progress[w.id];
+    const st = entry?.status || 'new';
+    if (ui.managerStatus === 'loop') {
+      if (!(typeof dailyLoopController !== 'undefined' && dailyLoopController.isOptedIn(w.id))) return false;
+    } else if (ui.managerStatus === 'hard') {
+      if (!((entry?.timesAgain || 0) > 0 && st !== 'mastered')) return false;
+    } else if (ui.managerStatus === 'active') {
+      if (entry?.vocabScope !== 'active') return false;
+    } else if (ui.managerStatus !== 'all' && st !== ui.managerStatus) {
+      return false;
+    }
+    if (ui.managerLevel !== 'ALL' && w.level !== ui.managerLevel) return false;
+    if (ui.managerPos !== 'ALL' && w.pos !== ui.managerPos) return false;
+    if (!q) return true;
+    return (
+      w.word.toLowerCase().includes(q) ||
+      w.translation.toLowerCase().includes(q) ||
+      (w.example || '').toLowerCase().includes(q) ||
+      (w.mnemonic || '').toLowerCase().includes(q) ||
+      (state.customMnemonics?.[w.id] || '').toLowerCase().includes(q)
+    );
+  });
+
+  if (ui.managerSort === 'az') {
+    filtered.sort((a, b) => a.word.localeCompare(b.word));
+  } else if (ui.managerSort === 'level') {
+    filtered.sort(
+      (a, b) =>
+        CEFR_LEVELS.indexOf(a.level) - CEFR_LEVELS.indexOf(b.level) ||
+        a.word.localeCompare(b.word)
+    );
+  }
+
+  const listEl = document.getElementById('manager-word-list');
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<div class="card state-card"><p class="muted">Keine Vokabeln für diesen Filter gefunden.</p></div>`;
+    return;
+  }
+
+  const ffBtn = document.getElementById('filter-false-friends-btn');
+  if (ffBtn) {
+    const activeFf = ui.managerQuery.trim().toLowerCase() === 'falscher freund';
+    ffBtn.classList.toggle('btn-primary', activeFf);
+    ffBtn.classList.toggle('btn-secondary', !activeFf);
+  }
+
+  const hasCustomFilter =
+    q.length > 0 ||
+    ui.managerStatus !== 'all' ||
+    ui.managerLevel !== 'ALL' ||
+    ui.managerPos !== 'ALL';
+  const trainFilteredBtn = document.getElementById('train-filtered-btn');
+  if (trainFilteredBtn) {
+    trainFilteredBtn.classList.toggle('hidden', !hasCustomFilter || filtered.length === 0);
+    trainFilteredBtn.textContent = `▶ Filter üben (${filtered.length})`;
+  }
+  const markActiveBtn = document.getElementById('mark-filtered-active-btn');
+  if (markActiveBtn) {
+    const notYetActive = filtered.filter((w) => state.progress[w.id]?.vocabScope !== 'active').length;
+    markActiveBtn.classList.toggle(
+      'hidden',
+      !hasCustomFilter || filtered.length === 0 || ui.managerStatus === 'active' || notYetActive === 0
+    );
+    markActiveBtn.textContent = `🎯 Alle als Aktiv (${notYetActive})`;
+  }
+  const addLoopBtn = document.getElementById('add-filtered-loop-btn');
+  if (addLoopBtn && typeof dailyLoopController !== 'undefined') {
+    const notYetLoop = filtered.filter((w) => !dailyLoopController.isOptedIn(w.id)).length;
+    addLoopBtn.classList.toggle(
+      'hidden',
+      !hasCustomFilter || filtered.length === 0 || ui.managerStatus === 'loop' || notYetLoop === 0
+    );
+    addLoopBtn.textContent = `🔁 Gefilterte in Loop (${Math.min(notYetLoop, 30)})`;
+  }
+  const clearFiltersBtn = document.getElementById('clear-filters-btn');
+  if (clearFiltersBtn) {
+    clearFiltersBtn.classList.toggle('hidden', !hasCustomFilter);
+  }
+  ui.lastFilteredIds = filtered.map((w) => w.id);
+
+  const visibleSlice = filtered.slice(0, ui.managerVisibleCount);
+  const remainingMore = filtered.length - visibleSlice.length;
+
+  listEl.innerHTML =
+    visibleSlice
+      .map((w) => {
+        const entry = state.progress[w.id];
+        const st = entry?.status || 'new';
+        const statusLabel =
+          st === 'mastered'
+            ? 'Mastered'
+            : st === 'learning'
+              ? `Am Lernen${entry?.interval ? ` (${entry.interval}T)` : ''}`
+              : 'Neu';
+
+        const isExpanded = ui.expandedWordId === w.id;
+        const cached = state.imageCache[w.id];
+        return `
+          <div class="word-row-wrap">
+            <div class="word-row">
+              <div class="word-row-left">
+                <button type="button" class="icon-btn speak-row-btn" data-word="${escapeHtml(
+                  w.word
+                )}" aria-label="${escapeHtml(w.word)} vorlesen">🔊</button>
+                <div>
+                  <div class="word-row-title">
+                    <strong>${escapeHtml(w.word)}</strong>
+                    <span class="badge-level ${escapeHtml(w.level)}">${escapeHtml(w.level)}</span>
+                    <span class="badge-pos">${escapeHtml(w.pos)}</span>
+                    <span class="status-tag ${st}">${statusLabel}</span>
+                    ${
+                      entry?.vocabScope === 'active'
+                        ? '<span class="status-tag mastered" title="Im aktiven Wortschatz">🎯 Aktiv</span>'
+                        : ''
+                    }
+                  </div>
+                  <div style="font-weight:700;color:var(--primary);font-size:0.88rem;margin-top:0.15rem;">
+                    ${escapeHtml(w.translation)}
+                  </div>
+                  <div class="muted">${escapeHtml(w.example)}</div>
+                </div>
+              </div>
+              <div class="btn-row">
+                <button
+                  type="button"
+                  class="btn btn-sm ${
+                    typeof dailyLoopController !== 'undefined' && dailyLoopController.isOptedIn(w.id)
+                      ? 'btn-primary'
+                      : 'btn-secondary'
+                  } loop-row-btn"
+                  data-id="${escapeHtml(w.id)}"
+                  title="Extra gewollte Vokabel in deinen täglichen Closed-Loop aufnehmen oder entfernen"
+                >${
+                  typeof dailyLoopController !== 'undefined' && dailyLoopController.isOptedIn(w.id)
+                    ? '🔁 Im Loop'
+                    : '+ In Loop'
+                }</button>
+                <button
+                  type="button"
+                  class="btn btn-sm ${
+                    entry?.vocabScope === 'active' ? 'btn-emerald-soft' : 'btn-secondary'
+                  } scope-row-btn"
+                  data-id="${escapeHtml(w.id)}"
+                  title="Zwischen Aktiv-Wortschatz und Passiv umschalten"
+                >${entry?.vocabScope === 'active' ? '🎯 Aktiv' : '👁️ Passiv'}</button>
+                <button type="button" class="btn btn-secondary btn-sm edit-row-btn" data-id="${escapeHtml(
+                  w.id
+                )}" title="Alle Felder manuell / mit KI bearbeiten">✏️ Bearbeiten</button>
+                <button type="button" class="btn btn-secondary btn-sm expand-row-btn" data-id="${escapeHtml(
+                  w.id
+                )}">${isExpanded ? '▲ Schließen' : '💡 Eselsbrücke'}</button>
+                ${
+                  st === 'mastered'
+                    ? `<button type="button" class="btn btn-secondary btn-sm status-toggle-btn" data-id="${escapeHtml(
+                        w.id
+                      )}" data-next="new">↩ Zurücksetzen</button>`
+                    : `<button type="button" class="btn btn-emerald-soft btn-sm status-toggle-btn" data-id="${escapeHtml(
+                        w.id
+                      )}" data-next="mastered">✓ Kann ich schon</button>`
+                }
+              </div>
+            </div>
+            ${
+              isExpanded
+                ? `<div class="word-row-drawer">
+                     <div class="drawer-text">
+                       <p class="box-label">💡 Eselsbrücke ${
+                         state.customMnemonics?.[w.id] ? '(Eigene)' : ''
+                       }</p>
+                       <p style="margin:0 0 0.5rem;font-size:0.86rem;">${escapeHtml(
+                         state.customMnemonics?.[w.id] ||
+                           w.mnemonic ||
+                           'Keine Eselsbrücke hinterlegt.'
+                       )}</p>
+                       <p class="box-label">🎨 Bild-Metapher (imagePrompt)</p>
+                       <p class="muted" style="font-style:italic;">${escapeHtml(
+                         w.imagePrompt || buildVisualPrompt(w)
+                       )}</p>
+                     </div>
+                     <div class="drawer-media">
+                       ${
+                         cached
+                           ? `<img src="${escapeHtml(cached.url)}" alt="${escapeHtml(w.word)}" />
+                              <span class="mini-provider-badge">${escapeHtml(
+                                cached.badge || 'Bild geladen'
+                              )}</span>`
+                           : `<button type="button" class="btn btn-primary btn-sm manager-gen-img-btn" data-id="${escapeHtml(
+                               w.id
+                             )}">✨ Merkbild laden</button>`
+                       }
+                     </div>
+                   </div>`
+                : ''
+            }
+          </div>
+        `;
+      })
+      .join('') +
+    (remainingMore > 0
+      ? `<div style="text-align:center;margin-top:0.5rem;">
+           <button type="button" class="btn btn-secondary" id="load-more-words-btn">
+             Weitere ${Math.min(40, remainingMore)} von ${remainingMore} Vokabeln anzeigen
+           </button>
+         </div>`
+      : '');
+
+  document.getElementById('load-more-words-btn')?.addEventListener('click', () => {
+    ui.managerVisibleCount += 40;
+    renderManager();
+  });
+
+  listEl.querySelectorAll('.loop-row-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      dailyLoopController.toggleOptIn(btn.dataset.id);
+      renderManager();
+      renderHeaderStats();
+    });
+  });
+
+  listEl.querySelectorAll('.scope-row-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.id;
+      const prev = state.progress[id] || {
+        status: 'learning',
+        repetitions: 0,
+        interval: 0,
+        easeFactor: 2.5,
+        timesSeen: 0,
+        reviewLog: [],
+      };
+      const nextScope = prev.vocabScope === 'active' ? 'passive' : 'active';
+      state.progress[id] = { ...prev, vocabScope: nextScope };
+      const w = getVocabById(id);
+      persistState();
+      renderAll();
+      showToast(
+        nextScope === 'active'
+          ? `🎯 „${w?.word || id}“ auf Aktiv-Wortschatz gesetzt`
+          : `👁️ „${w?.word || id}“ auf Passiv gesetzt`
+      );
+    });
+  });
+
+  listEl.querySelectorAll('.edit-row-btn').forEach((btn) => {
+    btn.addEventListener('click', () => openVocabEditor(btn.dataset.id));
+  });
+
+  listEl.querySelectorAll('.expand-row-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.expandedWordId = ui.expandedWordId === btn.dataset.id ? null : btn.dataset.id;
+      renderManager();
+    });
+  });
+
+  listEl.querySelectorAll('.manager-gen-img-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const target = getVocabById(btn.dataset.id);
+      if (!target) return;
+      btn.disabled = true;
+      btn.textContent = 'Lädt…';
+      const result = await routeImage(target, state.settings);
+      state.imageCache[target.id] = {
+        url: result.url,
+        prompt: result.prompt,
+        badge: result.badge,
+        stage: result.stage,
+        seed: result.seed,
+        updatedAt: Date.now(),
+      };
+      persistState();
+      updateRouterStatus(result.badge, result.stage, result.trace);
+      renderManager();
+    });
+  });
+
+  listEl.querySelectorAll('.speak-row-btn').forEach((btn) => {
+    btn.addEventListener('click', () => handleSpeak(btn.dataset.word));
+  });
+
+  listEl.querySelectorAll('.status-toggle-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.id;
+      const next = btn.dataset.next;
+      if (next === 'new') {
+        delete state.progress[id];
+        showToast('↩ Vokabel ins Training zurückgesetzt');
+      } else {
+        state.progress[id] = {
+          ...(state.progress[id] || { repetitions: 0, interval: 0, easeFactor: 2.5, timesSeen: 0 }),
+          status: 'mastered',
+          lastReviewed: new Date().toISOString(),
+        };
+        syncDeckAfterRemoval(id);
+        showToast('✓ Als Mastered markiert');
+      }
+      persistState();
+      renderAll();
+    });
+  });
+}
+
+// ============================================================================
+// SETTINGS MODAL & FALLBACK TESTER
+// ============================================================================
+
+async function populateEnglishVoiceSelect(lang) {
+  const sel = document.getElementById('setting-voice-name');
+  if (!sel) return;
+  const voices = await getEnglishBrowserVoices(lang || state.settings.speechLang || 'en-GB');
+  const current = state.settings.preferredVoiceName || '';
+  sel.innerHTML =
+    '<option value="">Automatisch beste englische Stimme</option>' +
+    voices
+      .map(
+        (v) =>
+          `<option value="${escapeHtml(v.name)}" ${v.name === current ? 'selected' : ''}>${escapeHtml(
+            v.name
+          )} (${escapeHtml(v.lang)})</option>`
+      )
+      .join('');
+}
+
+function openSettingsModal() {
+  document.getElementById('key-gemini').value = state.settings.geminiApiKey || '';
+  document.getElementById('key-openai').value = state.settings.openaiApiKey || '';
+  document.getElementById('key-anthropic').value = state.settings.anthropicApiKey || '';
+  document.getElementById('key-elevenlabs').value = state.settings.elevenlabsApiKey || '';
+  document.getElementById('setting-simulate').value = state.settings.simulateFailure || 'none';
+  document.getElementById('setting-speech-lang').value = state.settings.speechLang || 'en-GB';
+  document.getElementById('setting-speech-rate').value = state.settings.speechRate || 0.95;
+  document.getElementById('speech-rate-val').textContent = `${Number(
+    state.settings.speechRate || 0.95
+  ).toFixed(2)}×`;
+  populateEnglishVoiceSelect(state.settings.speechLang || 'en-GB');
+  document.getElementById('setting-autoload-img').checked = !!state.settings.autoLoadImage;
+  document.getElementById('setting-autospeak').checked = !!state.settings.autoSpeak;
+  const cachedImgCount = Object.keys(state.imageCache || {}).length;
+  const customMnemCount = Object.keys(state.customMnemonics || {}).length;
+  const storageEl = document.getElementById('settings-storage-summary');
+  if (storageEl) {
+    storageEl.textContent = `${cachedImgCount} Merkbild(er) im lokalen Cache · ${customMnemCount} eigene Eselsbrücke(n) · ${getAllVocab().length} Vokabeln aktiv`;
+  }
+  document.getElementById('fallback-test-output').classList.add('hidden');
+  document.getElementById('settings-modal').classList.remove('hidden');
+}
+
+function saveSettingsFromModal() {
+  state.settings.geminiApiKey = document.getElementById('key-gemini').value.trim();
+  state.settings.openaiApiKey = document.getElementById('key-openai').value.trim();
+  state.settings.anthropicApiKey = document.getElementById('key-anthropic').value.trim();
+  state.settings.elevenlabsApiKey = document.getElementById('key-elevenlabs').value.trim();
+  state.settings.simulateFailure = document.getElementById('setting-simulate').value;
+  state.settings.speechLang = document.getElementById('setting-speech-lang').value;
+  state.settings.speechRate = Number(document.getElementById('setting-speech-rate').value) || 0.95;
+  state.settings.preferredVoiceName = document.getElementById('setting-voice-name')?.value || '';
+  state.settings.autoLoadImage = document.getElementById('setting-autoload-img').checked;
+  state.settings.autoSpeak = document.getElementById('setting-autospeak').checked;
+  persistState();
+  renderAll();
+}
+
+async function runFallbackDiagnostics() {
+  saveSettingsFromModal();
+  const out = document.getElementById('fallback-test-output');
+  out.classList.remove('hidden');
+  out.textContent = 'Starte künstlichen Fallback-Test für Bild, Text & Audio…';
+
+  const sampleWord = getAllVocab()[0];
+
+  const simSettings = {
+    ...state.settings,
+    simulateFailure:
+      state.settings.simulateFailure === 'none'
+        ? 'all_offline'
+        : state.settings.simulateFailure,
+  };
+
+  const [imgRes, textRes, ttsRes] = await Promise.all([
+    routeImage(sampleWord, simSettings),
+    routeMnemonicExplanation(sampleWord, simSettings),
+    routeTTS(sampleWord.word, simSettings),
+  ]);
+
+  // Zeige das Ergebnis direkt im Status-Badge
+  updateRouterStatus(imgRes.badge, imgRes.stage, [
+    `[Test-Modus: ${simSettings.simulateFailure}]`,
+    ...imgRes.trace,
+    ...textRes.trace,
+    ...ttsRes.trace,
+  ]);
+
+  out.textContent = [
+    `✅ Fallback-Test für "${sampleWord.word}" (Modus: ${simSettings.simulateFailure})`,
+    '',
+    `[Bild-Kette] → ${imgRes.badge} (Stufe ${imgRes.stage})`,
+    ...imgRes.trace.map((t) => `   • ${t}`),
+    '',
+    `[Text-Kette] → ${textRes.badge} (Stufe ${textRes.stage})`,
+    ...textRes.trace.map((t) => `   • ${t}`),
+    '',
+    `[Audio-Kette] → ${ttsRes.badge} (Stufe ${ttsRes.stage})`,
+    ...ttsRes.trace.map((t) => `   • ${t}`),
+  ].join('\n');
+}
+
+// ============================================================================
+// STATS DASHBOARD MODAL
+// ============================================================================
+
+function openStatsModal() {
+  const modal = document.getElementById('stats-modal');
+  const body = document.getElementById('stats-modal-body');
+  const subtitle = document.getElementById('stats-modal-subtitle');
+  if (!modal || !body) return;
+
+  const vocab = getAllVocab();
+  const total = vocab.length;
+  let mastered = 0;
+  let learning = 0;
+  let hard = 0;
+  let falseFriends = 0;
+  let falseFriendsMastered = 0;
+
+  const byLevel = Object.fromEntries(CEFR_LEVELS.map((l) => [l, { total: 0, mastered: 0, learning: 0 }]));
+  const posOrder = ['Nomen', 'Verb', 'Adjektiv', 'Adverb'];
+  const byPos = Object.fromEntries(posOrder.map((p) => [p, { total: 0, mastered: 0 }]));
+
+  let activeCount = 0;
+  let passiveKnownCount = 0;
+
+  for (const w of vocab) {
+    const entry = state.progress[w.id];
+    const st = entry?.status || 'new';
+    const isMastered = st === 'mastered';
+    const isLearning = st === 'learning';
+    if (isMastered) mastered++;
+    else if (isLearning) learning++;
+    if ((entry?.timesAgain || 0) > 0 && !isMastered) hard++;
+    if (entry?.vocabScope === 'active') activeCount++;
+    else if (isMastered || isLearning) passiveKnownCount++;
+
+    const mn = (state.customMnemonics?.[w.id] || w.mnemonic || '').toLowerCase();
+    if (mn.includes('falscher freund')) {
+      falseFriends++;
+      if (isMastered) falseFriendsMastered++;
+    }
+
+    if (byLevel[w.level]) {
+      byLevel[w.level].total++;
+      if (isMastered) byLevel[w.level].mastered++;
+      else if (isLearning) byLevel[w.level].learning++;
+    }
+    if (!byPos[w.pos]) byPos[w.pos] = { total: 0, mastered: 0 };
+    byPos[w.pos].total++;
+    if (isMastered) byPos[w.pos].mastered++;
+  }
+
+  const pct = total ? Math.round((mastered / total) * 100) : 0;
+  const cachedImgs = Object.keys(state.imageCache || {}).length;
+  const customMnCount = Object.keys(state.customMnemonics || {}).length;
+  const today = getTodayKey();
+  const reviewedToday = state.streak?.todayDate === today ? state.streak.reviewedToday || 0 : 0;
+
+  // 7-Tage SM-2 Wiederholungs-Vorschau (Heute inkl. überfällig + nächste 6 Tage)
+  const forecast = [];
+  const baseDate = new Date();
+  baseDate.setHours(0, 0, 0, 0);
+  const weekdayShort = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  for (let offset = 0; offset < 7; offset++) {
+    const d = new Date(baseDate.getTime() + offset * 86400000);
+    const key = d.toISOString().slice(0, 10);
+    forecast.push({
+      offset,
+      key,
+      label: offset === 0 ? 'Heute' : offset === 1 ? 'Morgen' : weekdayShort[d.getDay()],
+      count: 0,
+    });
+  }
+  const forecastMap = new Map(forecast.map((f) => [f.key, f]));
+  for (const w of vocab) {
+    const entry = state.progress[w.id];
+    if (entry?.status === 'learning' && entry?.nextDueAt) {
+      if (entry.nextDueAt <= today) {
+        forecast[0].count++;
+      } else if (forecastMap.has(entry.nextDueAt)) {
+        forecastMap.get(entry.nextDueAt).count++;
+      }
+    }
+  }
+  const maxForecast = Math.max(1, ...forecast.map((f) => f.count));
+
+  if (subtitle) {
+    subtitle.textContent = `${total} Vokabeln im Bestand · ${mastered} gemeistert (${pct}%) · 🎯 ${activeCount} Aktiv · 👁️ ${passiveKnownCount} Passiv`;
+  }
+
+  body.innerHTML = `
+    <div class="stats-kpi-grid">
+      <div class="stats-kpi-card">
+        <strong>${mastered} <span style="font-size:0.82rem;color:var(--emerald)">(${pct}%)</span></strong>
+        <small>✅ Gemeistert</small>
+      </div>
+      <div class="stats-kpi-card">
+        <strong>🎯 ${activeCount} / 👁️ ${passiveKnownCount}</strong>
+        <small>Aktiv vs. Passiv</small>
+      </div>
+      <div class="stats-kpi-card">
+        <strong>🔥 ${state.streak?.count || 0}T</strong>
+        <small>Heute: ${reviewedToday} · 📘 ${learning} lernend</small>
+      </div>
+      <div class="stats-kpi-card">
+        <strong>${falseFriendsMastered}/${falseFriends}</strong>
+        <small>⚠️ Falsche Freunde</small>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <h3>📅 7-Tage SM-2 Wiederholungs-Vorschau</h3>
+      <div class="sm2-forecast-grid" id="sm2-forecast-grid">
+        ${forecast
+          .map((f) => {
+            const hPct = f.count > 0 ? Math.max(14, Math.round((f.count / maxForecast) * 100)) : 4;
+            const isToday = f.offset === 0;
+            const canLaunch = isToday && f.count > 0;
+            return `
+              <button
+                type="button"
+                class="sm2-forecast-col ${canLaunch ? 'clickable' : ''}"
+                ${canLaunch ? 'data-launch-due-today="1"' : 'disabled'}
+                title="${f.label} (${f.key}): ${f.count} fällige Karte(n)${canLaunch ? ' — Klicken zum sofort Üben!' : ''}"
+              >
+                <span class="sm2-forecast-val">${f.count}</span>
+                <div class="sm2-forecast-bar-wrap">
+                  <div class="sm2-forecast-bar-fill ${isToday && f.count > 0 ? 'due-today' : ''}" style="height:${hPct}%"></div>
+                </div>
+                <span class="sm2-forecast-day">${escapeHtml(f.label)}</span>
+              </button>
+            `;
+          })
+          .join('')}
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <h3>Fortschritt nach CEFR-Level (Klick → Wortliste)</h3>
+      <div class="stats-breakdown-list">
+        ${CEFR_LEVELS.map((lvl) => {
+          const d = byLevel[lvl];
+          const p = d.total ? Math.round((d.mastered / d.total) * 100) : 0;
+          return `
+            <button type="button" class="stats-row-btn" data-jump-level="${lvl}">
+              <div class="stats-row-top">
+                <span><span class="cefr-badge level-${lvl}">${lvl}</span> · ${d.mastered} / ${d.total} gemeistert${d.learning ? ` · ${d.learning} am Lernen` : ''}</span>
+                <span class="muted">${p}%</span>
+              </div>
+              <div class="stats-row-bar"><div class="stats-row-fill" style="width:${p}%"></div></div>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <h3>Wortarten-Verteilung (Klick → Wortliste)</h3>
+      <div class="stats-breakdown-list">
+        ${Object.entries(byPos)
+          .filter(([, d]) => d.total > 0)
+          .map(([pos, d]) => {
+            const p = d.total ? Math.round((d.mastered / d.total) * 100) : 0;
+            return `
+              <button type="button" class="stats-row-btn" data-jump-pos="${escapeHtml(pos)}">
+                <div class="stats-row-top">
+                  <span>${escapeHtml(pos)} · ${d.mastered} / ${d.total} gemeistert</span>
+                  <span class="muted">${p}%</span>
+                </div>
+                <div class="stats-row-bar"><div class="stats-row-fill pos-fill" style="width:${p}%"></div></div>
+              </button>
+            `;
+          })
+          .join('')}
+      </div>
+    </div>
+
+    <p class="muted" style="font-size:0.76rem;margin:0;">
+      💾 Lokal gespeichert: ${cachedImgs} Merkbilder im Cache · ${customMnCount} eigene Eselsbrücken · ${state.customWords.length} eigene Vokabeln
+    </p>
+  `;
+
+  body.querySelector('[data-launch-due-today]')?.addEventListener('click', () => {
+    modal.classList.add('hidden');
+    ui.activeTab = 'daily';
+    document.getElementById('practice-due-btn')?.click();
+  });
+
+  body.querySelectorAll('[data-jump-level]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.activeTab = 'manager';
+      ui.managerLevel = btn.dataset.jumpLevel;
+      ui.managerPos = 'ALL';
+      ui.managerStatus = 'all';
+      ui.managerQuery = '';
+      ui.managerVisibleCount = 40;
+      document.getElementById('manager-search').value = '';
+      document.getElementById('manager-level-select').value = ui.managerLevel;
+      document.getElementById('manager-pos-select').value = 'ALL';
+      modal.classList.add('hidden');
+      renderAll();
+    });
+  });
+
+  body.querySelectorAll('[data-jump-pos]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.activeTab = 'manager';
+      ui.managerPos = btn.dataset.jumpPos;
+      ui.managerLevel = 'ALL';
+      ui.managerStatus = 'all';
+      ui.managerQuery = '';
+      ui.managerVisibleCount = 40;
+      document.getElementById('manager-search').value = '';
+      document.getElementById('manager-level-select').value = 'ALL';
+      document.getElementById('manager-pos-select').value = ui.managerPos;
+      modal.classList.add('hidden');
+      renderAll();
+    });
+  });
+
+  modal.classList.remove('hidden');
+}
+
+// ============================================================================
+// TAB 3: UNENDLICH TIEFE AKKORDEON-ORDNERSTRUKTUR + VOLLER EDITOR + LIVE-JSON
+// ============================================================================
+
+function renderFolders() {
+  const stage = document.getElementById('folder-tree-stage');
+  if (!stage) return;
+  const folders = getAllFolders();
+  const rootId = getRootFolderId(folders);
+  if (!ui.activeFolderId || !getFolderById(folders, ui.activeFolderId)) {
+    ui.activeFolderId = findDeepestFolderId(folders) || rootId;
+  }
+
+  renderRecursiveFolderTree({
+    container: stage,
+    folders,
+    activeFolderId: ui.activeFolderId,
+    vocabList: getAllVocab(),
+    progress: state.progress,
+    searchQuery: ui.folderSearchQuery || '',
+    callbacks: {
+      onToggleFolder: (folderId) => {
+        const cur = getFolderById(folders, folderId);
+        if (!cur) return;
+        // Echtes Auto-Collapse-Akkordeon: Klick auf bereits aktiven Ordner klappt auf Elternordner ein;
+        // Klick auf jeden anderen (z. B. Geschwister-)Ordner öffnet nur dessen Pfad und klappt alle Geschwister + Unterbäume ein!
+        if (ui.activeFolderId === folderId && cur.parentId) {
+          ui.activeFolderId = cur.parentId;
+        } else {
+          ui.activeFolderId = folderId;
+        }
+        renderFolders();
+      },
+      onSelectFolder: (folderId) => {
+        ui.activeFolderId = folderId;
+        renderFolders();
+      },
+      onTrainFolderDaily: (folderId) => {
+        state.settings.dailyFolderId = folderId;
+        state.settings.selectedLevels = [...CEFR_LEVELS];
+        ui.activeTab = 'daily';
+        ensureDailyDeck(true);
+        persistState();
+        renderAll();
+        showToast(`▶ Tages-Deck für „${getFolderById(folders, folderId)?.name || 'Ordner'}“ gestartet`);
+      },
+      onTrainFolderTriage: (folderId) => {
+        ui.triageFolderId = folderId;
+        ui.triageLevels = [...CEFR_LEVELS];
+        ui.activeTab = 'triage';
+        renderAll();
+        showToast(`⚡ Schnell-Check für „${getFolderById(folders, folderId)?.name || 'Ordner'}“ gestartet`);
+      },
+      onCreateSubfolder: (parentId) => openFolderActionModal('create', parentId),
+      onCreateWordInFolder: (folderId) => openVocabEditor(null, folderId),
+      onExportFolder: (folderId) => {
+        const target = getFolderById(folders, folderId);
+        const subtreeIds = getDescendantIds(folders, folderId);
+        const subtreeFolders = folders.filter((f) => subtreeIds.has(f.id));
+        const subtreeWords = getAllVocab().filter((w) => subtreeIds.has(resolveWordFolderId(w, folders)));
+        const payload = {
+          exportedAt: new Date().toISOString(),
+          folderPath: getFolderPathLabel(folders, folderId),
+          rootFolderId: folderId,
+          folders: subtreeFolders,
+          wordCount: subtreeWords.length,
+          words: subtreeWords.map((w) => ({
+            ...w,
+            progress: state.progress[w.id] || null,
+          })),
+        };
+        const slug = (target?.name || folderId).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `oxford5000-ordner-${slug || 'export'}-${subtreeWords.length}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast(`⬇ Ordner „${target?.name || folderId}“ (${subtreeWords.length} Vokabeln) als JSON exportiert`);
+      },
+      onRenameFolder: (folderId) => openFolderActionModal('rename', folderId),
+      onMoveFolder: (folderId) => openFolderActionModal('move', folderId),
+      onDeleteFolder: (folderId) => {
+        const curFolders = getAllFolders();
+        const curRootId = getRootFolderId(curFolders);
+        if (folderId === curRootId) return;
+        const target = getFolderById(curFolders, folderId);
+        if (!target) return;
+        const fallbackParent = target.parentId || curRootId;
+        // Unterordner & manuell zugewiesene Wörter sicher eine Ebene nach oben verschieben
+        for (const f of curFolders) {
+          if (f.parentId === folderId) {
+            const customMatch = (state.customFolders || []).find((cf) => cf.id === f.id);
+            if (customMatch) {
+              customMatch.parentId = fallbackParent;
+            } else {
+              if (!state.folderOverrides) state.folderOverrides = {};
+              state.folderOverrides[f.id] = {
+                ...(state.folderOverrides[f.id] || {}),
+                parentId: fallbackParent,
+              };
+            }
+          }
+        }
+        for (const [wid, ov] of Object.entries(state.wordOverrides || {})) {
+          if (ov?.folderId === folderId) ov.folderId = fallbackParent;
+        }
+        for (const cw of state.customWords || []) {
+          if (cw.folderId === folderId) cw.folderId = fallbackParent;
+        }
+        // Falls Basis-Wörter explizit in diesem gelöschten Ordner lagen, auf Elternordner umhängen
+        for (const bw of baseVocab) {
+          if (bw.folderId === folderId && !state.wordOverrides?.[bw.id]?.folderId) {
+            if (!state.wordOverrides) state.wordOverrides = {};
+            state.wordOverrides[bw.id] = {
+              ...(state.wordOverrides[bw.id] || {}),
+              folderId: fallbackParent,
+            };
+          }
+        }
+        state.customFolders = (state.customFolders || []).filter((f) => f.id !== folderId);
+        if (baseFolders.some((bf) => bf.id === folderId)) {
+          if (!Array.isArray(state.deletedFolderIds)) state.deletedFolderIds = [];
+          if (!state.deletedFolderIds.includes(folderId)) state.deletedFolderIds.push(folderId);
+        }
+        if (state.folderOverrides?.[folderId]) delete state.folderOverrides[folderId];
+        if (ui.activeFolderId === folderId) ui.activeFolderId = fallbackParent;
+        if (state.settings.dailyFolderId === folderId) state.settings.dailyFolderId = 'ALL';
+        persistState();
+        renderAll();
+        showToast(`🗑️ Ordner „${target.name}“ gelöscht (Inhalte nach oben verschoben)`);
+      },
+      onSpeakWord: (word) => handleSpeak(word),
+      onEditWord: (wordId) => openVocabEditor(wordId),
+      onDropWordIntoFolder: (wordId, targetFolderId) => {
+        if (!state.wordOverrides) state.wordOverrides = {};
+        state.wordOverrides[wordId] = {
+          ...(state.wordOverrides[wordId] || {}),
+          folderId: targetFolderId,
+        };
+        const w = getVocabById(wordId);
+        const f = getFolderById(getAllFolders(), targetFolderId);
+        persistState();
+        renderFolders();
+        showToast(`📁 „${w?.word || wordId}“ verschoben nach „${f?.name || targetFolderId}“`);
+      },
+    },
+  });
+}
+
+function openFolderActionModal(mode, targetId) {
+  const modal = document.getElementById('folder-action-modal');
+  const titleEl = document.getElementById('folder-modal-title');
+  const subEl = document.getElementById('folder-modal-subtitle');
+  const nameWrap = document.getElementById('fm-name-wrap');
+  const iconWrap = document.getElementById('fm-icon-wrap');
+  const parentWrap = document.getElementById('fm-parent-wrap');
+  const nameInp = document.getElementById('fm-name');
+  const iconInp = document.getElementById('fm-icon');
+  const parentSel = document.getElementById('fm-parent-select');
+  const folders = getAllFolders();
+  const target = getFolderById(folders, targetId);
+
+  document.getElementById('fm-mode').value = mode;
+  document.getElementById('fm-target-id').value = targetId;
+
+  if (mode === 'create') {
+    titleEl.textContent = '📁 Neuen Unterordner erstellen';
+    subEl.textContent = `Wird angelegt unter: ${getFolderPathLabel(folders, targetId)}`;
+    nameWrap.classList.remove('hidden');
+    iconWrap.classList.remove('hidden');
+    parentWrap.classList.add('hidden');
+    nameInp.value = '';
+    iconInp.value = '📁';
+  } else if (mode === 'rename') {
+    titleEl.textContent = '✏️ Ordner umbenennen';
+    subEl.textContent = getFolderPathLabel(folders, targetId);
+    nameWrap.classList.remove('hidden');
+    iconWrap.classList.remove('hidden');
+    parentWrap.classList.add('hidden');
+    nameInp.value = target?.name || '';
+    iconInp.value = target?.icon || '📁';
+  } else if (mode === 'move') {
+    titleEl.textContent = '⇄ Ordner verschieben';
+    subEl.textContent = `Verschiebe „${target?.name || ''}“ in einen neuen Elternordner`;
+    nameWrap.classList.add('hidden');
+    iconWrap.classList.add('hidden');
+    parentWrap.classList.remove('hidden');
+    const opts = buildFolderOptions(folders).filter((o) =>
+      canMoveFolder(folders, targetId, o.id)
+    );
+    parentSel.innerHTML = opts
+      .map(
+        (o) =>
+          `<option value="${escapeHtml(o.id)}" ${o.id === target?.parentId ? 'selected' : ''}>${escapeHtml(
+            o.indentLabel
+          )}</option>`
+      )
+      .join('');
+  }
+
+  modal.classList.remove('hidden');
+  if (mode !== 'move') nameInp.focus();
+}
+
+function openVocabEditor(wordId = null, presetFolderId = null) {
+  const modal = document.getElementById('vocab-editor-modal');
+  const existing = wordId ? getVocabById(wordId) : null;
+  const entry = existing ? state.progress[existing.id] : null;
+  const folders = getAllFolders();
+
+  document.getElementById('vocab-editor-title').textContent = existing
+    ? `✏️ Vokabel bearbeiten: ${existing.word}`
+    : '➕ Neue Vokabel anlegen (Manuell & KI-Co-Pilot)';
+  document.getElementById('ed-word-id').value = existing?.id || '';
+  document.getElementById('ed-word').value = existing?.word || '';
+  document.getElementById('ed-phonetic').value = existing?.phonetic || '';
+  document.getElementById('ed-pos').value = existing?.pos || 'Verb';
+  document.getElementById('ed-level').value = existing?.level || 'B2';
+  document.getElementById('ed-translation').value = existing?.translation || '';
+  document.getElementById('ed-status').value = entry?.status || 'new';
+  document.getElementById('ed-scope').value = entry?.vocabScope || 'passive';
+  document.getElementById('ed-example').value = existing?.example || '';
+  document.getElementById('ed-mnemonic').value =
+    (existing && state.customMnemonics?.[existing.id]) || existing?.mnemonic || '';
+  document.getElementById('ed-image-prompt').value = existing?.imagePrompt || '';
+  document.getElementById('ed-custom-img-url').value = existing?.customImageUrl || '';
+  document.getElementById('ed-custom-svg').value = '';
+  document.getElementById('ed-img-file').value = '';
+
+  const folderSel = document.getElementById('ed-folder');
+  const targetFolder = existing?.folderId || presetFolderId || ui.activeFolderId || getRootFolderId(folders);
+  folderSel.innerHTML = buildFolderOptions(folders)
+    .map(
+      (o) =>
+        `<option value="${escapeHtml(o.id)}" ${o.id === targetFolder ? 'selected' : ''}>${escapeHtml(
+          o.indentLabel
+        )}</option>`
+    )
+    .join('');
+
+  const previewEl = document.getElementById('ed-img-preview');
+  const previewUrl = existing?.customImageUrl || (existing && state.imageCache[existing.id]?.url) || '';
+  if (previewUrl) {
+    previewEl.innerHTML = `<img src="${escapeHtml(previewUrl)}" alt="Vorschau" />`;
+    previewEl.classList.remove('hidden');
+  } else {
+    previewEl.innerHTML = '';
+    previewEl.classList.add('hidden');
+  }
+
+  const logBox = document.getElementById('ed-review-log-box');
+  const logs = Array.isArray(entry?.reviewLog) ? entry.reviewLog : [];
+  if (logs.length > 0) {
+    logBox.classList.remove('hidden');
+    logBox.innerHTML = `<strong>📅 Spaced-Repetition-Verlauf (${logs.length} Abfragen):</strong><br />${logs
+      .slice(-6)
+      .reverse()
+      .map(
+        (r) =>
+          `${r.outcome === 'fail' ? '❌ Nochmal' : r.outcome === 'perfect' ? '🏆 Abgehakt' : '✅ OK'} · ${formatShortTimestamp(
+            r.at
+          )} (${escapeHtml(r.mode || 'card')})`
+      )
+      .join(' &nbsp;|&nbsp; ')}`;
+  } else {
+    logBox.classList.add('hidden');
+    logBox.innerHTML = '';
+  }
+
+  document.getElementById('ed-delete-word-btn').classList.toggle('hidden', !existing);
+  modal.classList.remove('hidden');
+  document.getElementById('ed-word').focus();
+}
+
+function openJsonEditor() {
+  const modal = document.getElementById('json-editor-modal');
+  const ta = document.getElementById('json-editor-textarea');
+  const statusEl = document.getElementById('json-status-msg');
+  const mergedFolders = getAllFolders();
+  const snapshot = {
+    meta: {
+      app: 'Oxford 5000 Transparent Trainer',
+      architecture: 'Hardcoded Engine + Softcoded JSON (data/folders.json & data/vocab.json) + localStorage ID-Merge',
+      exportedAt: new Date().toISOString(),
+      baseFolderCount: baseFolders.length,
+      baseVocabCount: baseVocab.length,
+      totalMergedFolders: mergedFolders.length,
+      totalMergedVocab: getAllVocab().length,
+    },
+    folders: mergedFolders,
+    customFolders: state.customFolders || [],
+    folderOverrides: state.folderOverrides || {},
+    deletedFolderIds: state.deletedFolderIds || [],
+    customWords: state.customWords || [],
+    wordOverrides: state.wordOverrides || {},
+    deletedWordIds: state.deletedWordIds || [],
+    customMnemonics: state.customMnemonics || {},
+    progress: state.progress || {},
+    streak: state.streak || {},
+    antiShelfHelp: antiShelfHelpController.getSnapshot(),
+    dopamineFeed: dopamineFeedController.getSnapshot(),
+    settings: {
+      ...state.settings,
+      // Sensible Keys im Editor-Vorschau-Text nicht versehentlich preisgeben, außer sie sind leer
+      geminiApiKey: state.settings.geminiApiKey ? '***SAVED***' : '',
+      openaiApiKey: state.settings.openaiApiKey ? '***SAVED***' : '',
+      anthropicApiKey: state.settings.anthropicApiKey ? '***SAVED***' : '',
+      elevenlabsApiKey: state.settings.elevenlabsApiKey ? '***SAVED***' : '',
+    },
+  };
+  ta.value = JSON.stringify(snapshot, null, 2);
+  if (statusEl) {
+    statusEl.textContent = `✓ Gültiges JSON · ${mergedFolders.length} Ordner (${baseFolders.length} Softcode) · ${Object.keys(state.progress || {}).length} Lernstände`;
+  }
+  modal.classList.remove('hidden');
+}
+
+// ============================================================================
+// RENDER ALL & EVENT WIRING
+// ============================================================================
+
+const abiturController = createAbiturController({
+  getSettings: () => state.settings,
+  getVocabStats: () => {
+    const vocab = getAllVocab();
+    const remainingAll = vocab.filter((w) => state.progress[w.id]?.status !== 'mastered').length;
+    const remainingB2C1 = vocab.filter(
+      (w) => (w.level === 'B2' || w.level === 'C1') && state.progress[w.id]?.status !== 'mastered'
+    ).length;
+    const today = getTodayKey();
+    const reviewedToday = state.streak?.todayDate === today ? state.streak.reviewedToday || 0 : 0;
+    const todayStart = new Date(`${today}T00:00:00`).getTime();
+    const triagedToday = (Array.isArray(state.recentTriage) ? state.recentTriage : []).filter(
+      (x) => (x.at || 0) >= todayStart
+    ).length;
+    return {
+      remainingAll,
+      remainingB2C1,
+      reviewedToday,
+      triagedToday,
+      dailyLimit: state.settings.dailyLimit || 10,
+    };
+  },
+  applyStudyPlan: ({ dailyLimit, levels }) => {
+    state.settings.dailyLimit = Math.max(5, Math.min(50, Number(dailyLimit) || 25));
+    state.settings.selectedLevels = levels?.length ? levels : ['B2', 'C1'];
+    ui.triageLevels = [...state.settings.selectedLevels];
+    ensureDailyDeck(true);
+    persistState();
+    renderAll();
+    showToast(
+      `🔥 Lernplan aktiv: ${state.settings.dailyLimit} Vokabeln/Tag (${state.settings.selectedLevels.join('/')})`
+    );
+  },
+  getVocabLookup: () => {
+    const map = new Map();
+    for (const w of getAllVocab()) {
+      if (w.level === 'B2' || w.level === 'C1') {
+        map.set(w.word.toLowerCase(), w);
+      }
+    }
+    return map;
+  },
+  queueVocabWord: (vocabWord) => {
+    const prev = state.progress[vocabWord.id];
+    state.progress[vocabWord.id] = {
+      ...(prev || { repetitions: 0, interval: 0, easeFactor: 2.5, timesSeen: 0 }),
+      status: 'learning',
+      lastReviewed: new Date().toISOString(),
+    };
+    if (state.dailyDeck && Array.isArray(state.dailyDeck.queue)) {
+      if (!state.dailyDeck.queue.includes(vocabWord.id)) {
+        state.dailyDeck.queue.unshift(vocabWord.id);
+        state.dailyDeck.totalInitial =
+          (state.dailyDeck.completedIds?.length || 0) + state.dailyDeck.queue.length;
+      }
+    }
+    persistState();
+    renderHeaderStats();
+    showToast(`📌 „${vocabWord.word}“ (${vocabWord.level}) ins Tages-Deck aufgenommen!`);
+  },
+  updateRouterStatus,
+  showToast,
+});
+
+const antiShelfHelpController = createAntiShelfHelpController({
+  getAllVocab,
+  getSettings: () => state.settings,
+  updateRouterStatus,
+  showToast,
+  onStatsChanged: () => renderHeaderStats(),
+});
+
+const dopamineFeedController = createDopamineFeedController({
+  getAllVocab,
+  getUserProgress: () => state.progress || {},
+  getSettings: () => state.settings,
+  updateRouterStatus,
+  showToast,
+});
+
+function collectUnifiedBackupSnapshot() {
+  let abiturProgress = null;
+  try {
+    const rawAbi = localStorage.getItem('oxford5000_abitur_progress_v1');
+    if (rawAbi) abiturProgress = JSON.parse(rawAbi);
+  } catch {
+    // ignore
+  }
+  return {
+    schemaVersion: 2,
+    exportedAt: new Date().toISOString(),
+    progress: state.progress,
+    customWords: state.customWords,
+    customMnemonics: state.customMnemonics || {},
+    recentTriage: state.recentTriage || [],
+    streak: state.streak,
+    abiturProgress,
+    antiShelfHelp: antiShelfHelpController.getSnapshot(),
+    dopamineFeed: dopamineFeedController.getSnapshot(),
+    dailyLoop: dailyLoopController.getSnapshot(),
+  };
+}
+
+function applyUnifiedBackupSnapshot(parsed, sourceLabel = 'Backup') {
+  if (!parsed || typeof parsed !== 'object') return;
+  if (parsed.progress && typeof parsed.progress === 'object') {
+    state.progress = { ...state.progress, ...parsed.progress };
+  }
+  if (Array.isArray(parsed.customWords)) {
+    const ids = new Set(state.customWords.map((w) => w.id));
+    for (const cw of parsed.customWords) {
+      if (cw?.id && !ids.has(cw.id)) state.customWords.push(cw);
+    }
+  }
+  if (parsed.customMnemonics && typeof parsed.customMnemonics === 'object') {
+    state.customMnemonics = {
+      ...(state.customMnemonics || {}),
+      ...parsed.customMnemonics,
+    };
+  }
+  if (Array.isArray(parsed.recentTriage)) {
+    state.recentTriage = parsed.recentTriage;
+  }
+  if (parsed.streak) state.streak = parsed.streak;
+  if (parsed.abiturProgress && typeof parsed.abiturProgress === 'object') {
+    localStorage.setItem('oxford5000_abitur_progress_v1', JSON.stringify(parsed.abiturProgress));
+    abiturController.reloadFromStorage();
+  }
+  if (parsed.antiShelfHelp && typeof parsed.antiShelfHelp === 'object') {
+    antiShelfHelpController.loadSnapshot(parsed.antiShelfHelp);
+  }
+  if (parsed.dopamineFeed && typeof parsed.dopamineFeed === 'object') {
+    dopamineFeedController.loadSnapshot(parsed.dopamineFeed);
+  }
+  if (parsed.dailyLoop && typeof parsed.dailyLoop === 'object') {
+    dailyLoopController.loadSnapshot(parsed.dailyLoop);
+  }
+  persistState();
+  ensureDailyDeck(true);
+  renderAll();
+  dailyLoopController.syncSamsungWidget();
+  updateRouterStatus('Lernstand erfolgreich wiederhergestellt', 1, [`Geladen aus ${sourceLabel}`]);
+}
+
+const backupSyncController = createBackupSyncController({
+  collectFullSnapshot: collectUnifiedBackupSnapshot,
+  applyFullSnapshot: applyUnifiedBackupSnapshot,
+  hasMeaningfulLocalProgress: () => {
+    const pCount = Object.keys(state.progress || {}).length;
+    const loopCount = dailyLoopController.getStats().optedInCount;
+    return pCount > 0 || loopCount > 0 || (state.customWords?.length || 0) > 0;
+  },
+  showToast,
+  updateRouterStatus,
+});
+
+const dailyLoopController = createDailyLoopController({
+  getAllVocab,
+  onSpeakWord: (text, lang) => {
+    if (typeof window !== 'undefined' && window.AndroidTTS?.speak) {
+      window.AndroidTTS.speak(String(text || ''), lang || 'en-GB');
+      return;
+    }
+    routeTTS(text, { ...state.settings, speechLang: lang || state.settings.speechLang }).catch(() => {});
+  },
+  onStartPodcast: (items) => {
+    vocabPodcastController.launchWithCustomItems(items);
+    ui.activeTab = 'podcast';
+    renderAll();
+  },
+  onGoToWordList: () => {
+    ui.activeTab = 'manager';
+    renderAll();
+  },
+  onAutoSaveBackup: (opts) => backupSyncController.saveLearningState(opts),
+  showToast,
+  onStateChanged: () => renderHeaderStats(),
+});
+
+const vocabPodcastController = createVocabPodcastController({
+  getAllVocab,
+  getUserProgress: () => state.progress || {},
+  getDailyLoopItems: () => dailyLoopController.getTodayLoopItems(),
+  getAllLoopItems: () => dailyLoopController.getOptedInItems(),
+  getSettings: () => state.settings,
+  onPodcastCompleted: () => dailyLoopController.markPodcastListened(),
+  showToast,
+});
+
+if (typeof window !== 'undefined') {
+  window.__openAppTab = (tabName) => {
+    const allowed = new Set(['daily', 'triage', 'folders', 'manager', 'loop', 'podcast', 'abitur', 'feed']);
+    if (allowed.has(tabName)) {
+      ui.activeTab = tabName;
+      stopAllAudio();
+      renderAll();
+    }
+  };
+}
+
+function renderAll() {
+  renderHeaderStats();
+  if (ui.activeTab !== 'abitur') {
+    abiturController.stop();
+  }
+  if (ui.activeTab !== 'daily' || ui.dailyEngineMode !== 'ash') {
+    antiShelfHelpController.stop();
+  }
+  if (ui.activeTab !== 'feed') {
+    dopamineFeedController.stop();
+  }
+  if (ui.activeTab !== 'podcast') {
+    vocabPodcastController.stop();
+  }
+  if (ui.activeTab !== 'daily') {
+    stopMicRecognition();
+  }
+  if (ui.activeTab === 'daily') {
+    const isAsh = ui.dailyEngineMode === 'ash';
+    const ashStage = document.getElementById('ash-stage');
+    const classicWrap = document.getElementById('classic-daily-wrap');
+    const ashBtn = document.getElementById('mode-ash-btn');
+    const classicBtn = document.getElementById('mode-classic-btn');
+    ashStage?.classList.toggle('hidden', !isAsh);
+    classicWrap?.classList.toggle('hidden', isAsh);
+    ashBtn?.classList.toggle('active', isAsh);
+    classicBtn?.classList.toggle('active', !isAsh);
+    if (isAsh) {
+      antiShelfHelpController.render(ashStage);
+    } else {
+      renderDailyControls();
+      renderDailyStage();
+    }
+  } else if (ui.activeTab === 'triage') {
+    renderTriage();
+  } else if (ui.activeTab === 'folders') {
+    renderFolders();
+  } else if (ui.activeTab === 'manager') {
+    renderManager();
+  } else if (ui.activeTab === 'loop') {
+    dailyLoopController.render(document.getElementById('loop-stage'));
+  } else if (ui.activeTab === 'podcast') {
+    vocabPodcastController.render(document.getElementById('podcast-stage'));
+  } else if (ui.activeTab === 'abitur') {
+    abiturController.render();
+  } else if (ui.activeTab === 'feed') {
+    dopamineFeedController.render(document.getElementById('feed-stage'));
+  }
+}
+
+function wireStaticEvents() {
+  // Navigation Tabs
+  document.getElementById('brand-btn').addEventListener('click', () => {
+    ui.activeTab = 'daily';
+    renderAll();
+  });
+  document.querySelectorAll('.nav-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.activeTab = btn.dataset.tab;
+      stopAllAudio();
+      renderAll();
+    });
+  });
+
+  document.getElementById('mode-ash-btn')?.addEventListener('click', () => {
+    ui.dailyEngineMode = 'ash';
+    renderAll();
+  });
+  document.getElementById('mode-classic-btn')?.addEventListener('click', () => {
+    ui.dailyEngineMode = 'classic';
+    renderAll();
+  });
+
+  // Theme Toggle
+  document.getElementById('theme-toggle').addEventListener('click', () => {
+    state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+    persistState();
+    renderHeaderStats();
+  });
+
+  // Fokus-Timer (Klick = Start/Pause, Doppelklick = Reset)
+  let timerSeconds = 0;
+  let timerInterval = null;
+  const timerBtn = document.getElementById('timer-toggle-btn');
+  const timerDisp = document.getElementById('timer-display');
+  const renderTimer = () => {
+    const mins = String(Math.floor(timerSeconds / 60)).padStart(2, '0');
+    const secs = String(timerSeconds % 60).padStart(2, '0');
+    if (timerDisp) timerDisp.textContent = `${mins}:${secs}`;
+  };
+  timerBtn?.addEventListener('click', () => {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+      timerBtn.classList.remove('running');
+    } else {
+      timerBtn.classList.add('running');
+      timerInterval = setInterval(() => {
+        timerSeconds++;
+        renderTimer();
+      }, 1000);
+    }
+  });
+  timerBtn?.addEventListener('dblclick', () => {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+      timerBtn.classList.remove('running');
+    }
+    timerSeconds = 0;
+    renderTimer();
+    showToast('⏱ Fokus-Timer zurückgesetzt');
+  });
+
+  // Router Trace Toggle & Live JSON Editor
+  document.getElementById('toggle-trace-btn').addEventListener('click', () => {
+    document.getElementById('router-trace-panel').classList.toggle('hidden');
+  });
+  document.getElementById('open-json-editor-btn')?.addEventListener('click', openJsonEditor);
+
+  // Globaler Mikrofon-Schieberegler OBEN (Hands-Free Durchjagen)
+  document.getElementById('global-mic-toggle')?.addEventListener('change', (e) => {
+    state.settings.micMode = e.target.checked;
+    ui.micTranscript = '';
+    ui.micVerdict = null;
+    persistState();
+    renderDailyControls();
+    renderDailyStage();
+    if (state.settings.micMode) {
+      showToast('🎙️ Mikrofon-Modus AN — sprich die Erklärung laut aus!');
+      startMicForActiveCard();
+    } else {
+      stopMicRecognition();
+      showToast('🎙️ Mikrofon-Modus AUS');
+    }
+  });
+
+  // Fällige SM-2 Karten gezielt üben
+  document.getElementById('practice-due-btn')?.addEventListener('click', () => {
+    const todayKey = getTodayKey();
+    const dueIds = fisherYatesShuffle(
+      getAllVocab()
+        .filter((w) => {
+          const p = state.progress[w.id];
+          return p?.status === 'learning' && p?.nextDueAt && p.nextDueAt <= todayKey;
+        })
+        .map((w) => w.id)
+    );
+    if (dueIds.length === 0) return;
+    state.dailyDeck = {
+      date: todayKey,
+      queue: dueIds,
+      completedIds: [],
+      reQueuedIds: [],
+      totalInitial: dueIds.length,
+      sessionStats: { again: 0, good: 0, perfect: 0 },
+    };
+    ui.isFlipped = false;
+    persistState();
+    renderAll();
+    showToast(`⏰ ${dueIds.length} heute fällige SM-2 Vokabel(n) gestartet`);
+  });
+
+  // Gezielt Aktiv-Wortschatz im Einsetz-Modus üben
+  document.getElementById('practice-active-btn')?.addEventListener('click', () => {
+    const activeIds = fisherYatesShuffle(
+      getAllVocab()
+        .filter((w) => state.progress[w.id]?.vocabScope === 'active')
+        .map((w) => w.id)
+    );
+    if (activeIds.length === 0) return;
+    state.settings.clozeMode = true;
+    state.settings.reverseDirection = false;
+    state.settings.listeningMode = false;
+    state.dailyDeck = {
+      date: getTodayKey(),
+      queue: activeIds,
+      completedIds: [],
+      reQueuedIds: [],
+      totalInitial: activeIds.length,
+      sessionStats: { again: 0, good: 0, perfect: 0 },
+    };
+    ui.isFlipped = false;
+    ui.clozeInput = '';
+    ui.clozeVerdict = null;
+    persistState();
+    renderAll();
+    showToast(`🎯 Aktiv-Wortschatz-Übung (${activeIds.length} Wörter im Einsetz-Modus) gestartet`);
+  });
+
+  // Daily Deck Controls
+  document.getElementById('practice-hard-btn')?.addEventListener('click', () => {
+    const hardIds = fisherYatesShuffle(
+      getAllVocab()
+        .filter(
+          (w) =>
+            (state.progress[w.id]?.timesAgain || 0) > 0 &&
+            state.progress[w.id]?.status !== 'mastered'
+        )
+        .map((w) => w.id)
+    );
+    if (hardIds.length === 0) return;
+    state.dailyDeck = {
+      date: getTodayKey(),
+      queue: hardIds,
+      completedIds: [],
+      reQueuedIds: [],
+      totalInitial: hardIds.length,
+      sessionStats: { again: 0, good: 0, perfect: 0 },
+    };
+    ui.isFlipped = false;
+    ui.showContextHint = false;
+    ui.showPromptDetails = false;
+    persistState();
+    renderAll();
+    showToast(
+      `🎯 Fokus-Runde mit ${
+        hardIds.length === 1 ? '1 schwierigen Vokabel' : `${hardIds.length} schwierigen Vokabeln`
+      } gestartet`
+    );
+  });
+  const toggleClozeMode = () => {
+    state.settings.clozeMode = !state.settings.clozeMode;
+    if (state.settings.clozeMode) {
+      state.settings.reverseDirection = false;
+      state.settings.listeningMode = false;
+    }
+    ui.isFlipped = false;
+    ui.clozeInput = '';
+    ui.clozeVerdict = null;
+    persistState();
+    renderDailyControls();
+    renderDailyStage();
+    showToast(
+      state.settings.clozeMode
+        ? '✍️ Satz-Einsetz-Modus aktiv — englisches Wort aktiv eintippen!'
+        : '✍️ Satz-Einsetz-Modus deaktiviert'
+    );
+  };
+  document.getElementById('quick-cloze-btn')?.addEventListener('click', toggleClozeMode);
+
+  const toggleDirectionMode = () => {
+    state.settings.reverseDirection = !state.settings.reverseDirection;
+    if (state.settings.reverseDirection) {
+      state.settings.listeningMode = false;
+      state.settings.clozeMode = false;
+      ui.listeningRevealed = false;
+    }
+    ui.isFlipped = false;
+    ui.showContextHint = false;
+    persistState();
+    renderDailyControls();
+    renderDailyStage();
+    showToast(
+      state.settings.reverseDirection
+        ? '🔄 Richtung: DE → EN (Englisch aktiv abrufen)'
+        : '🔄 Richtung: EN → DE (Standard)'
+    );
+  };
+  document.getElementById('quick-direction-btn')?.addEventListener('click', toggleDirectionMode);
+
+  const toggleListeningMode = () => {
+    state.settings.listeningMode = !state.settings.listeningMode;
+    if (state.settings.listeningMode) {
+      state.settings.reverseDirection = false;
+      state.settings.clozeMode = false;
+    }
+    ui.listeningRevealed = false;
+    persistState();
+    renderDailyControls();
+    renderDailyStage();
+    showToast(
+      state.settings.listeningMode
+        ? '🎧 Hör-Modus aktiviert — erst hören, dann aufdecken'
+        : '🎧 Hör-Modus deaktiviert'
+    );
+    if (state.settings.listeningMode && !ui.isFlipped && state.dailyDeck?.queue?.[0]) {
+      const cur = getVocabById(state.dailyDeck.queue[0]);
+      if (cur) handleSpeak(cur.word);
+    }
+  };
+  document.getElementById('quick-listening-btn')?.addEventListener('click', toggleListeningMode);
+  document.getElementById('quick-autoimg-btn')?.addEventListener('click', () => {
+    state.settings.autoLoadImage = !state.settings.autoLoadImage;
+    persistState();
+    renderDailyControls();
+  });
+  document.getElementById('toggle-filters-btn').addEventListener('click', () => {
+    document.getElementById('deck-filters-body').classList.toggle('hidden');
+  });
+  document.getElementById('reshuffle-btn').addEventListener('click', () => {
+    ensureDailyDeck(true);
+    renderAll();
+  });
+  document.getElementById('preset-b2c1')?.addEventListener('click', () => {
+    state.settings.selectedLevels = ['B2', 'C1'];
+    ensureDailyDeck(true);
+    renderAll();
+    showToast('🎓 Abitur-Fokus aktiv: nur B2 & C1');
+  });
+  document.getElementById('preset-b1b2').addEventListener('click', () => {
+    state.settings.selectedLevels = ['B1', 'B2'];
+    ensureDailyDeck(true);
+    renderAll();
+  });
+  document.getElementById('preset-all').addEventListener('click', () => {
+    state.settings.selectedLevels = [...CEFR_LEVELS];
+    ensureDailyDeck(true);
+    renderAll();
+  });
+
+  const handleLimitChange = (val) => {
+    state.settings.dailyLimit = Math.max(1, Math.min(50, Number(val) || 10));
+    ensureDailyDeck(true);
+    renderAll();
+  };
+  document.getElementById('daily-limit-num').addEventListener('change', (e) => {
+    handleLimitChange(e.target.value);
+  });
+  document.getElementById('daily-limit-slider').addEventListener('input', (e) => {
+    document.getElementById('daily-limit-num').value = e.target.value;
+  });
+  document.getElementById('daily-limit-slider').addEventListener('change', (e) => {
+    handleLimitChange(e.target.value);
+  });
+  document.getElementById('daily-prioritize-learning')?.addEventListener('change', (e) => {
+    state.settings.prioritizeLearning = e.target.checked;
+    ensureDailyDeck(true);
+    renderAll();
+  });
+  document.getElementById('daily-folder-filter')?.addEventListener('change', (e) => {
+    state.settings.dailyFolderId = e.target.value || 'ALL';
+    ensureDailyDeck(true);
+    renderAll();
+  });
+  document.getElementById('triage-folder-filter')?.addEventListener('change', (e) => {
+    ui.triageFolderId = e.target.value || 'ALL';
+    renderTriage();
+  });
+
+  // Folder Tree Tab Controls
+  document.getElementById('folder-search-input')?.addEventListener('input', (e) => {
+    ui.folderSearchQuery = e.target.value;
+    renderFolders();
+  });
+  document.getElementById('folders-new-word-btn')?.addEventListener('click', () => {
+    const folders = getAllFolders();
+    openVocabEditor(null, ui.activeFolderId || getRootFolderId(folders));
+  });
+  document.getElementById('folders-open-json-btn')?.addEventListener('click', openJsonEditor);
+  document.getElementById('folders-demo-deep-btn')?.addEventListener('click', () => {
+    const folders = getAllFolders();
+    const deep = findDeepestFolderId(folders) || getRootFolderId(folders);
+    ui.activeFolderId = deep;
+    renderFolders();
+    showToast(`🔎 Tiefster Beispielpfad geöffnet (${getFolderPathLabel(folders, deep)})`);
+  });
+  document.getElementById('folders-ai-sort-btn')?.addEventListener('click', async () => {
+    const folders = getAllFolders();
+    const rootId = getRootFolderId(folders);
+    const opts = buildFolderOptions(folders);
+    const vocab = getAllVocab();
+    // Sortiere benutzerdefinierte oder im Root liegende Wörter automatisch in thematische Unterordner
+    const candidates = vocab
+      .filter((w) => w.folderId === rootId || w.id.startsWith('custom-'))
+      .slice(0, 12);
+    if (candidates.length === 0) {
+      showToast('🤖 Alle Vokabeln sind bereits sauber in Themen-Unterordnern einsortiert!');
+      return;
+    }
+    let moved = 0;
+    for (const w of candidates) {
+      const fallback = inferDefaultFolderId(w, folders);
+      const res = await routeFolderSuggestion(w, opts, state.settings, fallback);
+      if (res.folderId && res.folderId !== w.folderId) {
+        if (!state.wordOverrides) state.wordOverrides = {};
+        state.wordOverrides[w.id] = { ...(state.wordOverrides[w.id] || {}), folderId: res.folderId };
+        moved++;
+      }
+      updateRouterStatus(res.badge, res.stage, res.trace);
+    }
+    persistState();
+    renderAll();
+    showToast(`🤖 KI-Auto-Sortieren: ${moved} Vokabel(n) in passende Themen-Ordner einsortiert`);
+  });
+
+  // Triage Controls
+  document.getElementById('triage-include-learning').addEventListener('change', (e) => {
+    ui.triageIncludeLearning = e.target.checked;
+    renderTriage();
+  });
+  document.getElementById('triage-preset-b2c1')?.addEventListener('click', () => {
+    ui.triageLevels = ['B2', 'C1'];
+    renderTriage();
+  });
+  document.getElementById('triage-preset-a1a2').addEventListener('click', () => {
+    ui.triageLevels = ['A1', 'A2'];
+    renderTriage();
+  });
+  document.getElementById('triage-preset-b1b2').addEventListener('click', () => {
+    ui.triageLevels = ['B1', 'B2'];
+    renderTriage();
+  });
+  document.getElementById('triage-preset-all').addEventListener('click', () => {
+    ui.triageLevels = [...CEFR_LEVELS];
+    renderTriage();
+  });
+  document.getElementById('triage-undo-btn').addEventListener('click', undoTriage);
+
+  // Manager Controls
+  document.getElementById('manager-search').addEventListener('input', (e) => {
+    ui.managerQuery = e.target.value;
+    ui.managerVisibleCount = 40;
+    renderManager();
+  });
+  document.getElementById('manager-search').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      ui.managerQuery = '';
+      ui.managerVisibleCount = 40;
+      e.target.value = '';
+      e.target.blur();
+      renderManager();
+    }
+  });
+  document.getElementById('filter-false-friends-btn')?.addEventListener('click', () => {
+    const isAlready = ui.managerQuery.trim().toLowerCase() === 'falscher freund';
+    ui.managerQuery = isAlready ? '' : 'Falscher Freund';
+    ui.managerVisibleCount = 40;
+    document.getElementById('manager-search').value = ui.managerQuery;
+    renderManager();
+  });
+  document.getElementById('clear-filters-btn')?.addEventListener('click', () => {
+    ui.managerQuery = '';
+    ui.managerStatus = 'all';
+    ui.managerLevel = 'ALL';
+    ui.managerPos = 'ALL';
+    ui.managerSort = 'default';
+    ui.managerVisibleCount = 40;
+    document.getElementById('manager-search').value = '';
+    document.getElementById('manager-level-select').value = 'ALL';
+    document.getElementById('manager-pos-select').value = 'ALL';
+    document.getElementById('manager-sort-select').value = 'default';
+    renderManager();
+  });
+  document.getElementById('random-word-btn')?.addEventListener('click', () => {
+    const pool = getAllVocab().filter((w) => state.progress[w.id]?.status !== 'mastered');
+    const source = pool.length > 0 ? pool : getAllVocab();
+    if (source.length === 0) return;
+    const pick = source[Math.floor(Math.random() * source.length)];
+    ui.managerQuery = pick.word;
+    ui.managerStatus = 'all';
+    ui.managerLevel = 'ALL';
+    ui.managerPos = 'ALL';
+    ui.managerVisibleCount = 40;
+    ui.expandedWordId = pick.id;
+    document.getElementById('manager-search').value = pick.word;
+    document.getElementById('manager-level-select').value = 'ALL';
+    document.getElementById('manager-pos-select').value = 'ALL';
+    renderManager();
+    showToast(`🎲 Zufallswort: ${pick.word} (${pick.level})`);
+  });
+  document.getElementById('train-filtered-btn')?.addEventListener('click', () => {
+    const ids = fisherYatesShuffle(ui.lastFilteredIds || []);
+    if (ids.length === 0) return;
+    state.dailyDeck = {
+      date: getTodayKey(),
+      queue: ids,
+      completedIds: [],
+      reQueuedIds: [],
+      totalInitial: ids.length,
+      sessionStats: { again: 0, good: 0, perfect: 0 },
+    };
+    ui.activeTab = 'daily';
+    ui.isFlipped = false;
+    ui.showContextHint = false;
+    ui.showPromptDetails = false;
+    persistState();
+    renderAll();
+    showToast(
+      `▶ Filter-Deck mit ${ids.length === 1 ? '1 Vokabel' : `${ids.length} Vokabeln`} gestartet`
+    );
+  });
+  document.getElementById('mark-filtered-active-btn')?.addEventListener('click', () => {
+    const ids = ui.lastFilteredIds || [];
+    if (ids.length === 0) return;
+    let changed = 0;
+    for (const id of ids) {
+      const prev = state.progress[id] || {
+        status: 'learning',
+        repetitions: 0,
+        interval: 0,
+        easeFactor: 2.5,
+        timesSeen: 0,
+        reviewLog: [],
+      };
+      if (prev.vocabScope !== 'active') {
+        state.progress[id] = { ...prev, vocabScope: 'active' };
+        changed++;
+      }
+    }
+    if (changed === 0) return;
+    persistState();
+    renderAll();
+    showToast(`🎯 ${changed} gefilterte Vokabel(n) in deinen Aktiv-Wortschatz übernommen!`);
+  });
+  document.getElementById('manager-level-select').addEventListener('change', (e) => {
+    ui.managerLevel = e.target.value;
+    ui.managerVisibleCount = 40;
+    renderManager();
+  });
+  document.getElementById('manager-pos-select').addEventListener('change', (e) => {
+    ui.managerPos = e.target.value;
+    ui.managerVisibleCount = 40;
+    renderManager();
+  });
+  document.getElementById('manager-sort-select').addEventListener('change', (e) => {
+    ui.managerSort = e.target.value;
+    ui.managerVisibleCount = 40;
+    renderManager();
+  });
+  document.getElementById('reset-mastered-btn').addEventListener('click', () => {
+    for (const [id, entry] of Object.entries(state.progress)) {
+      if (entry?.status === 'mastered') delete state.progress[id];
+    }
+    persistState();
+    ensureDailyDeck(false);
+    renderAll();
+  });
+
+  const addForm = document.getElementById('add-word-form');
+  document.getElementById('open-add-word-btn').addEventListener('click', () => {
+    addForm.classList.toggle('hidden');
+  });
+  document.getElementById('export-json-btn').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(getAllVocab(), null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `oxford5000-vocab-${getAllVocab().length}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`⬇ ${getAllVocab().length} Vokabeln als JSON exportiert`);
+  });
+
+  document.getElementById('export-csv-btn')?.addEventListener('click', () => {
+    const vocab = getAllVocab();
+    const q = ui.managerQuery.trim().toLowerCase();
+    const rows = vocab.filter((w) => {
+      const entry = state.progress[w.id];
+      const st = entry?.status || 'new';
+      if (ui.managerStatus === 'hard') {
+        if (!((entry?.timesAgain || 0) > 0 && st !== 'mastered')) return false;
+      } else if (ui.managerStatus === 'active') {
+        if (entry?.vocabScope !== 'active') return false;
+      } else if (ui.managerStatus !== 'all' && st !== ui.managerStatus) return false;
+      if (ui.managerLevel !== 'ALL' && w.level !== ui.managerLevel) return false;
+      if (ui.managerPos !== 'ALL' && w.pos !== ui.managerPos) return false;
+      if (!q) return true;
+      return (
+        w.word.toLowerCase().includes(q) ||
+        w.translation.toLowerCase().includes(q) ||
+        (w.example || '').toLowerCase().includes(q)
+      );
+    });
+    const csvEsc = (v) => `"${String(v || '').replace(/"/g, '""')}"`;
+    const header = ['Word', 'Phonetic', 'Level', 'POS', 'Scope', 'Translation', 'Example', 'Mnemonic'].join(',');
+    const body = rows
+      .map((w) =>
+        [
+          w.word,
+          w.phonetic,
+          w.level,
+          w.pos,
+          state.progress[w.id]?.vocabScope === 'active' ? 'Aktiv' : 'Passiv',
+          w.translation,
+          w.example,
+          state.customMnemonics?.[w.id] || w.mnemonic,
+        ]
+          .map(csvEsc)
+          .join(',')
+      )
+      .join('\n');
+    const blob = new Blob(['\uFEFF' + header + '\n' + body], {
+      type: 'text/csv;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `oxford5000-export-${rows.length}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`📄 ${rows.length} Vokabeln als Anki/Excel-CSV exportiert`);
+  });
+  const importFileInput = document.getElementById('import-json-file');
+  document.getElementById('import-json-btn').addEventListener('click', () => {
+    importFileInput.click();
+  });
+  importFileInput.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!Array.isArray(parsed)) throw new Error('JSON muss ein Array sein.');
+      const existing = new Set(getAllVocab().map((w) => w.word.toLowerCase()));
+      let added = 0;
+      for (const item of parsed) {
+        if (!item?.word || !item?.translation) continue;
+        const key = String(item.word).trim().toLowerCase();
+        if (existing.has(key)) continue;
+        existing.add(key);
+        state.customWords.push({
+          id: item.id || `imp-${Date.now()}-${added}`,
+          word: String(item.word).trim(),
+          phonetic: item.phonetic || '',
+          pos: item.pos || 'Nomen',
+          level: CEFR_LEVELS.includes(item.level) ? item.level : 'B1',
+          translation: String(item.translation).trim(),
+          example: item.example || '',
+          mnemonic: item.mnemonic || '',
+          imagePrompt: item.imagePrompt || '',
+        });
+        added++;
+      }
+      persistState();
+      updateRouterStatus(`JSON Import: ${added} neue Vokabel(n) geladen`, 1, [
+        `Importiert aus ${file.name}: +${added} Wörter`,
+      ]);
+      renderAll();
+    } catch (err) {
+      updateRouterStatus(`Import-Fehler: ${err.message}`, 3, [err.message]);
+    } finally {
+      e.target.value = '';
+    }
+  });
+  document.getElementById('cancel-add-word-btn').addEventListener('click', () => {
+    addForm.classList.add('hidden');
+  });
+  addForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const word = document.getElementById('new-word').value.trim();
+    const translation = document.getElementById('new-translation').value.trim();
+    if (!word || !translation) return;
+
+    state.customWords.push({
+      id: `custom-${Date.now()}`,
+      word,
+      phonetic: '',
+      pos: document.getElementById('new-pos').value,
+      level: document.getElementById('new-level').value,
+      translation,
+      example:
+        document.getElementById('new-example').value.trim() ||
+        `Example sentence using "${word}".`,
+      mnemonic: document.getElementById('new-mnemonic').value.trim(),
+      imagePrompt: document.getElementById('new-image-prompt').value.trim(),
+    });
+    addForm.reset();
+    addForm.classList.add('hidden');
+    persistState();
+    renderAll();
+  });
+
+  // Vocab Editor Modal, JSON Editor Modal & Folder Action Modal
+  const vocabEditorModal = document.getElementById('vocab-editor-modal');
+  const jsonEditorModal = document.getElementById('json-editor-modal');
+  const folderActionModal = document.getElementById('folder-action-modal');
+
+  const closeVocabEditor = () => vocabEditorModal?.classList.add('hidden');
+  document.getElementById('close-vocab-editor-btn')?.addEventListener('click', closeVocabEditor);
+  document.getElementById('cancel-vocab-editor-btn')?.addEventListener('click', closeVocabEditor);
+  vocabEditorModal?.addEventListener('click', (e) => {
+    if (e.target === vocabEditorModal) closeVocabEditor();
+  });
+
+  const setEditorImagePreview = (url) => {
+    const p = document.getElementById('ed-img-preview');
+    if (!p) return;
+    if (url) {
+      p.innerHTML = `<img src="${escapeHtml(url)}" alt="Bildvorschau" />`;
+      p.classList.remove('hidden');
+    } else {
+      p.innerHTML = '';
+      p.classList.add('hidden');
+    }
+  };
+
+  document.getElementById('ed-custom-img-url')?.addEventListener('input', (e) => {
+    setEditorImagePreview(e.target.value.trim());
+  });
+  // Clipboard Paste Support für Screenshots/Bilder direkt im Editor!
+  vocabEditorModal?.addEventListener('paste', (e) => {
+    const items = e.clipboardData?.items || [];
+    for (const item of items) {
+      if (item.type?.startsWith('image/')) {
+        const blob = item.getAsFile();
+        if (!blob) continue;
+        const reader = new FileReader();
+        reader.onload = () => {
+          document.getElementById('ed-custom-img-url').value = String(reader.result || '');
+          setEditorImagePreview(String(reader.result || ''));
+          showToast('📋 Bild aus Zwischenablage übernommen!');
+        };
+        reader.readAsDataURL(blob);
+        break;
+      }
+    }
+  });
+  document.getElementById('ed-img-file')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      document.getElementById('ed-custom-img-url').value = String(reader.result || '');
+      setEditorImagePreview(String(reader.result || ''));
+      showToast(`🖼️ Datei „${file.name}“ geladen`);
+    };
+    reader.readAsDataURL(file);
+  });
+  document.getElementById('ed-custom-svg')?.addEventListener('input', (e) => {
+    const raw = e.target.value.trim();
+    if (raw.startsWith('<svg') && raw.includes('</svg>')) {
+      const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(raw)}`;
+      document.getElementById('ed-custom-img-url').value = dataUrl;
+      setEditorImagePreview(dataUrl);
+    }
+  });
+
+  // KI-Co-Pilot Buttons im Vokabel-Editor (schreiben direkt in editierbare Felder!)
+  document.getElementById('ed-ai-mnemonic-btn')?.addEventListener('click', async () => {
+    const draftVocab = {
+      word: document.getElementById('ed-word').value.trim() || 'word',
+      pos: document.getElementById('ed-pos').value,
+      level: document.getElementById('ed-level').value,
+      translation: document.getElementById('ed-translation').value.trim() || 'Bedeutung',
+      example: document.getElementById('ed-example').value.trim(),
+      mnemonic: document.getElementById('ed-mnemonic').value.trim(),
+    };
+    const res = await routeMnemonicExplanation(draftVocab, state.settings);
+    document.getElementById('ed-mnemonic').value = res.text;
+    updateRouterStatus(res.badge, res.stage, res.trace);
+    showToast(`✨ ${res.badge} in das Feld eingefügt`);
+  });
+
+  document.getElementById('ed-ai-folder-btn')?.addEventListener('click', async () => {
+    const folders = getAllFolders();
+    const draftVocab = {
+      word: document.getElementById('ed-word').value.trim(),
+      pos: document.getElementById('ed-pos').value,
+      level: document.getElementById('ed-level').value,
+      translation: document.getElementById('ed-translation').value.trim(),
+      example: document.getElementById('ed-example').value.trim(),
+    };
+    const fallback = inferDefaultFolderId(draftVocab, folders);
+    const res = await routeFolderSuggestion(draftVocab, buildFolderOptions(folders), state.settings, fallback);
+    if (res.folderId) {
+      document.getElementById('ed-folder').value = res.folderId;
+      updateRouterStatus(res.badge, res.stage, res.trace);
+      showToast(`📁 Vorschlag: ${getFolderPathLabel(folders, res.folderId)}`);
+    }
+  });
+
+  document.getElementById('ed-ai-image-btn')?.addEventListener('click', async () => {
+    const draftVocab = {
+      word: document.getElementById('ed-word').value.trim() || 'concept',
+      translation: document.getElementById('ed-translation').value.trim() || 'Konzept',
+      example: document.getElementById('ed-example').value.trim(),
+      mnemonic: document.getElementById('ed-mnemonic').value.trim(),
+      imagePrompt: document.getElementById('ed-image-prompt').value.trim(),
+    };
+    showToast('🎨 KI-Merkbild wird generiert…');
+    const res = await routeImage(draftVocab, state.settings);
+    document.getElementById('ed-image-prompt').value = res.prompt;
+    document.getElementById('ed-custom-img-url').value = res.url;
+    setEditorImagePreview(res.url);
+    updateRouterStatus(res.badge, res.stage, res.trace);
+    showToast(`🎨 ${res.badge}`);
+  });
+
+  document.getElementById('ed-delete-word-btn')?.addEventListener('click', () => {
+    const id = document.getElementById('ed-word-id').value;
+    if (!id) return;
+    if (!Array.isArray(state.deletedWordIds)) state.deletedWordIds = [];
+    if (!state.deletedWordIds.includes(id)) state.deletedWordIds.push(id);
+    state.customWords = (state.customWords || []).filter((w) => w.id !== id);
+    syncDeckAfterRemoval(id);
+    persistState();
+    closeVocabEditor();
+    renderAll();
+    showToast('🗑️ Vokabel gelöscht');
+  });
+
+  document.getElementById('vocab-editor-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const existingId = document.getElementById('ed-word-id').value.trim();
+    const payload = {
+      word: document.getElementById('ed-word').value.trim(),
+      phonetic: document.getElementById('ed-phonetic').value.trim(),
+      pos: document.getElementById('ed-pos').value,
+      level: document.getElementById('ed-level').value,
+      translation: document.getElementById('ed-translation').value.trim(),
+      folderId: document.getElementById('ed-folder').value || getRootFolderId(getAllFolders()),
+      example: document.getElementById('ed-example').value.trim(),
+      mnemonic: document.getElementById('ed-mnemonic').value.trim(),
+      imagePrompt: document.getElementById('ed-image-prompt').value.trim(),
+      customImageUrl: document.getElementById('ed-custom-img-url').value.trim(),
+    };
+    if (!payload.word || !payload.translation) return;
+
+    const targetId = existingId || `custom-${Date.now()}`;
+    if (existingId) {
+      if (!state.wordOverrides) state.wordOverrides = {};
+      state.wordOverrides[existingId] = { ...(state.wordOverrides[existingId] || {}), ...payload };
+      if (state.customMnemonics && payload.mnemonic) {
+        state.customMnemonics[existingId] = payload.mnemonic;
+      }
+    } else {
+      state.customWords.push({
+        id: targetId,
+        ...payload,
+        example: payload.example || `Example sentence using "${payload.word}".`,
+      });
+    }
+
+    const chosenStatus = document.getElementById('ed-status').value;
+    const chosenScope = document.getElementById('ed-scope').value;
+    const prevP = state.progress[targetId] || {
+      repetitions: 0,
+      interval: 0,
+      easeFactor: 2.5,
+      timesSeen: 0,
+      reviewLog: [],
+    };
+    if (chosenStatus === 'new' && chosenScope === 'passive' && !prevP.reviewLog?.length) {
+      delete state.progress[targetId];
+    } else {
+      state.progress[targetId] = {
+        ...prevP,
+        status: chosenStatus,
+        vocabScope: chosenScope,
+        lastReviewed: new Date().toISOString(),
+      };
+      if (chosenStatus === 'mastered') syncDeckAfterRemoval(targetId);
+    }
+
+    persistState();
+    closeVocabEditor();
+    renderAll();
+    showToast(`💾 „${payload.word}“ gespeichert`);
+  });
+
+  // Live JSON Editor Modal Events
+  const closeJsonEditor = () => jsonEditorModal?.classList.add('hidden');
+  document.getElementById('close-json-editor-btn')?.addEventListener('click', closeJsonEditor);
+  document.getElementById('close-json-editor-footer-btn')?.addEventListener('click', closeJsonEditor);
+  jsonEditorModal?.addEventListener('click', (e) => {
+    if (e.target === jsonEditorModal) closeJsonEditor();
+  });
+  document.getElementById('json-format-btn')?.addEventListener('click', () => {
+    const ta = document.getElementById('json-editor-textarea');
+    const stEl = document.getElementById('json-status-msg');
+    try {
+      ta.value = JSON.stringify(JSON.parse(ta.value), null, 2);
+      if (stEl) stEl.textContent = '✓ Formatiert & valide';
+    } catch (err) {
+      if (stEl) stEl.textContent = `✗ Syntaxfehler: ${err.message}`;
+    }
+  });
+  document.getElementById('json-copy-btn')?.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(document.getElementById('json-editor-textarea').value);
+      showToast('📋 JSON in Zwischenablage kopiert');
+    } catch {
+      showToast('⚠️ Kopieren im Browser blockiert');
+    }
+  });
+  document.getElementById('json-download-btn')?.addEventListener('click', () => {
+    const raw = document.getElementById('json-editor-textarea').value;
+    const blob = new Blob([raw], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `oxford5000-full-transparent-state-${getTodayKey()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('⬇ Vollständiges JSON exportiert');
+  });
+  document.getElementById('json-apply-btn')?.addEventListener('click', () => {
+    const ta = document.getElementById('json-editor-textarea');
+    const stEl = document.getElementById('json-status-msg');
+    try {
+      const parsed = JSON.parse(ta.value);
+      if (Array.isArray(parsed.folders) && parsed.folders.length > 0) {
+        applyFoldersSnapshotFromJson(parsed.folders);
+      } else {
+        if (Array.isArray(parsed.customFolders)) state.customFolders = parsed.customFolders;
+        if (parsed.folderOverrides && typeof parsed.folderOverrides === 'object') {
+          state.folderOverrides = parsed.folderOverrides;
+        }
+        if (Array.isArray(parsed.deletedFolderIds)) state.deletedFolderIds = parsed.deletedFolderIds;
+      }
+      if (Array.isArray(parsed.customWords)) state.customWords = parsed.customWords;
+      if (parsed.wordOverrides && typeof parsed.wordOverrides === 'object') {
+        state.wordOverrides = parsed.wordOverrides;
+      }
+      if (Array.isArray(parsed.deletedWordIds)) state.deletedWordIds = parsed.deletedWordIds;
+      if (parsed.customMnemonics && typeof parsed.customMnemonics === 'object') {
+        state.customMnemonics = parsed.customMnemonics;
+      }
+      if (parsed.progress && typeof parsed.progress === 'object') state.progress = parsed.progress;
+      if (parsed.streak && typeof parsed.streak === 'object') state.streak = parsed.streak;
+      if (parsed.settings && typeof parsed.settings === 'object') {
+        const cleanSet = { ...parsed.settings };
+        for (const k of ['geminiApiKey', 'openaiApiKey', 'anthropicApiKey', 'elevenlabsApiKey']) {
+          if (cleanSet[k] === '***SAVED***') cleanSet[k] = state.settings[k] || '';
+        }
+        state.settings = { ...softcodeDefaultSettings, ...cleanSet };
+      }
+      persistState();
+      ensureDailyDeck(false);
+      closeJsonEditor();
+      renderAll();
+      showToast('✓ Live-JSON validiert und sofort übernommen!');
+    } catch (err) {
+      if (stEl) stEl.textContent = `✗ Ungültiges JSON: ${err.message}`;
+    }
+  });
+
+  // Folder Action Modal (Erstellen / Umbenennen / Verschieben)
+  const closeFolderModal = () => folderActionModal?.classList.add('hidden');
+  document.getElementById('close-folder-modal-btn')?.addEventListener('click', closeFolderModal);
+  document.getElementById('cancel-folder-modal-btn')?.addEventListener('click', closeFolderModal);
+  folderActionModal?.addEventListener('click', (e) => {
+    if (e.target === folderActionModal) closeFolderModal();
+  });
+  document.getElementById('folder-action-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const mode = document.getElementById('fm-mode').value;
+    const targetId = document.getElementById('fm-target-id').value;
+    const name = document.getElementById('fm-name').value.trim();
+    const icon = document.getElementById('fm-icon').value.trim() || '📁';
+    const folders = getAllFolders();
+    const rootId = getRootFolderId(folders);
+
+    if (mode === 'create') {
+      if (!name) return;
+      const newId = `f-custom-${Date.now()}`;
+      if (!Array.isArray(state.customFolders)) state.customFolders = [];
+      state.customFolders.push({ id: newId, name, parentId: targetId || rootId, icon });
+      ui.activeFolderId = newId;
+      showToast(`📁 Unterordner „${name}“ erstellt`);
+    } else if (mode === 'rename') {
+      if (!name) return;
+      const customTarget = (state.customFolders || []).find((cf) => cf.id === targetId);
+      if (customTarget) {
+        customTarget.name = name;
+        customTarget.icon = icon;
+      } else if (getFolderById(folders, targetId)) {
+        if (!state.folderOverrides) state.folderOverrides = {};
+        state.folderOverrides[targetId] = {
+          ...(state.folderOverrides[targetId] || {}),
+          name,
+          icon,
+        };
+      }
+      showToast(`✏️ Ordner umbenannt in „${name}“`);
+    } else if (mode === 'move') {
+      const newParent = document.getElementById('fm-parent-select').value;
+      const f = getFolderById(folders, targetId);
+      if (f && canMoveFolder(folders, targetId, newParent)) {
+        const customTarget = (state.customFolders || []).find((cf) => cf.id === targetId);
+        if (customTarget) {
+          customTarget.parentId = newParent;
+        } else {
+          if (!state.folderOverrides) state.folderOverrides = {};
+          state.folderOverrides[targetId] = {
+            ...(state.folderOverrides[targetId] || {}),
+            parentId: newParent,
+          };
+        }
+        ui.activeFolderId = targetId;
+        showToast(`⇄ Ordner „${f.name}“ verschoben`);
+      }
+    }
+    persistState();
+    closeFolderModal();
+    renderAll();
+  });
+
+  // Settings Modal, Shortcuts Modal & Stats Modal
+  const modal = document.getElementById('settings-modal');
+  const shortcutsModal = document.getElementById('shortcuts-modal');
+  const statsModal = document.getElementById('stats-modal');
+  document.getElementById('mastery-chip')?.addEventListener('click', openStatsModal);
+  document.getElementById('close-stats-btn')?.addEventListener('click', () => {
+    statsModal?.classList.add('hidden');
+  });
+  statsModal?.addEventListener('click', (e) => {
+    if (e.target === statsModal) statsModal.classList.add('hidden');
+  });
+  document.getElementById('open-shortcuts-btn')?.addEventListener('click', () => {
+    shortcutsModal?.classList.remove('hidden');
+  });
+  document.getElementById('close-shortcuts-btn')?.addEventListener('click', () => {
+    shortcutsModal?.classList.add('hidden');
+  });
+  shortcutsModal?.addEventListener('click', (e) => {
+    if (e.target === shortcutsModal) shortcutsModal.classList.add('hidden');
+  });
+  document.getElementById('settings-btn').addEventListener('click', openSettingsModal);
+  document.getElementById('close-settings-btn').addEventListener('click', () => {
+    modal.classList.add('hidden');
+  });
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) modal.classList.add('hidden');
+  });
+  document.getElementById('setting-speech-rate').addEventListener('input', (e) => {
+    document.getElementById('speech-rate-val').textContent = `${Number(e.target.value).toFixed(2)}×`;
+  });
+  document.getElementById('setting-speech-lang')?.addEventListener('change', (e) => {
+    populateEnglishVoiceSelect(e.target.value);
+  });
+  document.getElementById('test-voice-btn')?.addEventListener('click', async () => {
+    const tempSettings = {
+      ...state.settings,
+      speechLang: document.getElementById('setting-speech-lang').value,
+      speechRate: Number(document.getElementById('setting-speech-rate').value) || 0.95,
+      preferredVoiceName: document.getElementById('setting-voice-name')?.value || '',
+      simulateFailure: document.getElementById('setting-simulate').value,
+    };
+    const res = await routeTTS(
+      'Good afternoon. This is a clear English pronunciation test for your Oxford vocabulary trainer.',
+      tempSettings
+    );
+    updateRouterStatus(res.badge, res.stage, res.trace);
+    showToast(`🔊 ${res.badge}`);
+  });
+  abiturController.init();
+  document.getElementById('save-settings-btn').addEventListener('click', () => {
+    saveSettingsFromModal();
+    modal.classList.add('hidden');
+  });
+  document.getElementById('run-fallback-test-btn').addEventListener('click', runFallbackDiagnostics);
+
+  document.getElementById('quick-save-progress-btn')?.addEventListener('click', () => {
+    backupSyncController.saveLearningState({ silent: false, downloadInBrowser: true });
+  });
+
+  document.getElementById('add-filtered-loop-btn')?.addEventListener('click', () => {
+    const ids = (ui.lastFilteredIds || []).filter((id) => !dailyLoopController.isOptedIn(id)).slice(0, 30);
+    dailyLoopController.bulkAddToLoop(ids);
+    renderManager();
+    renderHeaderStats();
+  });
+
+  document.getElementById('export-progress-btn').addEventListener('click', () => {
+    backupSyncController.saveLearningState({ silent: false, downloadInBrowser: true });
+  });
+
+  const progressFileInput = document.getElementById('import-progress-file');
+  document.getElementById('import-progress-btn').addEventListener('click', () => {
+    backupSyncController.triggerLoadFromBackup(progressFileInput);
+  });
+  progressFileInput.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      applyUnifiedBackupSnapshot(parsed, file.name);
+      showToast('📂 Backup inkl. Daily Loop & Abitur-Katalog wiederhergestellt');
+    } catch (err) {
+      updateRouterStatus(`Backup-Fehler: ${err.message}`, 3, [err.message]);
+    } finally {
+      e.target.value = '';
+    }
+  });
+
+  document.getElementById('clear-img-cache-btn').addEventListener('click', () => {
+    state.imageCache = {};
+    persistState();
+    renderAll();
+  });
+  document.getElementById('reset-all-btn').addEventListener('click', () => {
+    const keepSettings = { ...state.settings };
+    const keepCustom = [...state.customWords];
+    state = getFreshState();
+    state.settings = keepSettings;
+    state.customWords = keepCustom;
+    ui.triageHistory = [];
+    ensureDailyDeck(true);
+    persistState();
+    renderAll();
+    modal.classList.add('hidden');
+  });
+
+  // Global Keyboard Shortcuts
+  window.addEventListener('keydown', (e) => {
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (!modal.classList.contains('hidden')) {
+      if (e.key === 'Escape') modal.classList.add('hidden');
+      return;
+    }
+    if (shortcutsModal && !shortcutsModal.classList.contains('hidden')) {
+      if (e.key === 'Escape' || e.key === '?') {
+        e.preventDefault();
+        shortcutsModal.classList.add('hidden');
+      }
+      return;
+    }
+    if (vocabEditorModal && !vocabEditorModal.classList.contains('hidden')) {
+      if (e.key === 'Escape') closeVocabEditor();
+      return;
+    }
+    if (jsonEditorModal && !jsonEditorModal.classList.contains('hidden')) {
+      if (e.key === 'Escape') closeJsonEditor();
+      return;
+    }
+    if (folderActionModal && !folderActionModal.classList.contains('hidden')) {
+      if (e.key === 'Escape') closeFolderModal();
+      return;
+    }
+    if (statsModal && !statsModal.classList.contains('hidden')) {
+      if (e.key === 'Escape' || e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        statsModal.classList.add('hidden');
+      }
+      return;
+    }
+    if (e.key === '?') {
+      e.preventDefault();
+      shortcutsModal?.classList.remove('hidden');
+      return;
+    }
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      openStatsModal();
+      return;
+    }
+    if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.code === 'Digit1') {
+        e.preventDefault();
+        ui.activeTab = 'daily';
+        stopAllAudio();
+        renderAll();
+        return;
+      }
+      if (e.code === 'Digit2') {
+        e.preventDefault();
+        ui.activeTab = 'triage';
+        stopAllAudio();
+        renderAll();
+        return;
+      }
+      if (e.code === 'Digit3') {
+        e.preventDefault();
+        ui.activeTab = 'folders';
+        stopAllAudio();
+        renderAll();
+        return;
+      }
+      if (e.code === 'Digit4') {
+        e.preventDefault();
+        ui.activeTab = 'manager';
+        stopAllAudio();
+        renderAll();
+        return;
+      }
+      if (e.code === 'Digit5') {
+        e.preventDefault();
+        ui.activeTab = 'abitur';
+        stopAllAudio();
+        renderAll();
+        return;
+      }
+      if (e.code === 'Digit6') {
+        e.preventDefault();
+        ui.activeTab = 'feed';
+        stopAllAudio();
+        renderAll();
+        return;
+      }
+    }
+
+    if (ui.activeTab === 'manager' && e.key === '/') {
+      e.preventDefault();
+      document.getElementById('manager-search')?.focus();
+      return;
+    }
+
+    if (ui.activeTab === 'triage') {
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        executeTriageDecision('mastered');
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        executeTriageDecision('learning');
+      } else if (e.code === 'Space') {
+        e.preventDefault();
+        ui.triagePeek = !ui.triagePeek;
+        renderTriage();
+      } else if (e.key.toLowerCase() === 'a') {
+        const w = getTriageQueue()[0];
+        if (w) handleSpeak(w.word);
+      } else if (e.key.toLowerCase() === 'z') {
+        undoTriage();
+      }
+      return;
+    }
+
+    if (ui.activeTab === 'daily' && ui.dailyEngineMode === 'classic') {
+      const id = state.dailyDeck?.queue?.[0];
+      const w = id ? getVocabById(id) : null;
+      if (!w) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        ui.isFlipped = !ui.isFlipped;
+        renderDailyStage();
+        if (ui.isFlipped && state.settings.autoLoadImage && !state.imageCache[w.id]) {
+          handleLoadVisual(w, false);
+        }
+      } else if (e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        handleSpeak(w.word);
+      } else if (e.key.toLowerCase() === 'r' && ui.isFlipped && w.example) {
+        e.preventDefault();
+        handleSpeak(w.example);
+      } else if (e.key.toLowerCase() === 'c' && !ui.isFlipped) {
+        e.preventDefault();
+        ui.showContextHint = !ui.showContextHint;
+        renderDailyStage();
+      } else if (e.key.toLowerCase() === 'h') {
+        e.preventDefault();
+        toggleListeningMode();
+      } else if (e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        toggleDirectionMode();
+      } else if (e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        toggleClozeMode();
+      } else if (e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        const micToggle = document.getElementById('global-mic-toggle');
+        if (micToggle) {
+          micToggle.checked = !micToggle.checked;
+          micToggle.dispatchEvent(new Event('change'));
+        }
+      } else if (e.key.toLowerCase() === 'i' && ui.isFlipped) {
+        e.preventDefault();
+        handleLoadVisual(w, !!state.imageCache[w.id]);
+      } else if (ui.isFlipped && e.key === '1') {
+        e.preventDefault();
+        rateDailyCard(w.id, 'again');
+      } else if (ui.isFlipped && e.key === '2') {
+        e.preventDefault();
+        rateDailyCard(w.id, 'good');
+      } else if (ui.isFlipped && e.key === '3') {
+        e.preventDefault();
+        rateDailyCard(w.id, 'perfect');
+      }
+    }
+  });
+}
+
+// ============================================================================
+// PWA INSTALLATION & SERVICE WORKER
+// ============================================================================
+
+let deferredInstallPrompt = null;
+
+function updatePwaInstallUi() {
+  const topBtn = document.getElementById('pwa-install-btn');
+  const setBtn = document.getElementById('settings-pwa-install-btn');
+  const statusEl = document.getElementById('pwa-status-text');
+  const isStandalone =
+    window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+  if (topBtn) {
+    topBtn.classList.toggle('hidden', isStandalone || !deferredInstallPrompt);
+  }
+  if (statusEl) {
+    if (isStandalone) {
+      statusEl.textContent = '✅ Läuft bereits im installierten App-Modus (Standalone + Offline-Cache)!';
+    } else if (deferredInstallPrompt) {
+      statusEl.textContent = '📲 Installationsbereit! Klicke auf „Jetzt als App installieren“ für Startbildschirm / Desktop.';
+    } else {
+      statusEl.textContent =
+        '📲 Offline-PWA aktiv: Auf iPhone/iPad (Safari) über „Teilen ⬆️ → Zum Home-Bildschirm“ oder auf Samsung Tablet / Desktop über das Browser-Menü „App installieren“.';
+    }
+  }
+  if (setBtn) {
+    setBtn.disabled = isStandalone;
+    setBtn.textContent = isStandalone
+      ? '✅ Bereits als App installiert'
+      : deferredInstallPrompt
+        ? '📲 Jetzt als App installieren'
+        : '📲 Installations-Anleitung anzeigen';
+  }
+}
+
+async function triggerPwaInstall() {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    const res = await deferredInstallPrompt.userChoice.catch(() => null);
+    deferredInstallPrompt = null;
+    updatePwaInstallUi();
+    if (res?.outcome === 'accepted') {
+      showToast('📲 Oxford 5000 wird als eigenständige App installiert!');
+    }
+    return;
+  }
+  const isApple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  showToast(
+    isApple
+      ? '🍎 Safari: Unten auf Teilen (⬆️) → „Zum Home-Bildschirm“ tippen!'
+      : '📲 Browser-Menü (⋮) → „App installieren“ / „Zum Startbildschirm hinzufügen“ wählen!'
+  );
+}
+
+function initPwa() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {
+      // ignore on unsupported environments
+    });
+  }
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    updatePwaInstallUi();
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    updatePwaInstallUi();
+    showToast('🎉 Oxford 5000 erfolgreich als App installiert!');
+  });
+  document.getElementById('pwa-install-btn')?.addEventListener('click', triggerPwaInstall);
+  document.getElementById('settings-pwa-install-btn')?.addEventListener('click', triggerPwaInstall);
+  updatePwaInstallUi();
+}
+
+// ============================================================================
+// INIT
+// ============================================================================
+
+async function init() {
+  initPwa();
+  wireStaticEvents();
+  initFirebaseApp().catch(() => {});
+  try {
+    const bust = Date.now();
+    const [foldersRes, vocabRes, settingsRes] = await Promise.all([
+      fetch(`./data/folders.json?v=${bust}`),
+      fetch(`./data/vocab.json?v=${bust}`),
+      fetch(`./data/settings.json?v=${bust}`).catch(() => null),
+    ]);
+    if (!foldersRes.ok) throw new Error(`data/folders.json HTTP ${foldersRes.status}`);
+    if (!vocabRes.ok) throw new Error(`data/vocab.json HTTP ${vocabRes.status}`);
+
+    baseFolders = await foldersRes.json();
+    baseVocab = await vocabRes.json();
+    if (settingsRes && settingsRes.ok) {
+      const loadedDefaults = await settingsRes.json();
+      if (loadedDefaults && typeof loadedDefaults === 'object') {
+        softcodeDefaultSettings = { ...DEFAULT_SETTINGS, ...loadedDefaults };
+        state.settings = { ...softcodeDefaultSettings, ...(state.settings || {}) };
+      }
+    }
+
+    migrateLegacyFolders();
+    const mergedFolders = getAllFolders();
+    if (!ui.activeFolderId || !getFolderById(mergedFolders, ui.activeFolderId)) {
+      ui.activeFolderId = findDeepestFolderId(mergedFolders) || getRootFolderId(mergedFolders);
+    }
+
+    ensureDailyDeck(false);
+
+    // Honor deep-link tab when launched from the Samsung One UI Home-Screen Widget (?tab=loop or ?tab=podcast)
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const deepTab = params.get('tab') || (window.location.hash || '').replace(/^#/, '');
+      if (['daily', 'triage', 'folders', 'manager', 'loop', 'podcast', 'abitur', 'feed'].includes(deepTab)) {
+        ui.activeTab = deepTab;
+      }
+    } catch {
+      // ignore
+    }
+
+    // Auto-restore saved learning state if this is a fresh/newly installed app
+    await backupSyncController.tryAutoRestoreOnStartup().catch(() => {});
+
+    renderAll();
+    dailyLoopController.syncSamsungWidget();
+  } catch (err) {
+    document.getElementById('daily-stage').innerHTML = `
+      <div class="card state-card">
+        <h2>Fehler beim Laden der Softcode-Daten (data/folders.json &amp; data/vocab.json)</h2>
+        <p class="muted">${escapeHtml(err.message)}</p>
+      </div>
+    `;
+  }
+}
+
+init();

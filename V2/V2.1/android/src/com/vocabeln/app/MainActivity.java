@@ -1,0 +1,727 @@
+package com.vocabeln.app;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.res.AssetManager;
+import android.database.Cursor;
+import android.graphics.Color;
+import android.graphics.Insets;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+
+import org.json.JSONObject;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class MainActivity extends Activity {
+    private static final int PREFERRED_PORT = 18509;
+    private static final int REQ_RECORD_AUDIO = 1001;
+    private static final int REQ_PICK_BACKUP = 1002;
+    private static final String BACKUP_FILENAME = "Vocabeln_Lernstand.json";
+
+    private WebView webView;
+    private LocalAssetServer localServer;
+    private TextToSpeech textToSpeech;
+    private volatile boolean ttsReady = false;
+    private PermissionRequest pendingWebPermissionRequest = null;
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @SuppressWarnings("deprecation")
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        // Edge-to-edge dark system bars matching Vocabeln V2
+        if (getWindow() != null) {
+            getWindow().setStatusBarColor(Color.parseColor("#0A0F1E"));
+            getWindow().setNavigationBarColor(Color.parseColor("#0A0F1E"));
+        }
+
+        // Start native Android TextToSpeech engine (100% offline for DE / EN / FR + Podcast callbacks)
+        textToSpeech = new TextToSpeech(this, status -> {
+            if (status == TextToSpeech.SUCCESS) {
+                ttsReady = true;
+                try {
+                    textToSpeech.setLanguage(Locale.forLanguageTag("fr-FR"));
+                    textToSpeech.setSpeechRate(0.95f);
+                    textToSpeech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                        @Override
+                        public void onStart(String utteranceId) {
+                        }
+
+                        @Override
+                        public void onDone(String utteranceId) {
+                            notifyJsTtsDone(utteranceId);
+                        }
+
+                        @Override
+                        public void onError(String utteranceId) {
+                            notifyJsTtsDone(utteranceId);
+                        }
+
+                        @Override
+                        public void onError(String utteranceId, int errorCode) {
+                            notifyJsTtsDone(utteranceId);
+                        }
+                    });
+                } catch (Exception ignored) {
+                }
+            }
+        });
+
+        // Start embedded loopback HTTP server serving assets/www/
+        localServer = new LocalAssetServer(getAssets(), PREFERRED_PORT);
+        int actualPort = localServer.start();
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.parseColor("#0A0F1E"));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            root.setOnApplyWindowInsetsListener((v, insets) -> {
+                Insets bars = insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime()
+                );
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return insets;
+            });
+        } else {
+            root.setFitsSystemWindows(true);
+        }
+        webView = new WebView(this);
+        webView.setBackgroundColor(Color.parseColor("#0A0F1E"));
+        root.addView(webView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(true);
+        settings.setLoadWithOverviewMode(true);
+        settings.setUseWideViewPort(true);
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+
+        // Expose native Android bridges to the V2 web app
+        webView.addJavascriptInterface(new AndroidTtsBridge(), "AndroidTTS");
+        webView.addJavascriptInterface(new AndroidBackupBridge(), "AndroidBackup");
+        webView.addJavascriptInterface(new AndroidWidgetBridge(), "AndroidWidget");
+
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (uri == null) return false;
+                String host = uri.getHost();
+                if ("127.0.0.1".equals(host) || "localhost".equals(host)) {
+                    return false;
+                }
+                try {
+                    Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+                    startActivity(intent);
+                    return true;
+                } catch (Exception ignored) {
+                    return false;
+                }
+            }
+        });
+
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(() -> {
+                    boolean wantsAudio = false;
+                    for (String res : request.getResources()) {
+                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                            wantsAudio = true;
+                            break;
+                        }
+                    }
+                    if (wantsAudio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                            && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                        pendingWebPermissionRequest = request;
+                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_RECORD_AUDIO);
+                    } else {
+                        try {
+                            request.grant(request.getResources());
+                        } catch (Exception ignored) {
+                            request.deny();
+                        }
+                    }
+                });
+            }
+        });
+
+        if (actualPort > 0) {
+            String initialTab = extractRequestedTab(getIntent());
+            String query = (initialTab != null && !initialTab.isEmpty()) ? ("?tab=" + initialTab) : "";
+            webView.loadUrl("http://127.0.0.1:" + actualPort + "/index.html" + query);
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String tab = extractRequestedTab(intent);
+        if (tab != null && !tab.isEmpty() && webView != null) {
+            final String safeTab = tab.replaceAll("[^a-zA-Z0-9_-]", "");
+            runOnUiThread(() -> {
+                if (webView != null) {
+                    webView.evaluateJavascript("window.__openAppTab && window.__openAppTab('" + safeTab + "');", null);
+                }
+            });
+        }
+    }
+
+    private String extractRequestedTab(Intent intent) {
+        if (intent == null) return null;
+        return intent.getStringExtra(VocabelnWidgetProvider.EXTRA_OPEN_TAB);
+    }
+
+    private void notifyJsTtsDone(final String utteranceId) {
+        if (utteranceId == null || webView == null) return;
+        final String safeId = utteranceId.replaceAll("[^a-zA-Z0-9_-]", "");
+        runOnUiThread(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(
+                        "window.__onAndroidTtsDone && window.__onAndroidTtsDone('" + safeId + "');",
+                        null
+                );
+            }
+        });
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_PICK_BACKUP && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            Uri uri = data.getData();
+            try (InputStream in = getContentResolver().openInputStream(uri);
+                 ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                if (in != null) {
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) != -1) bos.write(buf, 0, n);
+                    final String json = new String(bos.toByteArray(), StandardCharsets.UTF_8);
+                    final String jsArg = JSONObject.quote(json);
+                    runOnUiThread(() -> {
+                        if (webView != null) {
+                            webView.evaluateJavascript(
+                                    "window.__onAndroidBackupPicked && window.__onAndroidBackupPicked(" + jsArg + ");",
+                                    null
+                            );
+                        }
+                    });
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_RECORD_AUDIO && pendingWebPermissionRequest != null) {
+            PermissionRequest req = pendingWebPermissionRequest;
+            pendingWebPermissionRequest = null;
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                try {
+                    req.grant(req.getResources());
+                } catch (Exception ignored) {
+                    req.deny();
+                }
+            } else {
+                req.deny();
+            }
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    public void onBackPressed() {
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (textToSpeech != null) {
+            try {
+                textToSpeech.stop();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (textToSpeech != null) {
+            try {
+                textToSpeech.stop();
+                textToSpeech.shutdown();
+            } catch (Exception ignored) {
+            }
+            textToSpeech = null;
+        }
+        if (localServer != null) {
+            localServer.stop();
+            localServer = null;
+        }
+        if (webView != null) {
+            webView.destroy();
+            webView = null;
+        }
+        super.onDestroy();
+    }
+
+    /**
+     * Native JavaScript bridge exposed as `window.AndroidTTS` inside the WebView.
+     * Supports single utterance playback AND chained Podcast segment callbacks.
+     */
+    private class AndroidTtsBridge {
+        @JavascriptInterface
+        public void speak(final String text, final String langTag) {
+            speakWithCallback(text, langTag, 0.95f, "vocabeln_" + System.currentTimeMillis());
+        }
+
+        @JavascriptInterface
+        public void speakWithCallback(final String text, final String langTag, final float rate, final String utteranceId) {
+            if (!ttsReady || textToSpeech == null || text == null || text.trim().isEmpty()) {
+                notifyJsTtsDone(utteranceId);
+                return;
+            }
+            runOnUiThread(() -> {
+                try {
+                    String safeLang = (langTag == null || langTag.trim().isEmpty()) ? "en-GB" : langTag.trim();
+                    Locale locale = Locale.forLanguageTag(safeLang);
+                    int avail = textToSpeech.setLanguage(locale);
+                    if (avail == TextToSpeech.LANG_MISSING_DATA || avail == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        String lower = safeLang.toLowerCase(Locale.ROOT);
+                        if (lower.startsWith("fr")) {
+                            textToSpeech.setLanguage(Locale.FRENCH);
+                        } else if (lower.startsWith("de")) {
+                            textToSpeech.setLanguage(Locale.GERMAN);
+                        } else {
+                            textToSpeech.setLanguage(Locale.UK);
+                        }
+                    }
+                    float safeRate = Math.max(0.65f, Math.min(1.5f, rate > 0 ? rate : 0.95f));
+                    textToSpeech.setSpeechRate(safeRate);
+                    String uid = (utteranceId == null || utteranceId.isEmpty())
+                            ? ("vocabeln_" + System.currentTimeMillis())
+                            : utteranceId;
+                    textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, null, uid);
+                } catch (Exception ignored) {
+                    notifyJsTtsDone(utteranceId);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void stop() {
+            if (textToSpeech == null) return;
+            runOnUiThread(() -> {
+                try {
+                    textToSpeech.stop();
+                } catch (Exception ignored) {
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean isReady() {
+            return ttsReady;
+        }
+    }
+
+    /**
+     * Native JavaScript bridge exposed as `window.AndroidWidget`.
+     * Pushes live Daily Loop words and streak to the Samsung One UI Home-Screen Widget.
+     */
+    private class AndroidWidgetBridge {
+        @JavascriptInterface
+        public void updateWidget(String word, String translation, String progressText, String wordsJson) {
+            try {
+                SharedPreferences prefs = getSharedPreferences(VocabelnWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
+                prefs.edit()
+                        .putString(VocabelnWidgetProvider.KEY_WORD, word != null ? word : "Vocabeln V2")
+                        .putString(VocabelnWidgetProvider.KEY_TRANSLATION, translation != null ? translation : "")
+                        .putString(VocabelnWidgetProvider.KEY_PROGRESS, progressText != null ? progressText : "Daily Loop")
+                        .putString(VocabelnWidgetProvider.KEY_WORDS_JSON, wordsJson != null ? wordsJson : "[]")
+                        .putInt(VocabelnWidgetProvider.KEY_WORD_INDEX, 0)
+                        .apply();
+                VocabelnWidgetProvider.updateAllWidgets(MainActivity.this);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    /**
+     * Native JavaScript bridge exposed as `window.AndroidBackup`.
+     * Writes `Vocabeln_Lernstand.json` into Android's shared Downloads folder (`MediaStore.Downloads`)
+     * so a newly installed app can automatically discover & restore the saved learning progress.
+     */
+    private class AndroidBackupBridge {
+        @JavascriptInterface
+        public String saveSnapshot(String jsonContent) {
+            JSONObject res = new JSONObject();
+            try {
+                byte[] bytes = jsonContent.getBytes(StandardCharsets.UTF_8);
+                String location = "App-Speicher";
+
+                // 1. Save into public Downloads/Vocabeln_Lernstand.json via MediaStore (Android 10+ / API 29+, zero permissions!)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentResolver cr = getContentResolver();
+                    Uri collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                    // Remove previous file with exact name owned by app so it updates cleanly in place
+                    try {
+                        cr.delete(collection, MediaStore.MediaColumns.DISPLAY_NAME + "=?", new String[]{BACKUP_FILENAME});
+                    } catch (Exception ignored) {
+                    }
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, BACKUP_FILENAME);
+                    values.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
+                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    Uri itemUri = cr.insert(collection, values);
+                    if (itemUri != null) {
+                        try (OutputStream out = cr.openOutputStream(itemUri, "wt")) {
+                            if (out != null) {
+                                out.write(bytes);
+                                out.flush();
+                                location = "Downloads/" + BACKUP_FILENAME;
+                            }
+                        }
+                    }
+                }
+
+                // 2. Also keep an app-external fallback copy
+                File extDir = getExternalFilesDir(null);
+                if (extDir != null) {
+                    File f = new File(extDir, BACKUP_FILENAME);
+                    try (FileOutputStream fos = new FileOutputStream(f)) {
+                        fos.write(bytes);
+                        fos.flush();
+                    }
+                }
+
+                res.put("ok", true);
+                res.put("location", location);
+            } catch (Exception e) {
+                try {
+                    res.put("ok", false);
+                    res.put("error", e.getMessage());
+                } catch (Exception ignored) {
+                }
+            }
+            return res.toString();
+        }
+
+        @JavascriptInterface
+        public String readLatestSnapshot() {
+            // 1. Try MediaStore Downloads first (survives uninstall & visible to fresh install!)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentResolver cr = getContentResolver();
+                String[] projection = new String[]{MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_MODIFIED};
+                String selection = MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?";
+                String[] args = new String[]{"Vocabeln_Lernstand%.json"};
+                try (Cursor cursor = cr.query(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        projection,
+                        selection,
+                        args,
+                        MediaStore.MediaColumns.DATE_MODIFIED + " DESC"
+                )) {
+                    if (cursor != null && cursor.moveToFirst()) {
+                        long id = cursor.getLong(0);
+                        Uri uri = Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, String.valueOf(id));
+                        try (InputStream in = cr.openInputStream(uri);
+                             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                            if (in != null) {
+                                byte[] buf = new byte[16384];
+                                int n;
+                                while ((n = in.read(buf)) != -1) bos.write(buf, 0, n);
+                                String text = new String(bos.toByteArray(), StandardCharsets.UTF_8);
+                                if (text.trim().startsWith("{")) {
+                                    return text;
+                                }
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+
+            // 2. Fallback to app-external directory
+            try {
+                File extDir = getExternalFilesDir(null);
+                if (extDir != null) {
+                    File f = new File(extDir, BACKUP_FILENAME);
+                    if (f.exists() && f.length() > 2) {
+                        try (FileInputStream fis = new FileInputStream(f);
+                             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                            byte[] buf = new byte[16384];
+                            int n;
+                            while ((n = fis.read(buf)) != -1) bos.write(buf, 0, n);
+                            return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+            return "";
+        }
+
+        @JavascriptInterface
+        public void openBackupPicker() {
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                    intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "text/plain", "*/*"});
+                    startActivityForResult(intent, REQ_PICK_BACKUP);
+                } catch (Exception ignored) {
+                }
+            });
+        }
+    }
+
+    /**
+     * Lightweight loopback HTTP server (127.0.0.1) serving bundled PWA assets from `assets/www/`.
+     */
+    private static class LocalAssetServer {
+        private final AssetManager assets;
+        private final int preferredPort;
+        private ServerSocket serverSocket;
+        private ExecutorService pool;
+        private volatile boolean running = false;
+
+        LocalAssetServer(AssetManager assets, int preferredPort) {
+            this.assets = assets;
+            this.preferredPort = preferredPort;
+        }
+
+        int start() {
+            try {
+                InetAddress loopback = InetAddress.getByName("127.0.0.1");
+                try {
+                    serverSocket = new ServerSocket();
+                    serverSocket.setReuseAddress(true);
+                    serverSocket.bind(new InetSocketAddress(loopback, preferredPort), 50);
+                } catch (IOException busy) {
+                    serverSocket = new ServerSocket();
+                    serverSocket.setReuseAddress(true);
+                    serverSocket.bind(new InetSocketAddress(loopback, 0), 50);
+                }
+                running = true;
+                pool = Executors.newCachedThreadPool();
+                pool.execute(this::acceptLoop);
+                return serverSocket.getLocalPort();
+            } catch (IOException e) {
+                return -1;
+            }
+        }
+
+        void stop() {
+            running = false;
+            if (serverSocket != null) {
+                try {
+                    serverSocket.close();
+                } catch (IOException ignored) {
+                }
+            }
+            if (pool != null) {
+                pool.shutdownNow();
+            }
+        }
+
+        private void acceptLoop() {
+            while (running && serverSocket != null && !serverSocket.isClosed()) {
+                try {
+                    final Socket client = serverSocket.accept();
+                    pool.execute(() -> handleClient(client));
+                } catch (IOException e) {
+                    if (!running) break;
+                }
+            }
+        }
+
+        private void handleClient(Socket socket) {
+            try (Socket s = socket) {
+                s.setSoTimeout(5000);
+                BufferedInputStream rawIn = new BufferedInputStream(s.getInputStream());
+                BufferedReader reader = new BufferedReader(new InputStreamReader(rawIn, StandardCharsets.UTF_8));
+                String requestLine = reader.readLine();
+                if (requestLine == null || requestLine.isEmpty()) return;
+
+                String[] parts = requestLine.split(" ");
+                if (parts.length < 2) return;
+                String method = parts[0].toUpperCase(Locale.ROOT);
+                String rawTarget = parts[1];
+
+                int contentLength = 0;
+                String line;
+                while ((line = reader.readLine()) != null && !line.isEmpty()) {
+                    String lower = line.toLowerCase(Locale.ROOT);
+                    if (lower.startsWith("content-length:")) {
+                        try {
+                            contentLength = Integer.parseInt(line.substring(15).trim());
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                }
+                if (contentLength > 0 && contentLength < 1024 * 1024) {
+                    char[] discard = new char[Math.min(contentLength, 4096)];
+                    int remaining = contentLength;
+                    while (remaining > 0) {
+                        int n = reader.read(discard, 0, Math.min(discard.length, remaining));
+                        if (n <= 0) break;
+                        remaining -= n;
+                    }
+                }
+
+                int qIdx = rawTarget.indexOf('?');
+                String cleanPath = qIdx >= 0 ? rawTarget.substring(0, qIdx) : rawTarget;
+                cleanPath = URLDecoder.decode(cleanPath, "UTF-8");
+
+                OutputStream out = s.getOutputStream();
+
+                if ("POST".equals(method) && "/api/feed/telemetry".equals(cleanPath)) {
+                    sendResponse(out, 200, "OK", "application/json; charset=utf-8",
+                            "{\"ok\":true,\"offline\":true}".getBytes(StandardCharsets.UTF_8));
+                    return;
+                }
+                if (cleanPath.startsWith("/api/")) {
+                    sendResponse(out, 404, "Not Found", "application/json; charset=utf-8",
+                            "{\"error\":\"offline_apk_mode\"}".getBytes(StandardCharsets.UTF_8));
+                    return;
+                }
+
+                if (cleanPath.equals("/") || cleanPath.isEmpty()) {
+                    cleanPath = "/index.html";
+                }
+                if (cleanPath.contains("..")) {
+                    sendResponse(out, 403, "Forbidden", "text/plain; charset=utf-8",
+                            "Forbidden".getBytes(StandardCharsets.UTF_8));
+                    return;
+                }
+
+                String relPath = cleanPath.startsWith("/") ? cleanPath.substring(1) : cleanPath;
+                byte[] body = readAsset("www/" + relPath);
+                if (body == null) {
+                    sendResponse(out, 404, "Not Found", "text/plain; charset=utf-8",
+                            ("Not found: " + relPath).getBytes(StandardCharsets.UTF_8));
+                    return;
+                }
+
+                String mime = guessMimeType(relPath);
+                if ("HEAD".equals(method)) {
+                    sendHeadersOnly(out, 200, "OK", mime, body.length);
+                } else {
+                    sendResponse(out, 200, "OK", mime, body);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        private byte[] readAsset(String assetPath) {
+            try (InputStream in = assets.open(assetPath);
+                 ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                byte[] buf = new byte[32768];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    bos.write(buf, 0, n);
+                }
+                return bos.toByteArray();
+            } catch (IOException e) {
+                return null;
+            }
+        }
+
+        private void sendHeadersOnly(OutputStream out, int code, String reason, String mime, int length)
+                throws IOException {
+            String header = "HTTP/1.1 " + code + " " + reason + "\r\n"
+                    + "Content-Type: " + mime + "\r\n"
+                    + "Content-Length: " + length + "\r\n"
+                    + "Cache-Control: no-cache\r\n"
+                    + "Connection: close\r\n\r\n";
+            out.write(header.getBytes(StandardCharsets.UTF_8));
+            out.flush();
+        }
+
+        private void sendResponse(OutputStream out, int code, String reason, String mime, byte[] body)
+                throws IOException {
+            sendHeadersOnly(out, code, reason, mime, body.length);
+            out.write(body);
+            out.flush();
+        }
+
+        private String guessMimeType(String path) {
+            String lower = path.toLowerCase(Locale.ROOT);
+            if (lower.endsWith(".html") || lower.endsWith(".htm")) return "text/html; charset=utf-8";
+            if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "application/javascript; charset=utf-8";
+            if (lower.endsWith(".css")) return "text/css; charset=utf-8";
+            if (lower.endsWith(".json")) return "application/json; charset=utf-8";
+            if (lower.endsWith(".webmanifest")) return "application/manifest+json; charset=utf-8";
+            if (lower.endsWith(".svg")) return "image/svg+xml";
+            if (lower.endsWith(".png")) return "image/png";
+            if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+            if (lower.endsWith(".webp")) return "image/webp";
+            if (lower.endsWith(".ico")) return "image/x-icon";
+            if (lower.endsWith(".mp3")) return "audio/mpeg";
+            if (lower.endsWith(".wav")) return "audio/wav";
+            if (lower.endsWith(".woff2")) return "font/woff2";
+            return "application/octet-stream";
+        }
+    }
+}
