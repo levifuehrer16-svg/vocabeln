@@ -8,7 +8,13 @@
  *  3. Text- & Eselsbrücken: Premium LLM -> Leichteres Modell -> Lokale vocab.json Eselsbrücke
  */
 
-import { geminiGenerateContent } from './gemini-client.js';
+import {
+  geminiGenerateContent,
+  GEMINI_TEXT_MODELS,
+  GEMINI_TTS_MODELS,
+  decodeGeminiAudioBlob,
+  buildGeminiTtsRequestBody,
+} from './gemini-client.js';
 import { getSelectedVoiceId } from './audio-engine.js';
 
 const DEFAULT_TIMEOUT_MS = 14000;
@@ -214,27 +220,15 @@ async function speakOpenAI(text, apiKey, model = 'tts-1') {
   return `Audio via OpenAI (${model})`;
 }
 
-async function speakGeminiTts(text, apiKey, model = 'gemini-2.5-flash-preview-tts', lang = 'en-GB') {
+async function speakGeminiTts(text, apiKey, model = GEMINI_TTS_MODELS[0]) {
   const voiceName = getSelectedVoiceId() || 'Fenrir';
-  const langPrompt = String(lang || '').toLowerCase().startsWith('fr')
-    ? 'Pronounce clearly in natural French:'
-    : String(lang || '').toLowerCase().startsWith('de')
-      ? 'Sprich klar auf natürlichem Deutsch:'
-      : 'Pronounce clearly in natural English:';
+  const fallbacks = GEMINI_TTS_MODELS.filter((m) => m !== model);
   const res = await geminiGenerateContent({
     apiKey,
     model,
-    fallbackModels: model.includes('flash') ? ['gemini-2.5-pro-preview-tts'] : ['gemini-2.5-flash-preview-tts'],
-    body: {
-      contents: [{ role: 'user', parts: [{ text: `${langPrompt} ${text}` }] }],
-      generationConfig: {
-        responseModalities: ['AUDIO'],
-        speechConfig: {
-          voiceConfig: { prebuiltVoiceConfig: { voiceName } },
-        },
-      },
-    },
-    timeoutMs: 12000,
+    fallbackModels: fallbacks,
+    body: buildGeminiTtsRequestBody(text, { voiceId: voiceName }),
+    timeoutMs: 14000,
   });
   if (!res.ok || !res.data) {
     throw new FallbackableError(`Gemini TTS (${model}) HTTP ${res.status}: ${res.error || ''}`, {
@@ -247,18 +241,14 @@ async function speakGeminiTts(text, apiKey, model = 'gemini-2.5-flash-preview-tt
   if (!part) {
     throw new FallbackableError('Kein Audio-Chunk von Gemini erhalten', { provider: model });
   }
-  const mime = part.inlineData.mimeType || 'audio/L16;rate=24000';
-  let blob;
-  if (/pcm|L16/i.test(mime)) {
-    blob = pcmBase64ToWavBlob(part.inlineData.data, 24000);
-  } else {
-    const bin = atob(part.inlineData.data);
-    const arr = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-    blob = new Blob([arr], { type: mime });
-  }
+  const blob = decodeGeminiAudioBlob(part.inlineData.data, part.inlineData.mimeType || '');
   await playBlobUrl(blob);
-  return `Audio via Gemini TTS (${voiceName})`;
+  const tag = res.model?.includes('3.8-flash-lite')
+    ? 'Gemini 3.8 Lite TTS'
+    : res.model?.includes('3.8')
+      ? 'Gemini 3.8 TTS'
+      : 'Gemini TTS';
+  return `Audio via ${tag} (${voiceName})`;
 }
 
 const dictionaryAudioCache = new Map();
@@ -492,20 +482,20 @@ export async function routeTTS(text, settings = {}) {
     }
     if (settings.geminiApiKey?.trim()) {
       try {
-        const badge = await speakGeminiTts(text, settings.geminiApiKey, 'gemini-2.5-flash-preview-tts', lang);
-        trace.push('Gemini Flash TTS (Fenrir): OK');
+        const badge = await speakGeminiTts(text, settings.geminiApiKey, GEMINI_TTS_MODELS[0]);
+        trace.push('Gemini 3.8 Flash TTS: OK');
         return { badge, stage: 1, trace };
       } catch (err) {
-        trace.push(`Gemini Flash TTS fehlgeschlagen (${err.status || err.reason})`);
+        trace.push(`Gemini 3.8 Flash TTS fehlgeschlagen (${err.status || err.reason})`);
       }
     }
     if (settings.openaiApiKey?.trim()) {
       try {
-        const badge = await speakOpenAI(text, settings.openaiApiKey, 'tts-1');
-        trace.push('OpenAI tts-1: OK');
+        const badge = await speakOpenAI(text, settings.openaiApiKey, 'gpt-4o-mini-tts');
+        trace.push('OpenAI gpt-4o-mini-tts: OK');
         return { badge, stage: 1, trace };
       } catch (err) {
-        trace.push(`OpenAI tts-1 fehlgeschlagen (${err.status || err.reason})`);
+        trace.push(`OpenAI gpt-4o-mini-tts fehlgeschlagen (${err.status || err.reason})`);
       }
     }
   }
@@ -519,22 +509,21 @@ export async function routeTTS(text, settings = {}) {
         const badge = await speakGeminiTts(
           text,
           settings.geminiApiKey,
-          'gemini-2.5-pro-preview-tts',
-          lang
+          GEMINI_TTS_MODELS[1]
         );
-        trace.push('Gemini 2.5 Pro TTS: OK');
+        trace.push('Gemini 3.8 Flash-Lite TTS: OK');
         return { badge, stage: 2, trace };
       } catch (err) {
-        trace.push(`Gemini 2.5 Pro TTS fehlgeschlagen (${err.status || err.reason})`);
+        trace.push(`Gemini 3.8 Flash-Lite TTS fehlgeschlagen (${err.status || err.reason})`);
       }
     }
     if (settings.openaiApiKey?.trim()) {
       try {
-        const badge = await speakOpenAI(text, settings.openaiApiKey, 'gpt-4o-mini-tts');
-        trace.push('OpenAI gpt-4o-mini-tts: OK');
+        const badge = await speakOpenAI(text, settings.openaiApiKey, 'tts-1');
+        trace.push('OpenAI tts-1: OK');
         return { badge, stage: 2, trace };
       } catch (err) {
-        trace.push(`OpenAI gpt-4o-mini-tts fehlgeschlagen (${err.status || err.reason})`);
+        trace.push(`OpenAI tts-1 fehlgeschlagen (${err.status || err.reason})`);
       }
     }
     // Stufe 2a: Echte englische Wörterbuch-Studio-Aufnahme für Einzelwörter (en-GB / en-US)
@@ -747,11 +736,11 @@ async function generateSvgViaOpenAI(vocab, prompt, apiKey, model = 'gpt-4o-mini'
   return svg;
 }
 
-async function generateSvgViaGemini(vocab, prompt, apiKey, model = 'gemini-2.5-flash') {
+async function generateSvgViaGemini(vocab, prompt, apiKey, model = GEMINI_TEXT_MODELS[0]) {
   const res = await geminiGenerateContent({
     apiKey,
     model,
-    fallbackModels: ['gemini-2.0-flash', 'gemini-2.5-flash-lite'],
+    fallbackModels: GEMINI_TEXT_MODELS.filter((m) => m !== model),
     body: {
       contents: [
         {
@@ -998,8 +987,8 @@ export async function routeImage(vocab, settings = {}, { seed = null } = {}) {
 
     if (settings.geminiApiKey?.trim()) {
       try {
-        const svg = await generateSvgViaGemini(vocab, prompt, settings.geminiApiKey, 'gemini-2.5-flash');
-        trace.push('Gemini 2.5 Flash SVG: OK');
+        const svg = await generateSvgViaGemini(vocab, prompt, settings.geminiApiKey, GEMINI_TEXT_MODELS[0]);
+        trace.push('Gemini 3.8 Flash SVG: OK');
         return {
           type: 'svg',
           svg,
@@ -1033,11 +1022,11 @@ export async function routeImage(vocab, settings = {}, { seed = null } = {}) {
 // 3. TEXT- & ESELSBRÜCKEN-FALLBACK-KETTE
 // ============================================================================
 
-async function askGeminiText(promptText, apiKey, model) {
+async function askGeminiText(promptText, apiKey, model = GEMINI_TEXT_MODELS[0]) {
   const res = await geminiGenerateContent({
     apiKey,
     model,
-    fallbackModels: model.includes('pro') ? ['gemini-2.5-flash', 'gemini-2.0-flash'] : ['gemini-2.0-flash', 'gemini-2.5-flash-lite'],
+    fallbackModels: GEMINI_TEXT_MODELS.filter((m) => m !== model),
     body: {
       contents: [{ role: 'user', parts: [{ text: promptText }] }],
     },
@@ -1131,11 +1120,11 @@ export async function routeMnemonicExplanation(vocab, settings = {}) {
   } else {
     if (settings.geminiApiKey?.trim()) {
       try {
-        const text = await askGeminiText(instruction, settings.geminiApiKey, 'gemini-2.5-pro');
-        trace.push('Gemini 2.5 Pro: OK');
-        return { text, badge: 'Eselsbrücke via Gemini Pro', stage: 1, trace };
+        const text = await askGeminiText(instruction, settings.geminiApiKey, GEMINI_TEXT_MODELS[0]);
+        trace.push('Gemini 3.8 Flash: OK');
+        return { text, badge: 'Eselsbrücke via Gemini 3.8 Flash', stage: 1, trace };
       } catch (err) {
-        trace.push(`Gemini Pro fehlgeschlagen (${err.status || err.reason})`);
+        trace.push(`Gemini 3.8 Flash fehlgeschlagen (${err.status || err.reason})`);
       }
     }
     if (settings.anthropicApiKey?.trim()) {
@@ -1164,11 +1153,11 @@ export async function routeMnemonicExplanation(vocab, settings = {}) {
   } else {
     if (settings.geminiApiKey?.trim()) {
       try {
-        const text = await askGeminiText(instruction, settings.geminiApiKey, 'gemini-2.5-flash');
-        trace.push('Gemini 2.5 Flash: OK');
-        return { text, badge: 'Eselsbrücke via Gemini 2.5 Flash', stage: 2, trace };
+        const text = await askGeminiText(instruction, settings.geminiApiKey, GEMINI_TEXT_MODELS[1]);
+        trace.push('Gemini Flash-Lite: OK');
+        return { text, badge: 'Eselsbrücke via Gemini Flash-Lite', stage: 2, trace };
       } catch (err) {
-        trace.push(`Gemini 2.5 Flash fehlgeschlagen (${err.status || err.reason})`);
+        trace.push(`Gemini Flash-Lite fehlgeschlagen (${err.status || err.reason})`);
       }
     }
     if (settings.anthropicApiKey?.trim()) {
@@ -1218,8 +1207,8 @@ export async function routeFolderSuggestion(vocab, folderOptions = [], settings 
     const runners = [];
     if (settings.geminiApiKey?.trim()) {
       runners.push({
-        name: 'Gemini 2.5 Flash',
-        fn: () => askGeminiText(instruction, settings.geminiApiKey, 'gemini-2.5-flash'),
+        name: 'Gemini 3.8 Flash',
+        fn: () => askGeminiText(instruction, settings.geminiApiKey, GEMINI_TEXT_MODELS[0]),
       });
     }
     if (settings.anthropicApiKey?.trim()) {
@@ -1285,8 +1274,8 @@ export async function routeStructuredJson(systemPrompt, userPrompt, settings = {
     if (settings?.geminiApiKey?.trim()) {
       runners.push({
         provider: 'Google Gemini',
-        model: 'gemini-2.5-flash',
-        fn: () => askGeminiText(combinedPrompt, settings.geminiApiKey, 'gemini-2.5-flash'),
+        model: GEMINI_TEXT_MODELS[0],
+        fn: () => askGeminiText(combinedPrompt, settings.geminiApiKey, GEMINI_TEXT_MODELS[0]),
       });
     }
     if (settings?.anthropicApiKey?.trim()) {

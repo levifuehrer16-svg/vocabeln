@@ -1,4 +1,4 @@
-const CACHE_NAME = 'oxford5000-hig-pwa-v10';
+const CACHE_NAME = 'oxford5000-hig-pwa-v11';
 const APP_SHELL = [
   './',
   './index.html',

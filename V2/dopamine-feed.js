@@ -26,6 +26,7 @@ import {
   getNextFeedBatch,
 } from './feed-recommender.js';
 import { renderCrossMiniBadgeHtml, hydrateCrossTranslations } from './cross-translate.js';
+import { speakSegmentWithCascade, stopEngineAudio, getSelectedVoiceId } from './audio-engine.js';
 
 const CEFR_RANK = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 };
 
@@ -74,6 +75,8 @@ export function createDopamineFeedController({
   let isGeneratingClip = false;
   let activePopover = null; // { clipId, surface, lemma, translationDe, contextNote, cefr, isSlang }
   let revealedSentences = new Set(); // Set<`${clipId}:${segIdx}`>
+  let audioRequestToken = 0;
+  let shownFeedFallbackToast = false;
 
   // Active card telemetry tracker ("Sucht-Sensor")
   let activeSession = null;
@@ -145,9 +148,15 @@ export function createDopamineFeedController({
    * Stops any active audio or speech synthesis cleanly.
    */
   function stopPlaybackAudio() {
+    audioRequestToken += 1;
     if (playbackTimer) {
       clearInterval(playbackTimer);
       playbackTimer = null;
+    }
+    try {
+      stopEngineAudio();
+    } catch {
+      // ignore
     }
     if (typeof window !== 'undefined' && window.AndroidTTS && typeof window.AndroidTTS.stop === 'function') {
       try {
@@ -270,23 +279,89 @@ export function createDopamineFeedController({
     saveStore();
   }
 
+  function hasCloudTtsConfigured() {
+    const s = getSettings?.() || {};
+    if (s.simulateFailure === 'all_offline') return false;
+    return Boolean(
+      s.geminiApiKey?.trim() ||
+        s.googleTtsApiKey?.trim() ||
+        s.elevenlabsApiKey?.trim() ||
+        s.openaiApiKey?.trim()
+    );
+  }
+
+  function updateCardAudioBadge(clipId, label, isStudio = false) {
+    if (!hostEl || !clipId) return;
+    const pill = hostEl.querySelector(`.df-audio-engine-pill[data-audio-pill="${CSS.escape(clipId)}"]`);
+    if (!pill) return;
+    pill.textContent = label;
+    pill.style.borderColor = isStudio ? 'rgba(56,189,248,0.55)' : 'rgba(255,255,255,0.22)';
+    pill.style.background = isStudio ? 'rgba(14,165,233,0.24)' : 'rgba(15,23,42,0.45)';
+  }
+
   /**
-   * Speaks or plays audio for a clip (supports ElevenLabs/MP3 audioUrl -> native AndroidTTS -> /api/tts -> Web Speech API fallback).
+   * Speaks or plays audio for a clip:
+   *  1. Embedded ElevenLabs MP3 data URL (if present)
+   *  2. Studio Cloud TTS via `audio-engine.js` (Gemini 3.8 Flash TTS Fenrir -> ElevenLabs -> OpenAI gpt-4o-mini-tts -> Google Cloud + IndexedDB Cache)
+   *  3. Native offline AndroidTTS / `/api/tts` / Web Speech API fallback
    */
   function startClipAudio(clip) {
     if (store.muted || !clip) return;
-    const fullText = (clip.segments || []).map((s) => s.text).join(' ');
+    const fullText = (clip.segments || []).map((s) => s.text).join(' ').trim();
+    if (!fullText) return;
     const voiceLang = clip.speaker?.voiceLang || (clip.language === 'fr' ? 'fr-FR' : 'en-GB');
     const isEmbeddedDataAudio = typeof clip.audioUrl === 'string' && clip.audioUrl.startsWith('data:audio/');
+    const reqToken = ++audioRequestToken;
 
-    // Inside Android APK: use native offline Android TextToSpeech unless ElevenLabs MP3 is embedded
+    // 1. Studio Cloud TTS (Gemini 3.8 Flash TTS / ElevenLabs / OpenAI) with IndexedDB caching!
+    if (!isEmbeddedDataAudio && hasCloudTtsConfigured()) {
+      const voiceId = getSelectedVoiceId() || 'Fenrir';
+      updateCardAudioBadge(clip.id, `🎙️ ${voiceId} lädt…`, true);
+      speakSegmentWithCascade(fullText, {
+        lang: voiceLang,
+        rate: clip.language === 'fr' ? 0.96 : 0.98,
+        voiceId,
+        lessonId: 'feed_clips',
+        blockId: clip.id,
+        settings: getSettings?.() || {},
+        preferCache: true,
+      })
+        .then((res) => {
+          if (reqToken !== audioRequestToken) return;
+          const providerLabel = res?.provider || 'Audio';
+          updateCardAudioBadge(
+            clip.id,
+            res?.usedCloud ? `🎙️ ${providerLabel}` : `🔊 ${providerLabel}`,
+            Boolean(res?.usedCloud)
+          );
+          updateRouterStatus?.(providerLabel, res?.usedCloud ? 1 : 3, res?.trace || []);
+          if (!res?.usedCloud && res?.fallbackReason && !shownFeedFallbackToast) {
+            shownFeedFallbackToast = true;
+            showToast?.(`⚠️ KI-Stimme Fallback (${res.fallbackReason.slice(0, 62)}) — prüfe Key in ⚙️`);
+          }
+        })
+        .catch(() => {
+          if (reqToken !== audioRequestToken) return;
+          updateCardAudioBadge(clip.id, '🔊 Offline-Stimme', false);
+        });
+      return;
+    }
+
+    // 2. Inside Android APK without Cloud Key: use native offline Android TextToSpeech unless MP3 is embedded
     if (!isEmbeddedDataAudio && typeof window !== 'undefined' && window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
       try {
+        updateCardAudioBadge(clip.id, '🔊 Android Offline-TTS', false);
         window.AndroidTTS.speak(fullText, voiceLang);
         return;
       } catch {
         // fall through
       }
+    }
+
+    if (isEmbeddedDataAudio) {
+      updateCardAudioBadge(clip.id, `🎙️ ${clip.ttsProvider || 'Studio MP3'}`, true);
+    } else {
+      updateCardAudioBadge(clip.id, '🔊 Standard-TTS', false);
     }
 
     const url =
@@ -329,6 +404,18 @@ export function createDopamineFeedController({
   function speakSingleWord(word, language) {
     if (!word) return;
     const lang = language === 'fr' ? 'fr-FR' : 'en-GB';
+    if (hasCloudTtsConfigured()) {
+      speakSegmentWithCascade(String(word), {
+        lang,
+        rate: 0.94,
+        voiceId: getSelectedVoiceId() || 'Fenrir',
+        lessonId: 'feed_words',
+        blockId: lang,
+        settings: getSettings?.() || {},
+        preferCache: true,
+      }).catch(() => {});
+      return;
+    }
     if (typeof window !== 'undefined' && window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
       try {
         window.AndroidTTS.speak(String(word), lang);
@@ -894,6 +981,9 @@ export function createDopamineFeedController({
           <div class="df-card-top-meta">
             <span class="df-flow-pill">${escapeHtml(slotPill)}</span>
             ${clip.isAiGenerated ? `<span class="df-ai-pill">✨ KI-Clip</span>` : ''}
+            <span class="df-lang-pill df-audio-engine-pill" data-audio-pill="${escapeHtml(clip.id)}">${
+      hasCloudTtsConfigured() ? `🎙️ ${escapeHtml(getSelectedVoiceId() || 'Fenrir')}` : '🔊 Offline-TTS'
+    }</span>
             <span class="df-lang-pill">${clip.language === 'fr' ? '🇫🇷 FR' : '🇬🇧 EN'} · ${escapeHtml(
       clip.cefrLevel || 'B2'
     )}</span>

@@ -1064,7 +1064,7 @@ public class MainActivity extends Activity {
                 byte[] rawBytes = readExactBytes(rawIn, contentLength);
                 JSONObject reqJson = new JSONObject(new String(rawBytes, StandardCharsets.UTF_8));
                 String apiKey = reqJson.optString("apiKey", "").trim();
-                String model = reqJson.optString("model", "gemini-2.5-flash").trim();
+                String model = reqJson.optString("model", "gemini-3.8-flash").trim();
                 String surface = reqJson.optString("surface", "studio").trim();
                 JSONObject bodyObj = reqJson.optJSONObject("body");
                 if (apiKey.isEmpty() || bodyObj == null) {

@@ -10,9 +10,9 @@
  * 3. Auto-Migration bei Updates („Jetzt aktualisieren“).
  */
 
-import { geminiGenerateContent } from './gemini-client.js';
+import { geminiGenerateContent, GEMINI_TEXT_MODELS } from './gemini-client.js';
 
-export const APP_VERSION = 'v2.3.3';
+export const APP_VERSION = 'v2.3.4';
 const AUTO_MIGRATION_KEY = 'vocabeln_pending_update_migration_v1';
 
 function escapeHtml(str) {
@@ -389,8 +389,8 @@ Wenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stell
           if (withImage && shotB64) parts.push({ inline_data: { mime_type: shotMime, data: shotB64 } });
           const res = await geminiGenerateContent({
             apiKey: settings.geminiApiKey,
-            model: 'gemini-2.5-flash',
-            fallbackModels: ['gemini-2.0-flash', 'gemini-2.5-flash-lite'],
+            model: GEMINI_TEXT_MODELS[0],
+            fallbackModels: GEMINI_TEXT_MODELS.slice(1),
             body: { contents: [{ role: 'user', parts }] },
             timeoutMs: 22000,
           });

@@ -340,11 +340,13 @@ Rules:
       generationConfig: { responseMimeType: 'application/json', temperature: 0.9 },
     });
     const endpoints = [
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
-      'https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent',
+      { url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent', label: 'gemini:3.8-flash' },
+      { url: 'https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-3.8-flash:generateContent', label: 'gemini-vertex:3.8-flash' },
+      { url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', label: 'gemini:2.5-flash' },
+      { url: 'https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent', label: 'gemini-vertex:2.5-flash' },
     ];
-    for (const url of endpoints) {
-      const r = await fetch(url, {
+    for (const ep of endpoints) {
+      const r = await fetch(ep.url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -355,7 +357,7 @@ Rules:
       if (r.ok) {
         const json = await r.json();
         const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        return { clip: JSON.parse(rawText), llmProvider: 'gemini:2.5-flash' };
+        return { clip: JSON.parse(rawText), llmProvider: ep.label };
       }
     }
   }
@@ -478,7 +480,7 @@ const server = http.createServer(async (req, res) => {
     try {
       const payload = await readJsonBody(req, 14 * 1024 * 1024);
       const apiKey = String(payload?.apiKey || process.env.GEMINI_API_KEY || '').trim();
-      const model = String(payload?.model || 'gemini-2.5-flash').trim();
+      const model = String(payload?.model || 'gemini-3.8-flash').trim();
       const surface = payload?.surface === 'vertex' ? 'vertex' : 'studio';
       const body = payload?.body;
       if (!apiKey || !body) {

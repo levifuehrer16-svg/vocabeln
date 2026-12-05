@@ -18,7 +18,7 @@ import {
 } from './audio-engine.js';
 import { recordLearnedWordOnCalendar } from './vocab-calendar.js';
 import { renderCrossMiniBadgeHtml, hydrateCrossTranslations } from './cross-translate.js';
-import { geminiGenerateContent } from './gemini-client.js';
+import { geminiGenerateContent, GEMINI_TEXT_MODELS } from './gemini-client.js';
 
 export const BOOK_READER_STORAGE_KEY = 'vocabeln_book_reader_v1';
 const READER_MEDIA_DB_NAME = 'vocabeln_reader_media_v1';
@@ -390,8 +390,8 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON:
     try {
       const res = await geminiGenerateContent({
         apiKey: settings.geminiApiKey,
-        model: 'gemini-2.5-flash',
-        fallbackModels: ['gemini-2.0-flash', 'gemini-2.5-flash-lite'],
+        model: GEMINI_TEXT_MODELS[0],
+        fallbackModels: GEMINI_TEXT_MODELS.slice(1),
         body: { contents: [{ role: 'user', parts: [{ text: prompt }] }] },
         timeoutMs: 10000,
       });
@@ -555,8 +555,8 @@ async function callMultimodalAi({ imageDataUrl = '', prompt, settings = {} }) {
       if (cleanB64) parts.push({ inline_data: { mime_type: mimeType, data: cleanB64 } });
       const res = await geminiGenerateContent({
         apiKey: settings.geminiApiKey,
-        model: 'gemini-2.5-flash',
-        fallbackModels: ['gemini-2.0-flash', 'gemini-2.5-flash-lite'],
+        model: GEMINI_TEXT_MODELS[0],
+        fallbackModels: GEMINI_TEXT_MODELS.slice(1),
         body: { contents: [{ role: 'user', parts }] },
         timeoutMs: 24000,
       });

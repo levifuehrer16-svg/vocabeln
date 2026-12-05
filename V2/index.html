@@ -30,7 +30,7 @@
             <svg class="lg-svg" viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg>
           </span>
           <span class="brand-text">
-            <strong>Vocabeln <span class="app-version-pill" id="app-version-badge">v2.3.3</span></strong>
+            <strong>Vocabeln <span class="app-version-pill" id="app-version-badge">v2.3.4</span></strong>
             <small>EN · FR · Reader Studio</small>
           </span>
         </button>
@@ -732,15 +732,26 @@
             <h3>API-Keys (rein lokal gespeichert · unterstützt AQ. &amp; AIza)</h3>
             <div class="key-grid">
               <label class="input-group">
-                <span>Google Gemini API-Key (AI Studio / Vertex Express AQ.… · Chat, Reader-KI, Fenrir TTS)</span>
+                <span>Google Gemini API-Key (AI Studio / Vertex Express AQ.… · Gemini 3.8 Flash + Fenrir Studio-TTS)</span>
                 <input type="password" id="key-gemini" placeholder="AQ.Ab8... oder AIzaSy..." autocomplete="off" />
+              </label>
+              <label class="input-group">
+                <span>KI-Stimme für Gemini 3.8 Studio-TTS (Vokabeln, Feed, Loop, Reader &amp; Podcast)</span>
+                <select id="setting-ai-voice">
+                  <option value="Fenrir">Fenrir (Standard · markant &amp; ruhig)</option>
+                  <option value="Kore">Kore (klar &amp; freundlich)</option>
+                  <option value="Puck">Puck (lebendig &amp; modern)</option>
+                  <option value="Aoede">Aoede (warm &amp; erzählerisch)</option>
+                  <option value="Charon">Charon (tief &amp; fokussiert)</option>
+                  <option value="Sadaltager">Sadaltager (sachlich &amp; präzise)</option>
+                </select>
               </label>
               <label class="input-group">
                 <span>Google Cloud TTS API-Key (optional, falls separat · Neural2 / WaveNet)</span>
                 <input type="password" id="key-google-tts" placeholder="Optional — sonst wird automatisch der Gemini-Key genutzt" autocomplete="off" />
               </label>
               <label class="input-group">
-                <span>OpenAI / GPT API-Key (tts-1, gpt-image-1/DALL-E, GPT-4o/mini)</span>
+                <span>OpenAI / GPT API-Key (gpt-4o-mini-tts, DALL-E, GPT-4o/mini)</span>
                 <input type="password" id="key-openai" placeholder="sk-..." autocomplete="off" />
               </label>
               <label class="input-group">
@@ -748,13 +759,13 @@
                 <input type="password" id="key-anthropic" placeholder="sk-ant-..." autocomplete="off" />
               </label>
               <label class="input-group">
-                <span>ElevenLabs API-Key (Premium Multilingual v2 TTS)</span>
+                <span>ElevenLabs API-Key (Premium Multilingual v2 TTS · extrem menschlich)</span>
                 <input type="password" id="key-elevenlabs" placeholder="sk_..." autocomplete="off" />
               </label>
             </div>
             <div class="btn-row mt-8" style="flex-wrap:wrap;align-items:center;">
               <button type="button" class="btn btn-primary btn-sm" id="test-api-connection-btn">
-                ✓ Gemini API-Key &amp; Fenrir-TTS live testen
+                🔊 Gemini 3.8 &amp; Fenrir-Stimme jetzt live anhören
               </button>
               <span class="clean-word-meta" id="api-connection-status">Keys werden beim Einfügen automatisch gespeichert.</span>
             </div>
@@ -853,7 +864,7 @@
             </p>
             <div class="btn-row">
               <button type="button" class="btn btn-primary btn-sm" id="app-update-migrate-btn" title="Sichert deinen Lernstand automatisch, leert veraltete Caches und lädt die App sauber neu">
-                Jetzt aktualisieren (v2.3.3)
+                Jetzt aktualisieren (v2.3.4)
               </button>
               <button type="button" class="btn btn-secondary btn-sm" id="export-progress-btn">
                 Fortschritt sichern

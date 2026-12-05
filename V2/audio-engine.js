@@ -1,18 +1,26 @@
 /**
- * audio-engine.js — Unified TTS Audio Engine (V2.3)
+ * audio-engine.js — Unified Studio TTS Audio Engine (V2.3.4)
  *
  * Features:
- *  - Stimmen-Auswahl mit "Fenrir" als Standard (+ Kore, Puck, Aoede, Charon)
+ *  - Stimmen-Auswahl mit "Fenrir" als Standard (+ Kore, Puck, Aoede, Charon, Sadaltager)
  *  - Automatische Quota-Downgrade-Kaskade:
- *      1. Gemini TTS (gemini-2.5-flash-preview-tts · Fenrir/Kore/...)
- *      2. Google Cloud TTS Downgrade (Neural2 -> WaveNet -> Standard) / OpenAI tts-1
- *      3. Native Android Neural TTS (APK)
- *      4. Kostenlose Browser-„Natural“-Stimme (priorisiert Natural & de-DE, z. B. Edge Conrad/Katja Online Natural)
- *  - Dauerhafter IndexedDB Audio-Cache gekoppelt an PDF-Seite / LaTeX-Block / Segment-Key (inkl. JSON-Referenz)
- *  - Satzweises Streaming für ungespeicherte Texte + automatische Retry-Logik
+ *      1. Gemini 3.8 Studio TTS (`gemini-3.8-flash-tts` -> `gemini-3.8-flash-lite-tts` -> 2.5 fallback · Fenrir/Kore/...)
+ *      2. ElevenLabs Multilingual v2 (`eleven_multilingual_v2`)
+ *      3. Google Cloud TTS Downgrade (Neural2 -> WaveNet -> Standard)
+ *      4. OpenAI Studio TTS (`gpt-4o-mini-tts` -> `tts-1`)
+ *      5. Native Android Neural TTS (APK) / Browser-„Natural“-Stimme
+ *  - Dauerhafter IndexedDB Audio-Cache gekoppelt an PDF-Seite / LaTeX-Block / Feed-Clip / Segment-Key
+ *  - Transparenter Diagnose-Trace bei jedem Fallback (keine stummen Fehler mehr!)
  */
 
-import { geminiGenerateContent, googleCloudTtsSynthesize, normalizeApiKey } from './gemini-client.js';
+import {
+  geminiGenerateContent,
+  googleCloudTtsSynthesize,
+  normalizeApiKey,
+  GEMINI_TTS_MODELS,
+  decodeGeminiAudioBlob,
+  buildGeminiTtsRequestBody,
+} from './gemini-client.js';
 
 export const AUDIO_ENGINE_VOICES = [
   { id: 'Fenrir', label: 'Fenrir (Standard · markant & ruhig)', cloudDe: 'de-DE-Neural2-B', cloudEn: 'en-GB-Neural2-B', cloudFr: 'fr-FR-Neural2-B', openai: 'onyx' },
@@ -20,6 +28,7 @@ export const AUDIO_ENGINE_VOICES = [
   { id: 'Puck', label: 'Puck (lebendig & modern)', cloudDe: 'de-DE-Neural2-D', cloudEn: 'en-GB-Neural2-D', cloudFr: 'fr-FR-Neural2-D', openai: 'echo' },
   { id: 'Aoede', label: 'Aoede (warm & erzählerisch)', cloudDe: 'de-DE-Neural2-F', cloudEn: 'en-GB-Neural2-C', cloudFr: 'fr-FR-Neural2-C', openai: 'shimmer' },
   { id: 'Charon', label: 'Charon (tief & fokussiert)', cloudDe: 'de-DE-Neural2-B', cloudEn: 'en-GB-Neural2-B', cloudFr: 'fr-FR-Neural2-B', openai: 'alloy' },
+  { id: 'Sadaltager', label: 'Sadaltager (sachlich & präzise)', cloudDe: 'de-DE-Neural2-D', cloudEn: 'en-GB-Neural2-D', cloudFr: 'fr-FR-Neural2-D', openai: 'ash' },
 ];
 
 export const AUDIO_VOICE_STORAGE_KEY = 'vocabeln_tts_voice_v1';
@@ -230,33 +239,9 @@ export function stopEngineAudio() {
   }
 }
 
-function pcmBase64ToWavBlob(base64Pcm, sampleRate = 24000) {
-  const binary = atob(base64Pcm);
-  const pcmBytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) pcmBytes[i] = binary.charCodeAt(i);
-  const wavHeader = new ArrayBuffer(44);
-  const view = new DataView(wavHeader);
-  const writeStr = (off, str) => {
-    for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
-  };
-  writeStr(0, 'RIFF');
-  view.setUint32(4, 36 + pcmBytes.length, true);
-  writeStr(8, 'WAVE');
-  writeStr(12, 'fmt ');
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeStr(36, 'data');
-  view.setUint32(40, pcmBytes.length, true);
-  return new Blob([wavHeader, pcmBytes], { type: 'audio/wav' });
-}
-
-function playBlob(blob, rate = 1.0) {
+export function playAudioBlob(blob, rate = 1.0) {
   return new Promise((resolve, reject) => {
+    stopEngineAudio();
     const url = URL.createObjectURL(blob);
     const audio = new Audio(url);
     audio.playbackRate = Math.max(0.65, Math.min(1.5, Number(rate) || 1.0));
@@ -279,6 +264,8 @@ function playBlob(blob, rate = 1.0) {
     });
   });
 }
+
+const playBlob = playAudioBlob;
 
 async function fetchWithRetry(url, options, { retries = 2, timeoutMs = 12000 } = {}) {
   let lastErr = null;
@@ -311,44 +298,27 @@ async function fetchWithRetry(url, options, { retries = 2, timeoutMs = 12000 } =
 // QUOTA-DOWNGRADE CASCADE PROVIDERS
 // ============================================================================
 
-async function synthGeminiTts(text, { apiKey, voiceId = 'Fenrir', lang = 'de-DE' }) {
-  const langPrompt = lang.startsWith('fr')
-    ? 'Speak naturally in clear French:'
-    : lang.startsWith('en')
-      ? 'Speak naturally in clear English:'
-      : lang.startsWith('es')
-        ? 'Speak naturally in clear Spanish:'
-        : lang.startsWith('it')
-          ? 'Speak naturally in clear Italian:'
-          : 'Sprich natürlich auf klarem Deutsch:';
+async function synthGeminiTts(text, { apiKey, voiceId = 'Fenrir' }) {
+  const chosenVoice = voiceId || 'Fenrir';
   const res = await geminiGenerateContent({
     apiKey,
-    model: 'gemini-2.5-flash-preview-tts',
-    fallbackModels: ['gemini-2.5-pro-preview-tts'],
-    body: {
-      contents: [{ role: 'user', parts: [{ text: `${langPrompt} ${text}` }] }],
-      generationConfig: {
-        responseModalities: ['AUDIO'],
-        speechConfig: {
-          voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceId || 'Fenrir' } },
-        },
-      },
-    },
-    timeoutMs: 13000,
+    model: GEMINI_TTS_MODELS[0],
+    fallbackModels: GEMINI_TTS_MODELS.slice(1),
+    body: buildGeminiTtsRequestBody(text, { voiceId: chosenVoice }),
+    timeoutMs: 15000,
   });
   if (!res.ok || !res.data) {
     throw new Error(res.error || `Gemini TTS HTTP ${res.status}`);
   }
   const part = res.data?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
   if (!part) throw new Error('Kein Gemini Audio-Chunk');
-  const mime = part.inlineData.mimeType || 'audio/L16;rate=24000';
-  if (/pcm|L16/i.test(mime)) {
-    return { blob: pcmBase64ToWavBlob(part.inlineData.data, 24000), provider: `Gemini TTS (${voiceId})` };
-  }
-  const bin = atob(part.inlineData.data);
-  const arr = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-  return { blob: new Blob([arr], { type: mime }), provider: `Gemini TTS (${voiceId})` };
+  const blob = decodeGeminiAudioBlob(part.inlineData.data, part.inlineData.mimeType || '');
+  const tag = res.model?.includes('3.8-flash-lite')
+    ? 'Gemini 3.8 Lite TTS'
+    : res.model?.includes('3.8')
+      ? 'Gemini 3.8 TTS'
+      : 'Gemini TTS';
+  return { blob, provider: `${tag} (${chosenVoice})` };
 }
 
 async function synthGoogleCloudTier(text, { apiKey, lang = 'de-DE', voiceName, tierLabel }) {
@@ -395,24 +365,34 @@ async function synthElevenLabsTts(text, { apiKey, lang = 'en-GB' }) {
 }
 
 async function synthOpenAiTts(text, { apiKey, voice = 'onyx', speed = 1.0 }) {
-  const res = await fetchWithRetry(
-    'https://api.openai.com/v1/audio/speech',
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${normalizeApiKey(apiKey)}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'tts-1',
-        voice,
-        input: text,
-        speed: Math.max(0.75, Math.min(1.5, speed)),
-      }),
-    },
-    { retries: 1, timeoutMs: 10000 }
-  );
-  return { blob: await res.blob(), provider: `OpenAI TTS (${voice})` };
+  const cleanKey = normalizeApiKey(apiKey);
+  const safeSpeed = Math.max(0.75, Math.min(1.5, speed));
+  let lastErr = null;
+  for (const model of ['gpt-4o-mini-tts', 'tts-1']) {
+    try {
+      const res = await fetchWithRetry(
+        'https://api.openai.com/v1/audio/speech',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${cleanKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model,
+            voice,
+            input: text,
+            speed: safeSpeed,
+          }),
+        },
+        { retries: 0, timeoutMs: 11000 }
+      );
+      return { blob: await res.blob(), provider: `OpenAI ${model} (${voice})` };
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error('OpenAI TTS fehlgeschlagen');
 }
 
 /**
@@ -541,7 +521,7 @@ export async function speakSegmentWithCascade(
     if (cached?.blob) {
       try {
         await playBlob(cached.blob, rate);
-        return { provider: `${cached.provider} (Cache)`, fromCache: true, cacheKey };
+        return { provider: `${cached.provider} (Cache)`, fromCache: true, usedCloud: true, fallbackReason: '', cacheKey, trace: [] };
       } catch {
         // fall through if blob playback fails
       }
@@ -550,19 +530,20 @@ export async function speakSegmentWithCascade(
 
   const trace = [];
   const geminiKey = normalizeApiKey(settings?.geminiApiKey);
-  const googleTtsKey = normalizeApiKey(settings?.googleTtsApiKey) || geminiKey;
+  const explicitGoogleTtsKey = normalizeApiKey(settings?.googleTtsApiKey);
+  const googleTtsKey = explicitGoogleTtsKey || geminiKey;
   const elevenKey = normalizeApiKey(settings?.elevenlabsApiKey);
   const openaiKey = normalizeApiKey(settings?.openaiApiKey);
 
-  // 1. Stage 1: Gemini TTS (Fenrir default! Works with AQ.* AI Studio & Vertex Express)
+  // 1. Stage 1: Gemini 3.8 Studio TTS (Fenrir default! Works with AQ.* AI Studio & Vertex Express)
   if (geminiKey) {
     try {
-      const { blob, provider } = await synthGeminiTts(clean, { apiKey: geminiKey, voiceId: voiceMeta.id, lang });
+      const { blob, provider } = await synthGeminiTts(clean, { apiKey: geminiKey, voiceId: voiceMeta.id });
       await saveCachedAudio({ cacheKey, lessonId, blockId, voice: voiceMeta.id, lang, provider, blob });
       await playBlob(blob, rate);
-      return { provider, fromCache: false, cacheKey, trace };
+      return { provider, fromCache: false, usedCloud: true, fallbackReason: '', cacheKey, trace };
     } catch (err) {
-      trace.push(`Gemini TTS (${voiceMeta.id}) -> Downgrade (${err.message})`);
+      trace.push(`Gemini 3.8 TTS (${voiceMeta.id}): ${err.message}`);
     }
   }
 
@@ -572,13 +553,25 @@ export async function speakSegmentWithCascade(
       const { blob, provider } = await synthElevenLabsTts(clean, { apiKey: elevenKey, lang });
       await saveCachedAudio({ cacheKey, lessonId, blockId, voice: voiceMeta.id, lang, provider, blob });
       await playBlob(blob, rate);
-      return { provider, fromCache: false, cacheKey, trace };
+      return { provider, fromCache: false, usedCloud: true, fallbackReason: '', cacheKey, trace };
     } catch (err) {
-      trace.push(`ElevenLabs -> Downgrade (${err.message})`);
+      trace.push(`ElevenLabs: ${err.message}`);
     }
   }
 
-  // 3. Stage 2b: Google Cloud TTS Quota Downgrade (Neural2 -> WaveNet -> Standard)
+  // 3. Stage 2b: OpenAI Studio TTS (gpt-4o-mini-tts -> tts-1) if key present
+  if (openaiKey) {
+    try {
+      const { blob, provider } = await synthOpenAiTts(clean, { apiKey: openaiKey, voice: voiceMeta.openai, speed: rate });
+      await saveCachedAudio({ cacheKey, lessonId, blockId, voice: voiceMeta.id, lang, provider, blob });
+      await playBlob(blob, rate);
+      return { provider, fromCache: false, usedCloud: true, fallbackReason: '', cacheKey, trace };
+    } catch (err) {
+      trace.push(`OpenAI TTS: ${err.message}`);
+    }
+  }
+
+  // 4. Stage 2c: Google Cloud TTS Quota Downgrade (Neural2 -> WaveNet -> Standard)
   if (googleTtsKey) {
     const langPrefix = lang.slice(0, 2).toLowerCase();
     const baseCloudVoice =
@@ -598,28 +591,20 @@ export async function speakSegmentWithCascade(
         });
         await saveCachedAudio({ cacheKey, lessonId, blockId, voice: voiceMeta.id, lang, provider, blob });
         await playBlob(blob, rate);
-        return { provider, fromCache: false, cacheKey, trace };
+        return { provider, fromCache: false, usedCloud: true, fallbackReason: '', cacheKey, trace };
       } catch (err) {
-        trace.push(`Google ${tier.label} -> Downgrade`);
+        trace.push(`Google Cloud ${tier.label}: ${err.message}`);
+        if (/401|403|API_KEY|PERMISSION|not enabled/i.test(String(err.message || ''))) {
+          break;
+        }
       }
-    }
-  }
-
-  // 4. Stage 2c: OpenAI TTS-1 if key present
-  if (openaiKey) {
-    try {
-      const { blob, provider } = await synthOpenAiTts(clean, { apiKey: openaiKey, voice: voiceMeta.openai, speed: rate });
-      await saveCachedAudio({ cacheKey, lessonId, blockId, voice: voiceMeta.id, lang, provider, blob });
-      await playBlob(blob, rate);
-      return { provider, fromCache: false, cacheKey, trace };
-    } catch (err) {
-      trace.push(`OpenAI TTS -> Downgrade`);
     }
   }
 
   // 5. Stage 3: Free Android Neural TTS / Natural Browser Voice (Conrad/Katja Online Natural)
   const localRes = await speakLocalNativeOrNatural(clean, { lang, rate });
-  return { provider: localRes.provider, fromCache: false, cacheKey, trace };
+  const fallbackReason = trace[0] || '';
+  return { provider: localRes.provider, fromCache: false, usedCloud: false, fallbackReason, cacheKey, trace };
 }
 
 /**

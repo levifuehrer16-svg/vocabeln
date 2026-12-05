@@ -23,7 +23,7 @@ import {
   hydrateCrossTranslations,
   installCrossMiniSpeakHandler,
 } from './cross-translate.js';
-import { speakSegmentWithCascade, getSelectedVoiceId } from './audio-engine.js';
+import { speakSegmentWithCascade, getSelectedVoiceId, setSelectedVoiceId, playAudioBlob } from './audio-engine.js';
 import { testGeminiConnection, normalizeApiKey, clearCachedGeminiSurface } from './gemini-client.js';
 import { initFirebaseApp } from './firebase-config.js';
 import {
@@ -494,7 +494,7 @@ function speakLanguageText(text, langTag = 'en-GB', rate = 0.95) {
       state.settings?.openaiApiKey?.trim()
   );
 
-  // 1. Unified Cloud + Fenrir TTS Engine (Gemini Fenrir -> ElevenLabs -> Google Cloud -> OpenAI -> Android/Natural fallback + IndexedDB Cache)
+  // 1. Unified Cloud + Gemini 3.8 Fenrir TTS Engine (Gemini 3.8 TTS -> ElevenLabs -> OpenAI gpt-4o-mini-tts -> Google Cloud -> Android/Natural fallback + IndexedDB Cache)
   if (hasCloudTtsKey && state.settings?.simulateFailure !== 'all_offline') {
     speakSegmentWithCascade(clean, {
       lang: targetLang,
@@ -508,7 +508,11 @@ function speakLanguageText(text, langTag = 'en-GB', rate = 0.95) {
       .then((res) => {
         if (res?.provider) {
           ui.lastAudioBadge = res.provider;
-          updateRouterStatus(res.provider, 1, res.trace || []);
+          updateRouterStatus(res.provider, res.usedCloud ? 1 : 3, res.trace || []);
+          if (!res.usedCloud && res.fallbackReason && !ui._shownCloudTtsFallbackHint) {
+            ui._shownCloudTtsFallbackHint = true;
+            showToast(`⚠️ KI-Stimme Fallback (${res.fallbackReason.slice(0, 65)}) — prüfe Key in ⚙️`);
+          }
         }
       })
       .catch(() => {});
@@ -2745,6 +2749,8 @@ async function populateEnglishVoiceSelect(lang) {
 
 function openSettingsModal() {
   document.getElementById('key-gemini').value = state.settings.geminiApiKey || '';
+  const aiVoiceEl = document.getElementById('setting-ai-voice');
+  if (aiVoiceEl) aiVoiceEl.value = getSelectedVoiceId() || 'Fenrir';
   const gTtsEl = document.getElementById('key-google-tts');
   if (gTtsEl) gTtsEl.value = state.settings.googleTtsApiKey || '';
   document.getElementById('key-openai').value = state.settings.openaiApiKey || '';
@@ -2753,7 +2759,7 @@ function openSettingsModal() {
   const apiStatusEl = document.getElementById('api-connection-status');
   if (apiStatusEl) {
     apiStatusEl.textContent = state.settings.geminiApiKey
-      ? `Gemini-Key gespeichert (${state.settings.geminiApiKey.slice(0, 6)}…) · bereit für Test`
+      ? `Gemini-Key gespeichert (${state.settings.geminiApiKey.slice(0, 6)}…) · Stimme: ${getSelectedVoiceId()}`
       : 'Keys werden beim Einfügen automatisch gespeichert.';
   }
   document.getElementById('setting-simulate').value = state.settings.simulateFailure || 'none';
@@ -2778,12 +2784,15 @@ function openSettingsModal() {
 function saveSettingsFromModal({ silent = false } = {}) {
   const prevGemini = state.settings.geminiApiKey || '';
   state.settings.geminiApiKey = normalizeApiKey(document.getElementById('key-gemini')?.value || '');
+  const aiVoiceVal = document.getElementById('setting-ai-voice')?.value;
+  if (aiVoiceVal) setSelectedVoiceId(aiVoiceVal);
   state.settings.googleTtsApiKey = normalizeApiKey(document.getElementById('key-google-tts')?.value || '');
   state.settings.openaiApiKey = normalizeApiKey(document.getElementById('key-openai')?.value || '');
   state.settings.anthropicApiKey = normalizeApiKey(document.getElementById('key-anthropic')?.value || '');
   state.settings.elevenlabsApiKey = normalizeApiKey(document.getElementById('key-elevenlabs')?.value || '');
   if (prevGemini !== state.settings.geminiApiKey) {
     clearCachedGeminiSurface(state.settings.geminiApiKey);
+    ui._shownCloudTtsFallbackHint = false;
   }
   state.settings.simulateFailure = document.getElementById('setting-simulate').value;
   state.settings.speechLang = document.getElementById('setting-speech-lang').value;
@@ -4709,31 +4718,54 @@ function wireStaticEvents() {
     document.getElementById(keyInputId)?.addEventListener('change', () => {
       saveSettingsFromModal({ silent: true });
       const statusEl = document.getElementById('api-connection-status');
-      if (statusEl) statusEl.textContent = '✓ Key lokal gespeichert — klicke „live testen“ zur Prüfung.';
+      if (statusEl) statusEl.textContent = '✓ Key lokal gespeichert — klicke „live anhören“ zum Testen.';
     });
   }
+  document.getElementById('setting-ai-voice')?.addEventListener('change', (e) => {
+    const chosen = setSelectedVoiceId(e.target.value);
+    const statusEl = document.getElementById('api-connection-status');
+    if (statusEl) statusEl.textContent = `✓ KI-Stimme auf ${chosen} umgestellt — klicke „live anhören“ zum Probehören.`;
+  });
   document.getElementById('test-api-connection-btn')?.addEventListener('click', async () => {
     saveSettingsFromModal({ silent: true });
     const btn = document.getElementById('test-api-connection-btn');
     const statusEl = document.getElementById('api-connection-status');
     const apiKey = state.settings.geminiApiKey;
+    const chosenVoice = getSelectedVoiceId() || 'Fenrir';
     if (!apiKey) {
       if (statusEl) statusEl.textContent = 'Bitte zuerst einen Gemini API-Key (AQ.… oder AIza…) einfügen.';
       showToast('Bitte zuerst einen Gemini API-Key eintragen.');
       return;
     }
     if (btn) btn.disabled = true;
-    if (statusEl) statusEl.textContent = 'Prüfe AI Studio & Vertex Express (x-goog-api-key) + Fenrir TTS…';
+    if (statusEl) statusEl.textContent = `Prüfe Gemini 3.8 + ${chosenVoice} Studio-TTS (AI Studio & Vertex Express)…`;
     try {
-      const res = await testGeminiConnection(apiKey, { testTts: true, voiceId: getSelectedVoiceId() });
+      const res = await testGeminiConnection(apiKey, {
+        testTts: true,
+        voiceId: chosenVoice,
+        sampleText: `Bonjour ! Ich bin ${chosenVoice} mit Gemini Studio-Audio. Deine Aussprache klingt jetzt glasklar.`,
+      });
       if (res.ok) {
+        let playNote = '';
+        if (res.ttsOk && res.ttsBlob) {
+          try {
+            await playAudioBlob(res.ttsBlob, state.settings.speechRate || 0.95);
+            playNote = ' (wurde abgespielt)';
+          } catch {
+            playNote = ' (Audio bereit)';
+          }
+        }
         const ttsMsg = res.ttsOk
-          ? `Fenrir-TTS (${res.ttsVoice}) aktiv`
-          : `Text aktiv · TTS nutzt Fallback (${res.ttsError?.slice(0, 48) || 'Quota/Modell'})`;
+          ? `${res.ttsModel || 'gemini-3.8-flash-tts'} · ${res.ttsVoice} aktiv${playNote}`
+          : `Text aktiv · Studio-TTS blockiert (${res.ttsError?.slice(0, 80) || 'Quota/Billing prüfen'})`;
         const summary = `✓ Verbunden via ${res.surfaceLabel} (${res.textModel}, ${res.latencyMs} ms) · ${ttsMsg}`;
         if (statusEl) statusEl.textContent = summary;
-        updateRouterStatus(`Gemini ${res.surfaceLabel} bereit`, 1, [summary]);
-        showToast(`✓ Gemini verbunden (${res.surfaceLabel})`);
+        updateRouterStatus(
+          res.ttsOk ? `${res.ttsModel || 'Gemini 3.8 TTS'} (${res.ttsVoice})` : `Gemini ${res.surfaceLabel}`,
+          1,
+          [summary]
+        );
+        showToast(res.ttsOk ? `🔊 ${res.ttsVoice} (${res.ttsModel}) läuft!` : `✓ Text OK · TTS-Hinweis: ${res.ttsError?.slice(0, 60)}`);
       } else {
         const errTxt = `✗ Verbindung fehlgeschlagen (HTTP ${res.status || 0}): ${res.error || 'Key prüfen'}`;
         if (statusEl) statusEl.textContent = errTxt;

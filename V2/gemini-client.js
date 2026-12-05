@@ -1,16 +1,32 @@
 /**
- * gemini-client.js — Unified Google Gemini (AI Studio + Vertex Express AQ.* / AIza*) & Google Cloud TTS Client (V2.3.3)
+ * gemini-client.js — Unified Google Gemini 3.8 (AI Studio + Vertex Express AQ.* / AIza*) & Google Cloud TTS Client (V2.3.4)
  *
- * Solves all modern Google API key edge cases in one place:
+ * Solves all modern Google API key & Gemini 3.8 TTS edge cases in one place:
  *  - Supports BOTH new `AQ.` Auth Keys (AI Studio & Vertex AI Express Mode) AND legacy `AIza...` keys.
  *  - Always authenticates via the official `x-goog-api-key` header (NEVER `Authorization: Bearer`, which Google rejects with 401).
  *  - Automatically detects & caches the working surface (`studio` -> `generativelanguage.googleapis.com` vs
  *    `vertex` -> `aiplatform.googleapis.com/v1/publishers/google`) per key fingerprint on 401/403/404 failover.
+ *  - Uses current GA models (`gemini-3.8-flash`, `gemini-3.8-flash-tts`, `gemini-3.8-flash-lite-tts`) with clean fallback chain.
+ *  - Smart `decodeGeminiAudioBlob()` checks `RIFF`/MP3/OGG magic bytes so WAV responses from Gemini 3.8 TTS are NEVER double-wrapped.
  *  - Uses the local CORS-free `/api/gemini` & `/api/google-tts` proxy inside the Android APK (`127.0.0.1`) and local Node server,
  *    with automatic fallback to direct browser `fetch()` when hosted statically (e.g. Firebase Hosting).
  */
 
 export const GEMINI_ENDPOINT_CACHE_KEY = 'vocabeln_gemini_endpoint_v1';
+
+export const GEMINI_TEXT_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+];
+
+export const GEMINI_TTS_MODELS = [
+  'gemini-3.8-flash-tts',
+  'gemini-3.8-flash-lite-tts',
+  'gemini-2.5-flash-preview-tts',
+  'gemini-2.5-pro-preview-tts',
+];
 
 const STUDIO_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const VERTEX_BASE = 'https://aiplatform.googleapis.com/v1/publishers/google/models';
@@ -95,7 +111,7 @@ export function isLocalProxyAvailable() {
 }
 
 export function buildGeminiUrl(surface, model) {
-  const safeModel = encodeURIComponent(String(model || 'gemini-2.5-flash').trim());
+  const safeModel = encodeURIComponent(String(model || GEMINI_TEXT_MODELS[0]).trim());
   if (surface === 'vertex') {
     return `${VERTEX_BASE}/${safeModel}:generateContent`;
   }
@@ -106,7 +122,7 @@ export function buildGeminiUrl(surface, model) {
  * Returns ordered candidate attempts [{ surface, model, url }] prioritizing cached surface first,
  * then trying AI Studio (generativelanguage) and Vertex AI Express (aiplatform) cleanly.
  */
-export function buildGeminiCandidateRoutes(apiKey, model = 'gemini-2.5-flash', fallbackModels = []) {
+export function buildGeminiCandidateRoutes(apiKey, model = GEMINI_TEXT_MODELS[0], fallbackModels = []) {
   const cleanKey = normalizeApiKey(apiKey);
   const cached = getCachedSurface(cleanKey);
   const surfaces = cached === 'vertex' ? ['vertex', 'studio'] : ['studio', 'vertex'];
@@ -213,7 +229,7 @@ export function extractGeminiResponseText(data) {
  */
 export async function geminiGenerateContent({
   apiKey,
-  model = 'gemini-2.5-flash',
+  model = GEMINI_TEXT_MODELS[0],
   fallbackModels = [],
   body,
   timeoutMs = 15000,
@@ -345,10 +361,115 @@ export async function googleCloudTtsSynthesize({
   }
 }
 
+function decodeBase64ToBytes(base64Data) {
+  const clean = String(base64Data || '').replace(/\s+/g, '');
+  if (typeof atob === 'function') {
+    const binary = atob(clean);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+  if (typeof Buffer !== 'undefined') {
+    return new Uint8Array(Buffer.from(clean, 'base64'));
+  }
+  throw new Error('Base64-Dekodierung nicht verfügbar');
+}
+
+function wrapPcm16MonoToWavBytes(pcmBytes, sampleRate = 24000) {
+  const wavBuffer = new ArrayBuffer(44 + pcmBytes.length);
+  const view = new DataView(wavBuffer);
+  const writeStr = (off, str) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + pcmBytes.length, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // Mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, pcmBytes.length, true);
+  new Uint8Array(wavBuffer, 44).set(pcmBytes);
+  return new Uint8Array(wavBuffer);
+}
+
 /**
- * Live connection & Fenrir TTS diagnostic probe for the Settings modal.
+ * Decodes Gemini TTS inlineData into a browser-playable audio Blob.
+ * Inspects actual magic bytes so pre-wrapped WAV responses from `gemini-3.8-flash-tts`
+ * (`RIFF....WAVE`) are NEVER double-wrapped, while headerless PCM (`audio/L16`) from legacy/streaming
+ * responses cleanly receives a 44-byte WAV header at the parsed sample rate (default 24 kHz).
  */
-export async function testGeminiConnection(apiKey, { testTts = true, voiceId = 'Fenrir' } = {}) {
+export function decodeGeminiAudioBlob(base64Data, mimeType = '') {
+  const bytes = decodeBase64ToBytes(base64Data);
+  if (bytes.length < 4) {
+    throw new Error('Ungültige Audio-Daten (zu kurz)');
+  }
+  const hasRiffHeader =
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46; // "RIFF"
+  const hasId3Header =
+    bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33; // "ID3"
+  const hasMp3Sync = bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0;
+  const hasOggHeader =
+    bytes[0] === 0x4f && bytes[1] === 0x67 && bytes[2] === 0x67 && bytes[3] === 0x53; // "OggS"
+  const hasFlacHeader =
+    bytes[0] === 0x66 && bytes[1] === 0x4c && bytes[2] === 0x61 && bytes[3] === 0x43; // "fLaC"
+
+  if (hasRiffHeader) {
+    return new Blob([bytes], { type: 'audio/wav' });
+  }
+  if (hasId3Header || hasMp3Sync) {
+    return new Blob([bytes], { type: 'audio/mpeg' });
+  }
+  if (hasOggHeader) {
+    return new Blob([bytes], { type: 'audio/ogg' });
+  }
+  if (hasFlacHeader) {
+    return new Blob([bytes], { type: 'audio/flac' });
+  }
+
+  const lowerMime = String(mimeType || '').toLowerCase();
+  if (/audio\/(mpeg|mp3|ogg|webm|mp4|aac|flac)/.test(lowerMime)) {
+    return new Blob([bytes], { type: lowerMime.split(';')[0] });
+  }
+
+  // Raw 16-bit mono PCM (audio/L16 or headerless WAV payload): wrap with 44-byte RIFF/WAV header
+  const rateMatch = lowerMime.match(/rate=(\d{4,6})/);
+  const sampleRate = rateMatch ? Math.max(8000, Math.min(96000, Number(rateMatch[1]) || 24000)) : 24000;
+  const wavBytes = wrapPcm16MonoToWavBytes(bytes, sampleRate);
+  return new Blob([wavBytes], { type: 'audio/wav' });
+}
+
+/**
+ * Builds a clean Gemini 3.8 / 2.5 TTS request payload.
+ * Sends verbatim text (NO style-instruction prefix that Gemini 3.8 would read aloud,
+ * and NO systemInstruction which Gemini TTS rejects with HTTP 400).
+ */
+export function buildGeminiTtsRequestBody(text, { voiceId = 'Fenrir' } = {}) {
+  const cleanText = String(text || '').trim();
+  return {
+    contents: [{ role: 'user', parts: [{ text: cleanText }] }],
+    generationConfig: {
+      responseModalities: ['AUDIO'],
+      speechConfig: {
+        voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceId || 'Fenrir' } },
+      },
+    },
+  };
+}
+
+/**
+ * Live connection & Gemini 3.8 Fenrir TTS diagnostic probe for the Settings modal.
+ * Returns decoded `ttsBlob` so the UI can immediately play the studio voice aloud!
+ */
+export async function testGeminiConnection(
+  apiKey,
+  { testTts = true, voiceId = 'Fenrir', sampleText = 'Bonjour ! Ich bin Fenrir mit Gemini Studio-Audio. Alles ist bereit.' } = {}
+) {
   const cleanKey = normalizeApiKey(apiKey);
   if (!cleanKey) {
     return { ok: false, error: 'Bitte zuerst einen Google Gemini API-Key (AQ.… oder AIza…) einfügen.' };
@@ -358,8 +479,8 @@ export async function testGeminiConnection(apiKey, { testTts = true, voiceId = '
 
   const textRes = await geminiGenerateContent({
     apiKey: cleanKey,
-    model: 'gemini-2.5-flash',
-    fallbackModels: ['gemini-2.0-flash', 'gemini-2.5-flash-lite'],
+    model: GEMINI_TEXT_MODELS[0],
+    fallbackModels: GEMINI_TEXT_MODELS.slice(1),
     body: {
       contents: [{ role: 'user', parts: [{ text: 'Antworte nur mit: OK' }] }],
       generationConfig: { maxOutputTokens: 8 },
@@ -377,25 +498,30 @@ export async function testGeminiConnection(apiKey, { testTts = true, voiceId = '
   }
 
   let ttsOk = false;
+  let ttsModel = '';
+  let ttsBlob = null;
   let ttsError = '';
   if (testTts) {
+    const chosenVoice = voiceId || 'Fenrir';
     const ttsRes = await geminiGenerateContent({
       apiKey: cleanKey,
-      model: 'gemini-2.5-flash-preview-tts',
-      body: {
-        contents: [{ role: 'user', parts: [{ text: 'Say naturally: Ready.' }] }],
-        generationConfig: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceId || 'Fenrir' } },
-          },
-        },
-      },
-      timeoutMs: 12000,
+      model: GEMINI_TTS_MODELS[0],
+      fallbackModels: GEMINI_TTS_MODELS.slice(1),
+      body: buildGeminiTtsRequestBody(sampleText, { voiceId: chosenVoice }),
+      timeoutMs: 15000,
     });
-    const hasAudio = Boolean(ttsRes.data?.candidates?.[0]?.content?.parts?.some((p) => p?.inlineData?.data));
-    ttsOk = ttsRes.ok && hasAudio;
-    if (!ttsOk) ttsError = ttsRes.error || 'Kein Audio-Chunk';
+    const part = ttsRes.data?.candidates?.[0]?.content?.parts?.find((p) => p?.inlineData?.data);
+    if (ttsRes.ok && part?.inlineData?.data) {
+      try {
+        ttsBlob = decodeGeminiAudioBlob(part.inlineData.data, part.inlineData.mimeType || '');
+        ttsOk = Boolean(ttsBlob && ttsBlob.size > 44);
+        ttsModel = ttsRes.model || GEMINI_TTS_MODELS[0];
+      } catch (err) {
+        ttsError = err?.message || 'Audio-Dekodierung fehlgeschlagen';
+      }
+    } else {
+      ttsError = ttsRes.error || `HTTP ${ttsRes.status || 0}: Kein Audio-Chunk`;
+    }
   }
 
   return {
@@ -405,7 +531,9 @@ export async function testGeminiConnection(apiKey, { testTts = true, voiceId = '
     textModel: textRes.model,
     via: textRes.via,
     ttsOk,
+    ttsModel,
     ttsVoice: voiceId || 'Fenrir',
+    ttsBlob,
     ttsError,
     latencyMs: Date.now() - t0,
   };
