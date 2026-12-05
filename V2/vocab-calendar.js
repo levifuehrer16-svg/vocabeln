@@ -1,0 +1,313 @@
+/**
+ * vocab-calendar.js — Vokabel-Kalender & 20er-Tagesdeck mit Mustererkennung (V2.3)
+ *
+ * 1. Vokabel-Kalender: Monatsübersicht aller neu gelernten / markierten Wörter nach Datum.
+ * 2. 20er-Tagesdeck: Baut täglich ein Set aus 20 Vokabeln:
+ *      - Fällige Wiederholungen (SM-2 & Daily Loop)
+ *      - Maximal 5 neue oder schwierige Wörter per Mustererkennung
+ *        (erkennt hohe Fehlversuchs-Muster, schwierige Kategorien & aktuelle Buch-Markierungen).
+ */
+
+export const VOCAB_CALENDAR_STORAGE_KEY = 'vocabeln_calendar_log_v1';
+
+function getTodayKey(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function loadCalendarLog() {
+  try {
+    const raw = localStorage.getItem(VOCAB_CALENDAR_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return {}; // { 'YYYY-MM-DD': [{ id, word, translation, language, source, savedAt }] }
+}
+
+function saveCalendarLog(log) {
+  try {
+    localStorage.setItem(VOCAB_CALENDAR_STORAGE_KEY, JSON.stringify(log));
+  } catch {
+    // ignore
+  }
+}
+
+export function recordLearnedWordOnCalendar({ id, word, translation, language = 'en', source = 'study', dateKey = getTodayKey() }) {
+  if (!word) return;
+  const log = loadCalendarLog();
+  if (!Array.isArray(log[dateKey])) log[dateKey] = [];
+  const exists = log[dateKey].some((e) => (id && e.id === id) || e.word.toLowerCase() === String(word).toLowerCase());
+  if (!exists) {
+    log[dateKey].unshift({
+      id: id || `cal_${Date.now()}`,
+      word: String(word).trim(),
+      translation: String(translation || '').trim(),
+      language: language === 'fr' ? 'fr' : 'en',
+      source,
+      savedAt: new Date().toISOString(),
+    });
+    saveCalendarLog(log);
+  }
+}
+
+/**
+ * Pattern-recognition 20-card daily deck builder:
+ *  - Up to 15 due/active review words
+ *  - Max 5 new/hard words selected by detecting error patterns (lapses, recurring POS/level, recent book taps)
+ */
+export function buildTwentyCardDailySet({ allEnVocab = [], allFrVocab = [], progressMap = {}, bookCards = [], optedInLoopIds = [] }) {
+  const combined = [...allFrVocab, ...allEnVocab, ...bookCards];
+  const byId = new Map();
+  for (const w of combined) {
+    if (w?.id && !byId.has(w.id)) byId.set(w.id, w);
+  }
+
+  const now = Date.now();
+  const reviews = [];
+  const hardPatterns = { posCounts: {}, levelCounts: {}, langCounts: {} };
+
+  // 1. Analyze error/difficulty patterns from existing progress
+  for (const [id, p] of Object.entries(progressMap || {})) {
+    const w = byId.get(id);
+    if (!w) continue;
+    const isHard = (p.timesAgain || 0) > 0 || (p.easeFactor && p.easeFactor < 2.2);
+    if (isHard) {
+      const pos = w.pos || 'Nomen';
+      const lvl = w.level || 'B2';
+      const lang = w.language === 'fr' ? 'fr' : 'en';
+      hardPatterns.posCounts[pos] = (hardPatterns.posCounts[pos] || 0) + (p.timesAgain || 1);
+      hardPatterns.levelCounts[lvl] = (hardPatterns.levelCounts[lvl] || 0) + (p.timesAgain || 1);
+      hardPatterns.langCounts[lang] = (hardPatterns.langCounts[lang] || 0) + (p.timesAgain || 1);
+    }
+    if (p.status === 'learning') {
+      const dueMs = p.nextReview ? Date.parse(p.nextReview) : 0;
+      const urgency = isHard ? 100 : dueMs <= now ? 80 : 40;
+      reviews.push({ item: w, score: urgency + (p.timesAgain || 0) * 15, bucket: 'review' });
+    }
+  }
+
+  // Also include opted-in loop words as high-priority reviews
+  const reviewIds = new Set(reviews.map((r) => r.item.id));
+  for (const id of optedInLoopIds || []) {
+    if (!reviewIds.has(id) && byId.has(id)) {
+      reviews.push({ item: byId.get(id), score: 95, bucket: 'review' });
+      reviewIds.add(id);
+    }
+  }
+
+  reviews.sort((a, b) => b.score - a.score);
+  const pickedReviews = reviews.slice(0, 15);
+  const pickedIds = new Set(pickedReviews.map((r) => r.item.id));
+
+  // 2. Select max 5 new/hard words using pattern recognition
+  const topPos = Object.entries(hardPatterns.posCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+  const topLevel = Object.entries(hardPatterns.levelCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || 'B2';
+
+  const newCandidates = [];
+  for (const w of combined) {
+    if (!w?.id || pickedIds.has(w.id)) continue;
+    const p = progressMap[w.id];
+    if (p?.status === 'mastered') continue;
+    let score = 10;
+    if (w.source === 'book_reader' || w.source === 'book_longpress') score += 60; // Prioritize real book words!
+    if ((p?.timesAgain || 0) > 0) score += 45;
+    if (topPos && w.pos === topPos) score += 22;
+    if (w.level === topLevel || w.level === 'B2' || w.level === 'C1') score += 18;
+    if (w.language === 'fr') score += 10;
+    newCandidates.push({ item: w, score, bucket: (p?.timesAgain || 0) > 0 ? 'hard_pattern' : 'new_pattern' });
+  }
+
+  newCandidates.sort((a, b) => b.score - a.score);
+  const pickedNew = newCandidates.slice(0, 5);
+  const deck = [...pickedReviews, ...pickedNew].slice(0, 20);
+
+  return {
+    deck,
+    reviewCount: pickedReviews.length,
+    newOrHardCount: pickedNew.length,
+    patternHint: topPos
+      ? `Muster erkannt: Fokus auf ${topPos} & Level ${topLevel}`
+      : `Muster-Mix: Buch-Markierungen & Level ${topLevel}`,
+  };
+}
+
+export function createVocabCalendarController({
+  getAllVocab,
+  getFrenchVocab,
+  getUserProgress,
+  getBookCards,
+  getOptedInLoopIds,
+  onSpeakWord,
+  onLaunchTwentyDeck,
+}) {
+  let viewDate = new Date();
+  let selectedDateKey = getTodayKey();
+
+  function getMergedCalendarMap() {
+    const log = loadCalendarLog();
+    const merged = {};
+    for (const [k, arr] of Object.entries(log)) {
+      merged[k] = [...arr];
+    }
+    // Also backfill from state.progress lastReviewed timestamps so existing progress appears immediately!
+    const progress = getUserProgress?.() || {};
+    const lookup = new Map();
+    for (const w of [...(getAllVocab?.() || []), ...(getFrenchVocab?.() || []), ...(getBookCards?.() || [])]) {
+      if (w?.id) lookup.set(w.id, w);
+    }
+    for (const [id, entry] of Object.entries(progress)) {
+      if (!entry?.lastReviewed) continue;
+      const dateKey = String(entry.lastReviewed).slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) continue;
+      const w = lookup.get(id);
+      if (!w) continue;
+      if (!merged[dateKey]) merged[dateKey] = [];
+      if (!merged[dateKey].some((x) => x.id === id)) {
+        merged[dateKey].push({
+          id,
+          word: w.word,
+          translation: w.translation,
+          language: w.language === 'fr' ? 'fr' : 'en',
+          source: entry.status || 'study',
+        });
+      }
+    }
+    return merged;
+  }
+
+  function render(container) {
+    if (!container) return;
+    const calMap = getMergedCalendarMap();
+    const year = viewDate.getFullYear();
+    const month = viewDate.getMonth();
+    const monthName = viewDate.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+    const firstDay = new Date(year, month, 1);
+    const startWeekday = (firstDay.getDay() + 6) % 7; // Monday = 0
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const todayKey = getTodayKey();
+
+    const twenty = buildTwentyCardDailySet({
+      allEnVocab: getAllVocab?.() || [],
+      allFrVocab: getFrenchVocab?.() || [],
+      progressMap: getUserProgress?.() || {},
+      bookCards: getBookCards?.() || [],
+      optedInLoopIds: getOptedInLoopIds?.() || [],
+    });
+
+    const cells = [];
+    for (let i = 0; i < startWeekday; i++) cells.push('<div class="vcal-cell empty"></div>');
+    for (let d = 1; d <= daysInMonth; d++) {
+      const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const count = (calMap[key] || []).length;
+      const isSelected = key === selectedDateKey;
+      const isToday = key === todayKey;
+      cells.push(`
+        <button type="button" class="vcal-cell ${count > 0 ? 'has-words' : ''} ${isSelected ? 'selected' : ''} ${isToday ? 'today' : ''}" data-date="${key}">
+          <span class="vcal-day">${d}</span>
+          ${count > 0 ? `<span class="vcal-dot">${count}</span>` : ''}
+        </button>
+      `);
+    }
+
+    const dayWords = calMap[selectedDateKey] || [];
+
+    container.innerHTML = `
+      <div class="vcal-wrap">
+        <div class="vcal-twenty-banner">
+          <div>
+            <div class="dl-kicker">20er-TAGESDECK · MUSTERERKENNUNG</div>
+            <h3 style="margin:0.18rem 0 0.2rem;">${twenty.deck.length} Vokabeln bereit (${twenty.reviewCount} Wiederholungen + ${twenty.newOrHardCount} Neu/Schwierig)</h3>
+            <p class="muted" style="margin:0;font-size:0.82rem;">${escapeHtml(twenty.patternHint)}</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="vcal-start-20-btn">20er-Set starten</button>
+        </div>
+
+        <div class="vcal-grid-card">
+          <div class="vcal-header">
+            <button type="button" class="glass-icon-btn" id="vcal-prev-month">‹</button>
+            <strong>${escapeHtml(monthName)}</strong>
+            <button type="button" class="glass-icon-btn" id="vcal-next-month">›</button>
+          </div>
+          <div class="vcal-weekdays">
+            <span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span>
+          </div>
+          <div class="vcal-days">${cells.join('')}</div>
+        </div>
+
+        <div class="vcal-day-detail">
+          <div class="vocab-col-header">
+            <span class="vocab-col-title">Gelernt am ${escapeHtml(selectedDateKey)}</span>
+            <span class="clean-word-meta">${dayWords.length} Wörter</span>
+          </div>
+          ${
+            dayWords.length === 0
+              ? `<p class="muted" style="font-size:0.84rem;padding:0.4rem 0;">An diesem Tag noch keine neuen Wörter geloggt.</p>`
+              : `<div class="clean-vocab-list" style="max-height:220px;overflow-y:auto;">
+                  ${dayWords
+                    .map(
+                      (w) => `
+                    <div class="clean-word-row" style="padding:0.45rem 0.1rem;">
+                      <div class="clean-word-top">
+                        <div>
+                          <span class="lang-code-tag ${w.language === 'fr' ? 'fr' : ''}">${w.language === 'fr' ? 'FR' : 'EN'}</span>
+                          <strong style="margin-left:0.35rem;">${escapeHtml(w.word)}</strong>
+                          <span class="muted" style="font-size:0.82rem;"> · ${escapeHtml(w.translation)}</span>
+                        </div>
+                        <button type="button" class="glass-icon-btn vcal-speak-btn" data-word="${escapeHtml(w.word)}" data-lang="${w.language === 'fr' ? 'fr-FR' : 'en-GB'}">Hören</button>
+                      </div>
+                    </div>
+                  `
+                    )
+                    .join('')}
+                </div>`
+          }
+        </div>
+      </div>
+    `;
+
+    container.querySelector('#vcal-prev-month')?.addEventListener('click', () => {
+      viewDate = new Date(year, month - 1, 1);
+      render(container);
+    });
+    container.querySelector('#vcal-next-month')?.addEventListener('click', () => {
+      viewDate = new Date(year, month + 1, 1);
+      render(container);
+    });
+    container.querySelectorAll('.vcal-cell[data-date]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedDateKey = btn.dataset.date;
+        render(container);
+      });
+    });
+    container.querySelectorAll('.vcal-speak-btn').forEach((btn) => {
+      btn.addEventListener('click', () => onSpeakWord?.(btn.dataset.word, btn.dataset.lang, 0.95));
+    });
+    container.querySelector('#vcal-start-20-btn')?.addEventListener('click', () => {
+      onLaunchTwentyDeck?.(twenty.deck.map((d) => d.item));
+    });
+  }
+
+  return {
+    render,
+    recordLearnedWordOnCalendar,
+    getSnapshot: () => loadCalendarLog(),
+    loadSnapshot: (snap) => {
+      if (snap && typeof snap === 'object') {
+        const merged = { ...loadCalendarLog(), ...snap };
+        saveCalendarLog(merged);
+      }
+    },
+  };
+}

@@ -13,6 +13,9 @@ import { createDopamineFeedController } from './dopamine-feed.js';
 import { createDailyLoopController } from './daily-loop.js';
 import { createVocabPodcastController } from './vocab-podcast.js';
 import { createBackupSyncController } from './backup-sync.js';
+import { createBookReaderController } from './book-reader.js';
+import { createVocabCalendarController, recordLearnedWordOnCalendar } from './vocab-calendar.js';
+import { createUxAssistantController, APP_VERSION } from './ux-assistant.js';
 import { FRENCH_ABITUR_SEED_CARDS } from './french-abitur-data.js';
 import { initFirebaseApp } from './firebase-config.js';
 import {
@@ -1016,7 +1019,7 @@ function renderHeaderStats() {
   document.querySelectorAll('.nav-tab').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === ui.activeTab);
   });
-  ['daily', 'triage', 'folders', 'manager', 'loop', 'podcast', 'abitur', 'feed'].forEach((tab) => {
+  ['daily', 'triage', 'folders', 'manager', 'reader', 'loop', 'podcast', 'abitur', 'feed'].forEach((tab) => {
     document.getElementById(`view-${tab}`)?.classList.toggle('hidden', ui.activeTab !== tab);
   });
 
@@ -3415,7 +3418,8 @@ function collectUnifiedBackupSnapshot() {
     // ignore
   }
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
+    appVersion: APP_VERSION,
     exportedAt: new Date().toISOString(),
     progress: state.progress,
     customWords: state.customWords,
@@ -3426,6 +3430,8 @@ function collectUnifiedBackupSnapshot() {
     antiShelfHelp: antiShelfHelpController.getSnapshot(),
     dopamineFeed: dopamineFeedController.getSnapshot(),
     dailyLoop: dailyLoopController.getSnapshot(),
+    bookReader: bookReaderController.getSnapshot(),
+    vocabCalendar: vocabCalendarController.getSnapshot(),
   };
 }
 
@@ -3463,6 +3469,12 @@ function applyUnifiedBackupSnapshot(parsed, sourceLabel = 'Backup') {
   if (parsed.dailyLoop && typeof parsed.dailyLoop === 'object') {
     dailyLoopController.loadSnapshot(parsed.dailyLoop);
   }
+  if (parsed.bookReader && typeof parsed.bookReader === 'object') {
+    bookReaderController.loadSnapshot(parsed.bookReader);
+  }
+  if (parsed.vocabCalendar && typeof parsed.vocabCalendar === 'object') {
+    vocabCalendarController.loadSnapshot(parsed.vocabCalendar);
+  }
   persistState();
   ensureDailyDeck(true);
   renderAll();
@@ -3480,6 +3492,14 @@ const backupSyncController = createBackupSyncController({
   },
   showToast,
   updateRouterStatus,
+});
+
+const uxAssistantController = createUxAssistantController({
+  getSettings: () => state.settings,
+  collectFullSnapshot: collectUnifiedBackupSnapshot,
+  applyFullSnapshot: applyUnifiedBackupSnapshot,
+  saveLearningState: (opts) => backupSyncController.saveLearningState(opts),
+  showToast,
 });
 
 const dailyLoopController = createDailyLoopController({
@@ -3500,6 +3520,59 @@ const dailyLoopController = createDailyLoopController({
   onStateChanged: () => renderHeaderStats(),
 });
 
+const bookReaderController = createBookReaderController({
+  getAllVocab,
+  getFrenchVocab,
+  getUserProgress: () => state.progress || {},
+  getSettings: () => state.settings,
+  onAddWordToLoop: (card) => {
+    dailyLoopController.addCustomWordToLoop({
+      word: card.word,
+      translation: card.translation,
+      example: card.example || card.contextMeaning || '',
+      language: card.language === 'fr' ? 'fr' : 'en',
+    });
+  },
+  onMarkMastered: (card) => {
+    const existing = getVocabById(card.id) || getAllVocab().find((w) => w.word.toLowerCase() === String(card.word || '').toLowerCase());
+    const targetId = existing?.id || card.id;
+    state.progress[targetId] = {
+      ...(state.progress[targetId] || { repetitions: 1, interval: 7, easeFactor: 2.5, timesSeen: 1 }),
+      status: 'mastered',
+      lastReviewed: new Date().toISOString(),
+    };
+    recordLearnedWordOnCalendar({
+      id: targetId,
+      word: card.word,
+      translation: card.translation,
+      language: card.language === 'fr' ? 'fr' : 'en',
+      source: 'book_mastered',
+    });
+    persistState();
+    renderHeaderStats();
+    showToast(`„${card.word}“ als gemeistert markiert`);
+  },
+  onContextChanged: (ctx) => uxAssistantController.setActiveLearningContext(ctx),
+  showToast,
+});
+
+const vocabCalendarController = createVocabCalendarController({
+  getAllVocab,
+  getFrenchVocab,
+  getUserProgress: () => state.progress || {},
+  getBookCards: () => bookReaderController.getAllBookCards(),
+  getOptedInLoopIds: () => (dailyLoopController.getOptedInItems() || []).map((w) => w.id),
+  onSpeakWord: (text, lang, rate) => speakLanguageText(text, lang, rate),
+  onLaunchTwentyDeck: (items) => {
+    const ids = (items || []).map((w) => w.id).filter(Boolean);
+    if (ids.length) {
+      dailyLoopController.bulkAddToLoop(ids);
+      showToast(`20er-Tagesdeck (${ids.length} Wörter) in deinen Daily Loop geladen!`);
+      renderAll();
+    }
+  },
+});
+
 const vocabPodcastController = createVocabPodcastController({
   getAllVocab,
   getFrenchVocab,
@@ -3508,12 +3581,13 @@ const vocabPodcastController = createVocabPodcastController({
   getAllLoopItems: () => dailyLoopController.getOptedInItems(),
   getSettings: () => state.settings,
   onPodcastCompleted: () => dailyLoopController.markPodcastListened(),
+  onContextChanged: (ctx) => uxAssistantController.setActiveLearningContext(ctx),
   showToast,
 });
 
 if (typeof window !== 'undefined') {
   window.__openAppTab = (tabName) => {
-    const allowed = new Set(['daily', 'triage', 'folders', 'manager', 'loop', 'podcast', 'abitur', 'feed']);
+    const allowed = new Set(['daily', 'triage', 'folders', 'manager', 'reader', 'loop', 'podcast', 'abitur', 'feed']);
     if (allowed.has(tabName)) {
       ui.activeTab = tabName;
       stopAllAudio();
@@ -3535,6 +3609,9 @@ function renderAll() {
   }
   if (ui.activeTab !== 'podcast') {
     vocabPodcastController.stop();
+  }
+  if (ui.activeTab !== 'reader') {
+    bookReaderController.stop();
   }
   if (ui.activeTab !== 'daily') {
     stopMicRecognition();
@@ -3561,8 +3638,11 @@ function renderAll() {
     renderFolders();
   } else if (ui.activeTab === 'manager') {
     renderManager();
+  } else if (ui.activeTab === 'reader') {
+    bookReaderController.render(document.getElementById('reader-stage'));
   } else if (ui.activeTab === 'loop') {
     dailyLoopController.render(document.getElementById('loop-stage'));
+    vocabCalendarController.render(document.getElementById('vocab-calendar-stage'));
   } else if (ui.activeTab === 'podcast') {
     vocabPodcastController.render(document.getElementById('podcast-stage'));
   } else if (ui.activeTab === 'abitur') {
@@ -4568,6 +4648,18 @@ function wireStaticEvents() {
   });
   document.getElementById('run-fallback-test-btn').addEventListener('click', runFallbackDiagnostics);
 
+  document.getElementById('live-dictation-btn')?.addEventListener('click', () => {
+    uxAssistantController.toggleLiveDictation();
+  });
+
+  document.getElementById('ux-ai-chat-btn')?.addEventListener('click', () => {
+    uxAssistantController.toggleChatDrawer();
+  });
+
+  document.getElementById('app-update-migrate-btn')?.addEventListener('click', () => {
+    uxAssistantController.performSafeUpdateAndMigrate();
+  });
+
   document.getElementById('quick-save-progress-btn')?.addEventListener('click', () => {
     backupSyncController.saveLearningState({ silent: false, downloadInBrowser: true });
   });
@@ -4910,15 +5002,18 @@ async function init() {
     try {
       const params = new URLSearchParams(window.location.search);
       const deepTab = params.get('tab') || (window.location.hash || '').replace(/^#/, '');
-      if (['daily', 'triage', 'folders', 'manager', 'loop', 'podcast', 'abitur', 'feed'].includes(deepTab)) {
+      if (['daily', 'triage', 'folders', 'manager', 'reader', 'loop', 'podcast', 'abitur', 'feed'].includes(deepTab)) {
         ui.activeTab = deepTab;
       }
     } catch {
       // ignore
     }
 
-    // Auto-restore saved learning state if this is a fresh/newly installed app
-    await backupSyncController.tryAutoRestoreOnStartup().catch(() => {});
+    // Complete pending "Jetzt aktualisieren" auto-migration if triggered, else auto-restore on fresh install
+    const migrated = uxAssistantController.completePendingMigrationAfterReload();
+    if (!migrated) {
+      await backupSyncController.tryAutoRestoreOnStartup().catch(() => {});
+    }
 
     renderAll();
     dailyLoopController.syncSamsungWidget();

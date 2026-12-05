@@ -30,8 +30,8 @@
             <svg class="lg-svg" viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg>
           </span>
           <span class="brand-text">
-            <strong>Vocabeln</strong>
-            <small>EN · FR Studio</small>
+            <strong>Vocabeln <span class="app-version-pill" id="app-version-badge">v2.3.0</span></strong>
+            <small>EN · FR · Reader Studio</small>
           </span>
         </button>
 
@@ -48,6 +48,12 @@
             </span>
             <span class="nav-tab-label">Wortliste</span>
             <span class="tab-pill subtle" id="total-pill">0</span>
+          </button>
+          <button type="button" class="nav-tab" data-tab="reader">
+            <span class="nav-tab-icon" aria-hidden="true">
+              <svg class="lg-svg" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+            </span>
+            <span class="nav-tab-label">Reader</span>
           </button>
           <button type="button" class="nav-tab" data-tab="loop">
             <span class="nav-tab-icon" aria-hidden="true">
@@ -92,6 +98,24 @@
         <div class="topbar-actions">
           <button
             type="button"
+            class="icon-btn"
+            id="live-dictation-btn"
+            aria-label="Live-Diktat ins aktive Textfeld"
+            title="Live-Diktat direkt ins aktive Eingabefeld"
+          >
+            <svg class="lg-svg sm" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="8" y1="21" x2="16" y2="21"/></svg>
+          </button>
+          <button
+            type="button"
+            class="icon-btn"
+            id="ux-ai-chat-btn"
+            aria-label="Kontext-KI-Chat öffnen"
+            title="KI-Chat (kennt automatisch deine aktuelle Frage & Buchseite)"
+          >
+            <svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </button>
+          <button
+            type="button"
             class="glass-pill-btn"
             id="quick-save-progress-btn"
             title="Lernstand direkt in Downloads/Vocabeln_Lernstand.json speichern"
@@ -109,7 +133,7 @@
           </button>
           <button
             type="button"
-            class="mastery-chip mastery-chip-btn"
+            class="mastery-chip mastery-chip-btn hide-on-phone"
             id="mastery-chip"
             title="Lernstatistik & Fortschritt öffnen (Taste S)"
           >
@@ -147,7 +171,7 @@
             class="icon-btn"
             id="settings-btn"
             aria-label="Einstellungen & AI-Router"
-            title="AI-Router & Einstellungen"
+            title="Einstellungen, Update & AI-Router"
           >
             <svg class="lg-svg sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
           </button>
@@ -586,14 +610,20 @@
         <div id="feed-stage"></div>
       </section>
 
-      <!-- ==================== TAB 7: DAILY CLOSED-LOOP (NUR GEWOLLTE VOCs) ==================== -->
+      <!-- ==================== TAB 7: DAILY CLOSED-LOOP & VOKABEL-KALENDER ==================== -->
       <section class="tab-view hidden" id="view-loop">
         <div id="loop-stage"></div>
+        <div id="vocab-calendar-stage" style="margin-top:1.25rem;"></div>
       </section>
 
       <!-- ==================== TAB 8: TTS VOKABEL-PODCAST STUDIO ==================== -->
       <section class="tab-view hidden" id="view-podcast">
         <div id="podcast-stage"></div>
+      </section>
+
+      <!-- ==================== TAB 9: HYBRID PDF / LATEX BUCH-READER ==================== -->
+      <section class="tab-view hidden" id="view-reader">
+        <div id="reader-stage"></div>
       </section>
 
       <footer class="shortcuts-footer">
@@ -812,11 +842,14 @@
               0 Merkbilder im Cache · 0 eigene Eselsbrücken gespeichert
             </p>
             <div class="btn-row">
+              <button type="button" class="btn btn-primary btn-sm" id="app-update-migrate-btn" title="Sichert deinen Lernstand automatisch, leert veraltete Caches und lädt die App sauber neu">
+                Jetzt aktualisieren (v2.3.0)
+              </button>
               <button type="button" class="btn btn-secondary btn-sm" id="export-progress-btn">
-                💾 Fortschritt sichern
+                Fortschritt sichern
               </button>
               <button type="button" class="btn btn-secondary btn-sm" id="import-progress-btn">
-                📂 Backup laden
+                Backup laden
               </button>
               <input type="file" id="import-progress-file" accept=".json,application/json" class="hidden" />
               <button type="button" class="btn btn-secondary btn-sm" id="clear-img-cache-btn">

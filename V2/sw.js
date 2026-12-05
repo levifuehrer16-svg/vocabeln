@@ -1,4 +1,4 @@
-const CACHE_NAME = 'oxford5000-hig-pwa-v6';
+const CACHE_NAME = 'oxford5000-hig-pwa-v7';
 const APP_SHELL = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const APP_SHELL = [
   './app.js',
   './folder-tree.js',
   './ai-router.js',
+  './audio-engine.js',
   './anti-shelf-help.js',
   './french-abitur-data.js',
   './french-grammar.js',
@@ -13,8 +14,11 @@ const APP_SHELL = [
   './feed-recommender.js',
   './dopamine-feed.js',
   './daily-loop.js',
+  './vocab-calendar.js',
+  './book-reader.js',
   './vocab-podcast.js',
   './backup-sync.js',
+  './ux-assistant.js',
   './firebase-config.js',
   './abitur.js',
   './manifest.webmanifest',
