@@ -3,6 +3,7 @@
   "selectedLevels": ["A1", "A2", "B1", "B2", "C1"],
   "prioritizeLearning": true,
   "geminiApiKey": "",
+  "googleTtsApiKey": "",
   "openaiApiKey": "",
   "anthropicApiKey": "",
   "elevenlabsApiKey": "",

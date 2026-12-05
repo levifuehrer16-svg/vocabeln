@@ -8,6 +8,9 @@
  *  3. Text- & Eselsbrücken: Premium LLM -> Leichteres Modell -> Lokale vocab.json Eselsbrücke
  */
 
+import { geminiGenerateContent } from './gemini-client.js';
+import { getSelectedVoiceId } from './audio-engine.js';
+
 const DEFAULT_TIMEOUT_MS = 14000;
 
 export class FallbackableError extends Error {
@@ -211,36 +214,36 @@ async function speakOpenAI(text, apiKey, model = 'tts-1') {
   return `Audio via OpenAI (${model})`;
 }
 
-async function speakGeminiTts(text, apiKey, model = 'gemini-2.5-flash-preview-tts') {
-  const res = await fetchWithTimeout(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-      apiKey.trim()
-    )}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: `Pronounce clearly in natural English: ${text}` }] }],
-        generationConfig: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } },
-          },
+async function speakGeminiTts(text, apiKey, model = 'gemini-2.5-flash-preview-tts', lang = 'en-GB') {
+  const voiceName = getSelectedVoiceId() || 'Fenrir';
+  const langPrompt = String(lang || '').toLowerCase().startsWith('fr')
+    ? 'Pronounce clearly in natural French:'
+    : String(lang || '').toLowerCase().startsWith('de')
+      ? 'Sprich klar auf natürlichem Deutsch:'
+      : 'Pronounce clearly in natural English:';
+  const res = await geminiGenerateContent({
+    apiKey,
+    model,
+    fallbackModels: model.includes('flash') ? ['gemini-2.5-pro-preview-tts'] : ['gemini-2.5-flash-preview-tts'],
+    body: {
+      contents: [{ role: 'user', parts: [{ text: `${langPrompt} ${text}` }] }],
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: { prebuiltVoiceConfig: { voiceName } },
         },
-      }),
+      },
     },
-    10000
-  );
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new FallbackableError(`Gemini TTS (${model}) HTTP ${res.status}`, {
+    timeoutMs: 12000,
+  });
+  if (!res.ok || !res.data) {
+    throw new FallbackableError(`Gemini TTS (${model}) HTTP ${res.status}: ${res.error || ''}`, {
       status: res.status,
       provider: `Gemini ${model}`,
-      reason: isFallbackableStatus(res.status, errText) ? 'quota_or_limit' : 'api_error',
+      reason: isFallbackableStatus(res.status, res.error || '') ? 'quota_or_limit' : 'api_error',
     });
   }
-  const json = await res.json();
-  const part = json?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+  const part = res.data?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
   if (!part) {
     throw new FallbackableError('Kein Audio-Chunk von Gemini erhalten', { provider: model });
   }
@@ -255,7 +258,7 @@ async function speakGeminiTts(text, apiKey, model = 'gemini-2.5-flash-preview-tt
     blob = new Blob([arr], { type: mime });
   }
   await playBlobUrl(blob);
-  return `Audio via ${model.includes('2.5') ? 'Gemini 2.5 Flash TTS' : 'Gemini TTS'}`;
+  return `Audio via Gemini TTS (${voiceName})`;
 }
 
 const dictionaryAudioCache = new Map();
@@ -489,11 +492,11 @@ export async function routeTTS(text, settings = {}) {
     }
     if (settings.geminiApiKey?.trim()) {
       try {
-        const badge = await speakGeminiTts(text, settings.geminiApiKey, 'gemini-2.5-pro-preview-tts');
-        trace.push('Gemini Pro TTS: OK');
+        const badge = await speakGeminiTts(text, settings.geminiApiKey, 'gemini-2.5-flash-preview-tts', lang);
+        trace.push('Gemini Flash TTS (Fenrir): OK');
         return { badge, stage: 1, trace };
       } catch (err) {
-        trace.push(`Gemini Pro TTS fehlgeschlagen (${err.status || err.reason})`);
+        trace.push(`Gemini Flash TTS fehlgeschlagen (${err.status || err.reason})`);
       }
     }
     if (settings.openaiApiKey?.trim()) {
@@ -516,12 +519,13 @@ export async function routeTTS(text, settings = {}) {
         const badge = await speakGeminiTts(
           text,
           settings.geminiApiKey,
-          'gemini-2.5-flash-preview-tts'
+          'gemini-2.5-pro-preview-tts',
+          lang
         );
-        trace.push('Gemini 2.5 Flash TTS: OK');
+        trace.push('Gemini 2.5 Pro TTS: OK');
         return { badge, stage: 2, trace };
       } catch (err) {
-        trace.push(`Gemini 2.5 Flash TTS fehlgeschlagen (${err.status || err.reason})`);
+        trace.push(`Gemini 2.5 Pro TTS fehlgeschlagen (${err.status || err.reason})`);
       }
     }
     if (settings.openaiApiKey?.trim()) {
@@ -598,33 +602,26 @@ function preloadImageUrl(url, timeoutMs = 15000) {
 }
 
 async function generateGeminiImage(prompt, apiKey, model) {
-  const res = await fetchWithTimeout(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model
-    )}:generateContent?key=${encodeURIComponent(apiKey.trim())}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: `Create a memorable visual mnemonic illustration. ${prompt}` }] }],
-        generationConfig: {
-          responseModalities: ['IMAGE'],
-          imageConfig: { aspectRatio: '16:9' },
-        },
-      }),
+  const res = await geminiGenerateContent({
+    apiKey,
+    model,
+    body: {
+      contents: [{ role: 'user', parts: [{ text: `Create a memorable visual mnemonic illustration. ${prompt}` }] }],
+      generationConfig: {
+        responseModalities: ['IMAGE'],
+        imageConfig: { aspectRatio: '16:9' },
+      },
     },
-    18000
-  );
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
+    timeoutMs: 18000,
+  });
+  if (!res.ok || !res.data) {
     throw new FallbackableError(`Gemini Image (${model}) HTTP ${res.status}`, {
       status: res.status,
       provider: model,
-      reason: isFallbackableStatus(res.status, errText) ? 'quota_or_limit' : 'api_error',
+      reason: isFallbackableStatus(res.status, res.error || '') ? 'quota_or_limit' : 'api_error',
     });
   }
-  const data = await res.json();
-  const part = data?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+  const part = res.data?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
   if (!part) throw new FallbackableError(`Kein Bild von ${model}`, { provider: model });
   return `data:${part.inlineData.mimeType || 'image/png'};base64,${part.inlineData.data}`;
 }
@@ -751,36 +748,31 @@ async function generateSvgViaOpenAI(vocab, prompt, apiKey, model = 'gpt-4o-mini'
 }
 
 async function generateSvgViaGemini(vocab, prompt, apiKey, model = 'gemini-2.5-flash') {
-  const res = await fetchWithTimeout(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-      apiKey.trim()
-    )}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              {
-                text: `Create a vivid, artistic flat SVG illustration (viewBox="0 0 768 432") for the English word "${vocab.word}" (${vocab.translation}). Scene: ${prompt}. Strictly NO text or letters inside the SVG. Return ONLY raw <svg>...</svg>.`,
-              },
-            ],
-          },
-        ],
-      }),
+  const res = await geminiGenerateContent({
+    apiKey,
+    model,
+    fallbackModels: ['gemini-2.0-flash', 'gemini-2.5-flash-lite'],
+    body: {
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            {
+              text: `Create a vivid, artistic flat SVG illustration (viewBox="0 0 768 432") for the English word "${vocab.word}" (${vocab.translation}). Scene: ${prompt}. Strictly NO text or letters inside the SVG. Return ONLY raw <svg>...</svg>.`,
+            },
+          ],
+        },
+      ],
     },
-    16000
-  );
+    timeoutMs: 16000,
+  });
   if (!res.ok) {
     throw new FallbackableError(`Gemini SVG (${model}) HTTP ${res.status}`, {
       status: res.status,
       provider: model,
     });
   }
-  const data = await res.json();
-  const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('\n') || '';
-  const svg = sanitizeSvgMarkup(text);
+  const svg = sanitizeSvgMarkup(res.text || '');
   if (!svg) throw new FallbackableError('Ungültiges SVG von Gemini', { provider: model });
   return svg;
 }
@@ -1042,27 +1034,22 @@ export async function routeImage(vocab, settings = {}, { seed = null } = {}) {
 // ============================================================================
 
 async function askGeminiText(promptText, apiKey, model) {
-  const res = await fetchWithTimeout(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-      apiKey.trim()
-    )}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: promptText }] }],
-      }),
+  const res = await geminiGenerateContent({
+    apiKey,
+    model,
+    fallbackModels: model.includes('pro') ? ['gemini-2.5-flash', 'gemini-2.0-flash'] : ['gemini-2.0-flash', 'gemini-2.5-flash-lite'],
+    body: {
+      contents: [{ role: 'user', parts: [{ text: promptText }] }],
     },
-    12000
-  );
+    timeoutMs: 12000,
+  });
   if (!res.ok) {
     throw new FallbackableError(`Gemini Text (${model}) HTTP ${res.status}`, {
       status: res.status,
       provider: model,
     });
   }
-  const data = await res.json();
-  const out = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
+  const out = String(res.text || '').trim();
   if (!out) throw new FallbackableError(`Leere Antwort von ${model}`, { provider: model });
   return out;
 }

@@ -5,6 +5,8 @@
  * and lists, backed by localStorage caching + zero-key batched `/api/translate` hydration.
  */
 
+import { geminiGenerateContent } from './gemini-client.js';
+
 export const CROSS_TRANS_STORAGE_KEY = 'vocabeln_cross_trans_cache_v1';
 const MAX_CACHE_ENTRIES = 5000;
 
@@ -315,19 +317,15 @@ async function tryAiJsonBatch(words, fromLang, toLang, settings) {
 
   if (settings?.geminiApiKey?.trim()) {
     try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-          settings.geminiApiKey.trim()
-        )}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
-        }
-      );
+      const res = await geminiGenerateContent({
+        apiKey: settings.geminiApiKey,
+        model: 'gemini-2.5-flash',
+        fallbackModels: ['gemini-2.0-flash', 'gemini-2.5-flash-lite'],
+        body: { contents: [{ role: 'user', parts: [{ text: prompt }] }] },
+        timeoutMs: 10000,
+      });
       if (res.ok) {
-        const j = await res.json();
-        const out = parseBatchObj(j?.candidates?.[0]?.content?.parts?.[0]?.text || '');
+        const out = parseBatchObj(res.text);
         if (Object.keys(out).length) return out;
       }
     } catch {

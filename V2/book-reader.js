@@ -18,6 +18,7 @@ import {
 } from './audio-engine.js';
 import { recordLearnedWordOnCalendar } from './vocab-calendar.js';
 import { renderCrossMiniBadgeHtml, hydrateCrossTranslations } from './cross-translate.js';
+import { geminiGenerateContent } from './gemini-client.js';
 
 export const BOOK_READER_STORAGE_KEY = 'vocabeln_book_reader_v1';
 const READER_MEDIA_DB_NAME = 'vocabeln_reader_media_v1';
@@ -387,22 +388,16 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON:
 
   if (settings?.geminiApiKey?.trim()) {
     try {
-      const controller = new AbortController();
-      const t = setTimeout(() => controller.abort(), 8000);
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(settings.geminiApiKey.trim())}`,
-        {
-          method: 'POST',
-          signal: controller.signal,
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
-        }
-      );
-      clearTimeout(t);
+      const res = await geminiGenerateContent({
+        apiKey: settings.geminiApiKey,
+        model: 'gemini-2.5-flash',
+        fallbackModels: ['gemini-2.0-flash', 'gemini-2.5-flash-lite'],
+        body: { contents: [{ role: 'user', parts: [{ text: prompt }] }] },
+        timeoutMs: 10000,
+      });
       if (res.ok) {
-        const j = await res.json();
-        const parsed = tryParseAiJson(j?.candidates?.[0]?.content?.parts?.[0]?.text || '');
-        if (parsed) return { ...parsed, provider: 'KI (Gemini)' };
+        const parsed = tryParseAiJson(res.text);
+        if (parsed) return { ...parsed, provider: `KI (Gemini${res.surface === 'vertex' ? ' Vertex' : ''})` };
       }
     } catch {
       // fall through
@@ -553,34 +548,25 @@ async function callMultimodalAi({ imageDataUrl = '', prompt, settings = {} }) {
   const mimeMatch = imageDataUrl ? imageDataUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,/) : null;
   const mimeType = mimeMatch?.[1] || 'image/jpeg';
 
-  // Tier 1: Gemini
+  // Tier 1: Gemini (AI Studio & Vertex Express AQ.* / AIza* via CORS-free proxy)
   if (settings?.geminiApiKey?.trim()) {
     try {
       const parts = [{ text: prompt }];
       if (cleanB64) parts.push({ inline_data: { mime_type: mimeType, data: cleanB64 } });
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 22000);
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-          settings.geminiApiKey.trim()
-        )}`,
-        {
-          method: 'POST',
-          signal: controller.signal,
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ contents: [{ parts }] }),
-        }
-      );
-      clearTimeout(timer);
+      const res = await geminiGenerateContent({
+        apiKey: settings.geminiApiKey,
+        model: 'gemini-2.5-flash',
+        fallbackModels: ['gemini-2.0-flash', 'gemini-2.5-flash-lite'],
+        body: { contents: [{ role: 'user', parts }] },
+        timeoutMs: 24000,
+      });
       if (res.ok) {
-        const j = await res.json();
-        const cand = j?.candidates?.[0];
-        const finishReason = cand?.finishReason || j?.promptFeedback?.blockReason || '';
-        const text = cand?.content?.parts?.map((p) => p.text || '').join('') || '';
+        const text = res.text || '';
+        const finishReason = res.finishReason || '';
         if (isCopyrightRefusalText(text, finishReason)) {
           return { refused: true, provider: 'Gemini', finishReason, raw: text };
         }
-        if (text.trim()) return { ok: true, text, provider: 'KI (Gemini)' };
+        if (text.trim()) return { ok: true, text, provider: `KI (Gemini${res.surface === 'vertex' ? ' Vertex' : ''})` };
       }
     } catch {
       // fall through

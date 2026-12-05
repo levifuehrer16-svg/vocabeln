@@ -10,7 +10,9 @@
  * 3. Auto-Migration bei Updates („Jetzt aktualisieren“).
  */
 
-export const APP_VERSION = 'v2.3.2';
+import { geminiGenerateContent } from './gemini-client.js';
+
+export const APP_VERSION = 'v2.3.3';
 const AUTO_MIGRATION_KEY = 'vocabeln_pending_update_migration_v1';
 
 function escapeHtml(str) {
@@ -385,21 +387,16 @@ Wenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stell
         const callGemini = async (withImage) => {
           const parts = [{ text: fullTextPrompt }];
           if (withImage && shotB64) parts.push({ inline_data: { mime_type: shotMime, data: shotB64 } });
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-              settings.geminiApiKey.trim()
-            )}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ contents: [{ parts }] }),
-            }
-          );
-          if (!res.ok) return { ok: false };
-          const j = await res.json();
-          const cand = j?.candidates?.[0];
-          const text = cand?.content?.parts?.map((p) => p.text || '').join('') || '';
-          const refused = isCopyrightRefusalReply(text, cand?.finishReason || j?.promptFeedback?.blockReason || '');
+          const res = await geminiGenerateContent({
+            apiKey: settings.geminiApiKey,
+            model: 'gemini-2.5-flash',
+            fallbackModels: ['gemini-2.0-flash', 'gemini-2.5-flash-lite'],
+            body: { contents: [{ role: 'user', parts }] },
+            timeoutMs: 22000,
+          });
+          if (!res.ok) return { ok: false, error: res.error };
+          const text = res.text || '';
+          const refused = isCopyrightRefusalReply(text, res.finishReason || '');
           return { ok: Boolean(text.trim()) && !refused, refused, text };
         };
 

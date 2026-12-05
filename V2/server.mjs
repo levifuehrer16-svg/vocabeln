@@ -333,24 +333,30 @@ Rules:
   }
 
   if (geminiKey) {
-    const r = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-        geminiKey
-      )}`,
-      {
+    const cleanGemKey = String(geminiKey).trim();
+    const payload = JSON.stringify({
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      contents: [{ role: 'user', parts: [{ text: userMsg }] }],
+      generationConfig: { responseMimeType: 'application/json', temperature: 0.9 },
+    });
+    const endpoints = [
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+      'https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent',
+    ];
+    for (const url of endpoints) {
+      const r = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: [{ role: 'user', parts: [{ text: userMsg }] }],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0.9 },
-        }),
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': cleanGemKey,
+        },
+        body: payload,
+      });
+      if (r.ok) {
+        const json = await r.json();
+        const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        return { clip: JSON.parse(rawText), llmProvider: 'gemini:2.5-flash' };
       }
-    );
-    if (r.ok) {
-      const json = await r.json();
-      const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      return { clip: JSON.parse(rawText), llmProvider: 'gemini:2.5-flash' };
     }
   }
 
@@ -465,6 +471,76 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 200, { ok: true, count: feedTelemetryLog.length, events: feedTelemetryLog.slice(-50) });
       return;
     }
+  }
+
+  // CORS-freier Proxy für Google Gemini (AI Studio & Vertex Express AQ.* / AIza*) via x-goog-api-key
+  if (cleanUrl === '/api/gemini' && req.method === 'POST') {
+    try {
+      const payload = await readJsonBody(req, 14 * 1024 * 1024);
+      const apiKey = String(payload?.apiKey || process.env.GEMINI_API_KEY || '').trim();
+      const model = String(payload?.model || 'gemini-2.5-flash').trim();
+      const surface = payload?.surface === 'vertex' ? 'vertex' : 'studio';
+      const body = payload?.body;
+      if (!apiKey || !body) {
+        sendJson(res, 400, { error: { message: 'missing_apiKey_or_body' } });
+        return;
+      }
+      if (!/^[A-Za-z0-9._-]{2,80}$/.test(model)) {
+        sendJson(res, 400, { error: { message: 'invalid_model' } });
+        return;
+      }
+      const targetUrl =
+        surface === 'vertex'
+          ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(model)}:generateContent`
+          : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      const upstream = await fetch(targetUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify(body),
+      });
+      const respText = await upstream.text();
+      res.writeHead(upstream.status, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      res.end(respText);
+    } catch (err) {
+      sendJson(res, 502, { error: { message: err.message || 'gemini_proxy_failed' } });
+    }
+    return;
+  }
+
+  // CORS-freier Proxy für Google Cloud Text-to-Speech via x-goog-api-key
+  if (cleanUrl === '/api/google-tts' && req.method === 'POST') {
+    try {
+      const payload = await readJsonBody(req, 512 * 1024);
+      const apiKey = String(payload?.apiKey || process.env.GOOGLE_TTS_API_KEY || process.env.GEMINI_API_KEY || '').trim();
+      const body = payload?.body;
+      if (!apiKey || !body) {
+        sendJson(res, 400, { error: { message: 'missing_apiKey_or_body' } });
+        return;
+      }
+      const upstream = await fetch('https://texttospeech.googleapis.com/v1/text:synthesize', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify(body),
+      });
+      const respText = await upstream.text();
+      res.writeHead(upstream.status, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      res.end(respText);
+    } catch (err) {
+      sendJson(res, 502, { error: { message: err.message || 'google_tts_proxy_failed' } });
+    }
+    return;
   }
 
   // Kostenloser Multi-Language Übersetzungs-Proxy für den Buch-Reader (ohne API-Key & ohne CORS)

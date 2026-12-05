@@ -1,10 +1,11 @@
-const CACHE_NAME = 'oxford5000-hig-pwa-v9';
+const CACHE_NAME = 'oxford5000-hig-pwa-v10';
 const APP_SHELL = [
   './',
   './index.html',
   './style.css',
   './app.js',
   './folder-tree.js',
+  './gemini-client.js',
   './ai-router.js',
   './audio-engine.js',
   './anti-shelf-help.js',

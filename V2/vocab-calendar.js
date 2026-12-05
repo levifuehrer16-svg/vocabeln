@@ -149,6 +149,7 @@ export function createVocabCalendarController({
   getAllVocab,
   getFrenchVocab,
   getUserProgress,
+  getSettings,
   getBookCards,
   getOptedInLoopIds,
   onSpeakWord,
@@ -280,7 +281,7 @@ export function createVocabCalendarController({
       </div>
     `;
 
-    hydrateCrossTranslations(container);
+    hydrateCrossTranslations(container, { settings: getSettings?.() || {} });
 
     container.querySelector('#vcal-prev-month')?.addEventListener('click', () => {
       viewDate = new Date(year, month - 1, 1);

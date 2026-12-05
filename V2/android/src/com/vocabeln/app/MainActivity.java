@@ -891,6 +891,16 @@ public class MainActivity extends Activity {
                     handleRenderPdf(rawIn, out, queryString, contentLength);
                     return;
                 }
+                if ("POST".equals(method) && "/api/gemini".equals(cleanPath)) {
+                    s.setSoTimeout(30000);
+                    handleGeminiProxy(rawIn, out, contentLength);
+                    return;
+                }
+                if ("POST".equals(method) && "/api/google-tts".equals(cleanPath)) {
+                    s.setSoTimeout(20000);
+                    handleGoogleTtsProxy(rawIn, out, contentLength);
+                    return;
+                }
 
                 if (contentLength > 0 && contentLength < 1024 * 1024) {
                     byte[] discard = new byte[Math.min(contentLength, 4096)];
@@ -1028,6 +1038,111 @@ public class MainActivity extends Activity {
                 if (tmpPdf != null && tmpPdf.exists()) {
                     tmpPdf.delete();
                 }
+            }
+        }
+
+        private static byte[] readExactBytes(InputStream rawIn, int contentLength) throws IOException {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream(Math.min(contentLength, 65536));
+            byte[] buf = new byte[16384];
+            int remaining = contentLength;
+            while (remaining > 0) {
+                int n = rawIn.read(buf, 0, Math.min(buf.length, remaining));
+                if (n <= 0) break;
+                bos.write(buf, 0, n);
+                remaining -= n;
+            }
+            return bos.toByteArray();
+        }
+
+        private void handleGeminiProxy(InputStream rawIn, OutputStream out, int contentLength) throws IOException {
+            if (contentLength <= 0 || contentLength > 14 * 1024 * 1024) {
+                sendResponse(out, 400, "Bad Request", "application/json; charset=utf-8",
+                        "{\"error\":{\"message\":\"invalid_payload_size\"}}".getBytes(StandardCharsets.UTF_8));
+                return;
+            }
+            try {
+                byte[] rawBytes = readExactBytes(rawIn, contentLength);
+                JSONObject reqJson = new JSONObject(new String(rawBytes, StandardCharsets.UTF_8));
+                String apiKey = reqJson.optString("apiKey", "").trim();
+                String model = reqJson.optString("model", "gemini-2.5-flash").trim();
+                String surface = reqJson.optString("surface", "studio").trim();
+                JSONObject bodyObj = reqJson.optJSONObject("body");
+                if (apiKey.isEmpty() || bodyObj == null) {
+                    sendResponse(out, 400, "Bad Request", "application/json; charset=utf-8",
+                            "{\"error\":{\"message\":\"missing_apiKey_or_body\"}}".getBytes(StandardCharsets.UTF_8));
+                    return;
+                }
+                if (!model.matches("[A-Za-z0-9._-]{2,80}")) {
+                    sendResponse(out, 400, "Bad Request", "application/json; charset=utf-8",
+                            "{\"error\":{\"message\":\"invalid_model\"}}".getBytes(StandardCharsets.UTF_8));
+                    return;
+                }
+                String targetUrl = "vertex".equals(surface)
+                        ? "https://aiplatform.googleapis.com/v1/publishers/google/models/" + URLEncoder.encode(model, "UTF-8") + ":generateContent"
+                        : "https://generativelanguage.googleapis.com/v1beta/models/" + URLEncoder.encode(model, "UTF-8") + ":generateContent";
+                forwardGoogleJsonPost(out, targetUrl, apiKey, bodyObj.toString().getBytes(StandardCharsets.UTF_8), 26000);
+            } catch (Exception e) {
+                String msg = e.getMessage() != null ? e.getMessage().replace("\"", "'") : "gemini_proxy_error";
+                sendResponse(out, 502, "Bad Gateway", "application/json; charset=utf-8",
+                        ("{\"error\":{\"message\":\"" + msg + "\"}}").getBytes(StandardCharsets.UTF_8));
+            }
+        }
+
+        private void handleGoogleTtsProxy(InputStream rawIn, OutputStream out, int contentLength) throws IOException {
+            if (contentLength <= 0 || contentLength > 512 * 1024) {
+                sendResponse(out, 400, "Bad Request", "application/json; charset=utf-8",
+                        "{\"error\":{\"message\":\"invalid_tts_payload\"}}".getBytes(StandardCharsets.UTF_8));
+                return;
+            }
+            try {
+                byte[] rawBytes = readExactBytes(rawIn, contentLength);
+                JSONObject reqJson = new JSONObject(new String(rawBytes, StandardCharsets.UTF_8));
+                String apiKey = reqJson.optString("apiKey", "").trim();
+                JSONObject bodyObj = reqJson.optJSONObject("body");
+                if (apiKey.isEmpty() || bodyObj == null) {
+                    sendResponse(out, 400, "Bad Request", "application/json; charset=utf-8",
+                            "{\"error\":{\"message\":\"missing_apiKey_or_body\"}}".getBytes(StandardCharsets.UTF_8));
+                    return;
+                }
+                forwardGoogleJsonPost(out, "https://texttospeech.googleapis.com/v1/text:synthesize", apiKey,
+                        bodyObj.toString().getBytes(StandardCharsets.UTF_8), 14000);
+            } catch (Exception e) {
+                String msg = e.getMessage() != null ? e.getMessage().replace("\"", "'") : "tts_proxy_error";
+                sendResponse(out, 502, "Bad Gateway", "application/json; charset=utf-8",
+                        ("{\"error\":{\"message\":\"" + msg + "\"}}").getBytes(StandardCharsets.UTF_8));
+            }
+        }
+
+        private void forwardGoogleJsonPost(OutputStream out, String targetUrl, String apiKey, byte[] payload, int readTimeoutMs)
+                throws IOException {
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) URI.create(targetUrl).toURL().openConnection();
+                conn.setRequestMethod("POST");
+                conn.setDoOutput(true);
+                conn.setConnectTimeout(9000);
+                conn.setReadTimeout(readTimeoutMs);
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                conn.setRequestProperty("x-goog-api-key", apiKey);
+                try (OutputStream reqOut = conn.getOutputStream()) {
+                    reqOut.write(payload);
+                    reqOut.flush();
+                }
+                int status = conn.getResponseCode();
+                InputStream respIn = (status >= 200 && status < 400) ? conn.getInputStream() : conn.getErrorStream();
+                byte[] respBytes = new byte[0];
+                if (respIn != null) {
+                    try (InputStream in = respIn; ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                        byte[] buf = new byte[16384];
+                        int n;
+                        while ((n = in.read(buf)) != -1) bos.write(buf, 0, n);
+                        respBytes = bos.toByteArray();
+                    }
+                }
+                String reason = (status >= 200 && status < 300) ? "OK" : "Upstream Error";
+                sendResponse(out, status, reason, "application/json; charset=utf-8", respBytes);
+            } finally {
+                if (conn != null) conn.disconnect();
             }
         }
 

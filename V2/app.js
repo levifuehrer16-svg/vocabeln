@@ -23,6 +23,8 @@ import {
   hydrateCrossTranslations,
   installCrossMiniSpeakHandler,
 } from './cross-translate.js';
+import { speakSegmentWithCascade, getSelectedVoiceId } from './audio-engine.js';
+import { testGeminiConnection, normalizeApiKey, clearCachedGeminiSurface } from './gemini-client.js';
 import { initFirebaseApp } from './firebase-config.js';
 import {
   getRootFolderId,
@@ -45,6 +47,7 @@ const DEFAULT_SETTINGS = {
   selectedLevels: [...CEFR_LEVELS],
   prioritizeLearning: true,
   geminiApiKey: '',
+  googleTtsApiKey: '',
   openaiApiKey: '',
   anthropicApiKey: '',
   elevenlabsApiKey: '',
@@ -484,7 +487,35 @@ function speakLanguageText(text, langTag = 'en-GB', rate = 0.95) {
   const safeRate = Math.max(0.65, Math.min(1.4, Number(rate) || 0.95));
   const targetLang = langTag || (state.settings?.speechLang === 'en-US' ? 'en-US' : 'en-GB');
 
-  // 1. Native Android High-Quality Neural TTS (with custom rate support!)
+  const hasCloudTtsKey = Boolean(
+    state.settings?.geminiApiKey?.trim() ||
+      state.settings?.googleTtsApiKey?.trim() ||
+      state.settings?.elevenlabsApiKey?.trim() ||
+      state.settings?.openaiApiKey?.trim()
+  );
+
+  // 1. Unified Cloud + Fenrir TTS Engine (Gemini Fenrir -> ElevenLabs -> Google Cloud -> OpenAI -> Android/Natural fallback + IndexedDB Cache)
+  if (hasCloudTtsKey && state.settings?.simulateFailure !== 'all_offline') {
+    speakSegmentWithCascade(clean, {
+      lang: targetLang,
+      rate: safeRate,
+      voiceId: getSelectedVoiceId(),
+      lessonId: 'vocab_tts',
+      blockId: targetLang,
+      settings: state.settings,
+      preferCache: true,
+    })
+      .then((res) => {
+        if (res?.provider) {
+          ui.lastAudioBadge = res.provider;
+          updateRouterStatus(res.provider, 1, res.trace || []);
+        }
+      })
+      .catch(() => {});
+    return;
+  }
+
+  // 2. Native Android High-Quality Neural TTS (with custom rate support!)
   if (typeof window !== 'undefined' && window.AndroidTTS) {
     try {
       if (typeof window.AndroidTTS.speakWithRate === 'function') {
@@ -500,7 +531,7 @@ function speakLanguageText(text, langTag = 'en-GB', rate = 0.95) {
     }
   }
 
-  // 2. French or Slow Browser Web Speech API
+  // 3. French or Slow Browser Web Speech API
   if (targetLang.toLowerCase().startsWith('fr') || Math.abs(safeRate - 0.95) > 0.12) {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
@@ -522,7 +553,7 @@ function speakLanguageText(text, langTag = 'en-GB', rate = 0.95) {
     }
   }
 
-  // 3. Default Oxford multi-stage router for English
+  // 4. Default Oxford multi-stage router for English
   routeTTS(clean, { ...state.settings, speechLang: targetLang, speechRate: safeRate }).catch(() => {});
 }
 
@@ -2714,9 +2745,17 @@ async function populateEnglishVoiceSelect(lang) {
 
 function openSettingsModal() {
   document.getElementById('key-gemini').value = state.settings.geminiApiKey || '';
+  const gTtsEl = document.getElementById('key-google-tts');
+  if (gTtsEl) gTtsEl.value = state.settings.googleTtsApiKey || '';
   document.getElementById('key-openai').value = state.settings.openaiApiKey || '';
   document.getElementById('key-anthropic').value = state.settings.anthropicApiKey || '';
   document.getElementById('key-elevenlabs').value = state.settings.elevenlabsApiKey || '';
+  const apiStatusEl = document.getElementById('api-connection-status');
+  if (apiStatusEl) {
+    apiStatusEl.textContent = state.settings.geminiApiKey
+      ? `Gemini-Key gespeichert (${state.settings.geminiApiKey.slice(0, 6)}…) · bereit für Test`
+      : 'Keys werden beim Einfügen automatisch gespeichert.';
+  }
   document.getElementById('setting-simulate').value = state.settings.simulateFailure || 'none';
   document.getElementById('setting-speech-lang').value = state.settings.speechLang || 'en-GB';
   document.getElementById('setting-speech-rate').value = state.settings.speechRate || 0.95;
@@ -2736,11 +2775,16 @@ function openSettingsModal() {
   document.getElementById('settings-modal').classList.remove('hidden');
 }
 
-function saveSettingsFromModal() {
-  state.settings.geminiApiKey = document.getElementById('key-gemini').value.trim();
-  state.settings.openaiApiKey = document.getElementById('key-openai').value.trim();
-  state.settings.anthropicApiKey = document.getElementById('key-anthropic').value.trim();
-  state.settings.elevenlabsApiKey = document.getElementById('key-elevenlabs').value.trim();
+function saveSettingsFromModal({ silent = false } = {}) {
+  const prevGemini = state.settings.geminiApiKey || '';
+  state.settings.geminiApiKey = normalizeApiKey(document.getElementById('key-gemini')?.value || '');
+  state.settings.googleTtsApiKey = normalizeApiKey(document.getElementById('key-google-tts')?.value || '');
+  state.settings.openaiApiKey = normalizeApiKey(document.getElementById('key-openai')?.value || '');
+  state.settings.anthropicApiKey = normalizeApiKey(document.getElementById('key-anthropic')?.value || '');
+  state.settings.elevenlabsApiKey = normalizeApiKey(document.getElementById('key-elevenlabs')?.value || '');
+  if (prevGemini !== state.settings.geminiApiKey) {
+    clearCachedGeminiSurface(state.settings.geminiApiKey);
+  }
   state.settings.simulateFailure = document.getElementById('setting-simulate').value;
   state.settings.speechLang = document.getElementById('setting-speech-lang').value;
   state.settings.speechRate = Number(document.getElementById('setting-speech-rate').value) || 0.95;
@@ -2748,7 +2792,7 @@ function saveSettingsFromModal() {
   state.settings.autoLoadImage = document.getElementById('setting-autoload-img').checked;
   state.settings.autoSpeak = document.getElementById('setting-autospeak').checked;
   persistState();
-  renderAll();
+  if (!silent) renderAll();
 }
 
 async function runFallbackDiagnostics() {
@@ -3325,6 +3369,7 @@ function openJsonEditor() {
       ...state.settings,
       // Sensible Keys im Editor-Vorschau-Text nicht versehentlich preisgeben, außer sie sind leer
       geminiApiKey: state.settings.geminiApiKey ? '***SAVED***' : '',
+      googleTtsApiKey: state.settings.googleTtsApiKey ? '***SAVED***' : '',
       openaiApiKey: state.settings.openaiApiKey ? '***SAVED***' : '',
       anthropicApiKey: state.settings.anthropicApiKey ? '***SAVED***' : '',
       elevenlabsApiKey: state.settings.elevenlabsApiKey ? '***SAVED***' : '',
@@ -3517,6 +3562,7 @@ const uxAssistantController = createUxAssistantController({
 const dailyLoopController = createDailyLoopController({
   getAllVocab,
   getFrenchVocab,
+  getSettings: () => state.settings,
   onSpeakWord: (text, lang, rate) => speakLanguageText(text, lang, rate),
   onStartPodcast: (items) => {
     vocabPodcastController.launchWithCustomItems(items);
@@ -3572,6 +3618,7 @@ const vocabCalendarController = createVocabCalendarController({
   getAllVocab,
   getFrenchVocab,
   getUserProgress: () => state.progress || {},
+  getSettings: () => state.settings,
   getBookCards: () => bookReaderController.getAllBookCards(),
   getOptedInLoopIds: () => (dailyLoopController.getOptedInItems() || []).map((w) => w.id),
   onSpeakWord: (text, lang, rate) => speakLanguageText(text, lang, rate),
@@ -4529,7 +4576,7 @@ function wireStaticEvents() {
       if (parsed.streak && typeof parsed.streak === 'object') state.streak = parsed.streak;
       if (parsed.settings && typeof parsed.settings === 'object') {
         const cleanSet = { ...parsed.settings };
-        for (const k of ['geminiApiKey', 'openaiApiKey', 'anthropicApiKey', 'elevenlabsApiKey']) {
+        for (const k of ['geminiApiKey', 'googleTtsApiKey', 'openaiApiKey', 'anthropicApiKey', 'elevenlabsApiKey']) {
           if (cleanSet[k] === '***SAVED***') cleanSet[k] = state.settings[k] || '';
         }
         state.settings = { ...softcodeDefaultSettings, ...cleanSet };
@@ -4657,6 +4704,44 @@ function wireStaticEvents() {
   document.getElementById('save-settings-btn').addEventListener('click', () => {
     saveSettingsFromModal();
     modal.classList.add('hidden');
+  });
+  for (const keyInputId of ['key-gemini', 'key-google-tts', 'key-openai', 'key-anthropic', 'key-elevenlabs']) {
+    document.getElementById(keyInputId)?.addEventListener('change', () => {
+      saveSettingsFromModal({ silent: true });
+      const statusEl = document.getElementById('api-connection-status');
+      if (statusEl) statusEl.textContent = '✓ Key lokal gespeichert — klicke „live testen“ zur Prüfung.';
+    });
+  }
+  document.getElementById('test-api-connection-btn')?.addEventListener('click', async () => {
+    saveSettingsFromModal({ silent: true });
+    const btn = document.getElementById('test-api-connection-btn');
+    const statusEl = document.getElementById('api-connection-status');
+    const apiKey = state.settings.geminiApiKey;
+    if (!apiKey) {
+      if (statusEl) statusEl.textContent = 'Bitte zuerst einen Gemini API-Key (AQ.… oder AIza…) einfügen.';
+      showToast('Bitte zuerst einen Gemini API-Key eintragen.');
+      return;
+    }
+    if (btn) btn.disabled = true;
+    if (statusEl) statusEl.textContent = 'Prüfe AI Studio & Vertex Express (x-goog-api-key) + Fenrir TTS…';
+    try {
+      const res = await testGeminiConnection(apiKey, { testTts: true, voiceId: getSelectedVoiceId() });
+      if (res.ok) {
+        const ttsMsg = res.ttsOk
+          ? `Fenrir-TTS (${res.ttsVoice}) aktiv`
+          : `Text aktiv · TTS nutzt Fallback (${res.ttsError?.slice(0, 48) || 'Quota/Modell'})`;
+        const summary = `✓ Verbunden via ${res.surfaceLabel} (${res.textModel}, ${res.latencyMs} ms) · ${ttsMsg}`;
+        if (statusEl) statusEl.textContent = summary;
+        updateRouterStatus(`Gemini ${res.surfaceLabel} bereit`, 1, [summary]);
+        showToast(`✓ Gemini verbunden (${res.surfaceLabel})`);
+      } else {
+        const errTxt = `✗ Verbindung fehlgeschlagen (HTTP ${res.status || 0}): ${res.error || 'Key prüfen'}`;
+        if (statusEl) statusEl.textContent = errTxt;
+        showToast(errTxt);
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   });
   document.getElementById('run-fallback-test-btn').addEventListener('click', runFallbackDiagnostics);
 

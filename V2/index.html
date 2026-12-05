@@ -30,7 +30,7 @@
             <svg class="lg-svg" viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg>
           </span>
           <span class="brand-text">
-            <strong>Vocabeln <span class="app-version-pill" id="app-version-badge">v2.3.2</span></strong>
+            <strong>Vocabeln <span class="app-version-pill" id="app-version-badge">v2.3.3</span></strong>
             <small>EN · FR · Reader Studio</small>
           </span>
         </button>
@@ -729,24 +729,34 @@
 
         <div class="modal-body">
           <div class="settings-section">
-            <h3>Optionale API-Keys (rein lokal im localStorage)</h3>
+            <h3>API-Keys (rein lokal gespeichert · unterstützt AQ. &amp; AIza)</h3>
             <div class="key-grid">
               <label class="input-group">
-                <span>Google Gemini API-Key (TTS, Imagen/Flash-Image, Pro/Flash)</span>
-                <input type="password" id="key-gemini" placeholder="AIzaSy..." autocomplete="off" />
+                <span>Google Gemini API-Key (AI Studio / Vertex Express AQ.… · Chat, Reader-KI, Fenrir TTS)</span>
+                <input type="password" id="key-gemini" placeholder="AQ.Ab8... oder AIzaSy..." autocomplete="off" />
+              </label>
+              <label class="input-group">
+                <span>Google Cloud TTS API-Key (optional, falls separat · Neural2 / WaveNet)</span>
+                <input type="password" id="key-google-tts" placeholder="Optional — sonst wird automatisch der Gemini-Key genutzt" autocomplete="off" />
               </label>
               <label class="input-group">
                 <span>OpenAI / GPT API-Key (tts-1, gpt-image-1/DALL-E, GPT-4o/mini)</span>
                 <input type="password" id="key-openai" placeholder="sk-..." autocomplete="off" />
               </label>
               <label class="input-group">
-                <span>Anthropic / Claude API-Key (SVG-Notfall-Zeichner, Sonnet/Haiku)</span>
+                <span>Anthropic / Claude API-Key (Reader-KI, Vision-Chat, Sonnet/Haiku)</span>
                 <input type="password" id="key-anthropic" placeholder="sk-ant-..." autocomplete="off" />
               </label>
               <label class="input-group">
-                <span>ElevenLabs API-Key (Stufe 1 Premium-TTS)</span>
+                <span>ElevenLabs API-Key (Premium Multilingual v2 TTS)</span>
                 <input type="password" id="key-elevenlabs" placeholder="sk_..." autocomplete="off" />
               </label>
+            </div>
+            <div class="btn-row mt-8" style="flex-wrap:wrap;align-items:center;">
+              <button type="button" class="btn btn-primary btn-sm" id="test-api-connection-btn">
+                ✓ Gemini API-Key &amp; Fenrir-TTS live testen
+              </button>
+              <span class="clean-word-meta" id="api-connection-status">Keys werden beim Einfügen automatisch gespeichert.</span>
             </div>
           </div>
 
@@ -843,7 +853,7 @@
             </p>
             <div class="btn-row">
               <button type="button" class="btn btn-primary btn-sm" id="app-update-migrate-btn" title="Sichert deinen Lernstand automatisch, leert veraltete Caches und lädt die App sauber neu">
-                Jetzt aktualisieren (v2.3.2)
+                Jetzt aktualisieren (v2.3.3)
               </button>
               <button type="button" class="btn btn-secondary btn-sm" id="export-progress-btn">
                 Fortschritt sichern

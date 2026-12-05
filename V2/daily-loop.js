@@ -63,6 +63,7 @@ function createDefaultStore() {
 export function createDailyLoopController({
   getAllVocab,
   getFrenchVocab,
+  getSettings,
   onSpeakWord,
   onStartPodcast,
   onGoToWordList,
@@ -736,7 +737,7 @@ export function createDailyLoopController({
       </div>
     `;
 
-    hydrateCrossTranslations(container);
+    hydrateCrossTranslations(container, { settings: getSettings?.() || {} });
 
     // Auto-speak active card when enabled (and when showing target language)
     if (currentItem && store.autoSpeak && direction === 'target_to_de' && lastAutoSpokenId !== currentItem.id) {
