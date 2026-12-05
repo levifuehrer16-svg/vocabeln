@@ -469,7 +469,7 @@ const server = http.createServer(async (req, res) => {
 
   // Kostenloser Multi-Language Übersetzungs-Proxy für den Buch-Reader (ohne API-Key & ohne CORS)
   if (cleanUrl === '/api/translate') {
-    const q = (reqUrl.searchParams.get('q') || '').trim().slice(0, 300);
+    const q = (reqUrl.searchParams.get('q') || '').trim().slice(0, 1200);
     const sl = (reqUrl.searchParams.get('sl') || 'auto').trim();
     const tl = (reqUrl.searchParams.get('tl') || 'de').trim();
     if (!q) {

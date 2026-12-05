@@ -17,6 +17,12 @@ import { createBookReaderController } from './book-reader.js';
 import { createVocabCalendarController, recordLearnedWordOnCalendar } from './vocab-calendar.js';
 import { createUxAssistantController, APP_VERSION } from './ux-assistant.js';
 import { FRENCH_ABITUR_SEED_CARDS } from './french-abitur-data.js';
+import {
+  initCrossTranslationIndex,
+  renderCrossMiniBadgeHtml,
+  hydrateCrossTranslations,
+  installCrossMiniSpeakHandler,
+} from './cross-translate.js';
 import { initFirebaseApp } from './firebase-config.js';
 import {
   getRootFolderId,
@@ -1588,6 +1594,7 @@ function renderDailyStage() {
                   <button type="button" class="icon-btn" id="back-speak-btn" aria-label="Wort vorlesen">🔊</button>
                 </div>
                 <p class="back-translation">${escapeHtml(vocab.translation)}</p>
+                ${renderCrossMiniBadgeHtml(vocab.word, vocab.language === 'fr' ? 'fr' : 'en')}
               </div>
               <div class="btn-row">
                 <button
@@ -1866,6 +1873,7 @@ function renderDailyStage() {
   document
     .getElementById('rate-perfect')
     ?.addEventListener('click', () => rateDailyCard(vocab.id, 'perfect'));
+  hydrateCrossTranslations(stage, { settings: state.settings });
 }
 
 // ============================================================================
@@ -2156,6 +2164,7 @@ function renderTriage() {
               ui.triagePeek
                 ? `<div class="peek-reveal">
                      <strong>${escapeHtml(current.translation)}</strong>
+                     <div>${renderCrossMiniBadgeHtml(current.word, current.language === 'fr' ? 'fr' : 'en', { compact: true })}</div>
                      <small class="muted">„${escapeHtml(current.example)}“</small>
                    </div>`
                 : `<button type="button" class="btn btn-secondary btn-sm" id="triage-peek-btn">👁 Kurz spicken (Leertaste)</button>`
@@ -2242,6 +2251,7 @@ function renderTriage() {
   };
   cardEl?.addEventListener('pointerup', endDrag);
   cardEl?.addEventListener('pointercancel', endDrag);
+  hydrateCrossTranslations(stage, { settings: state.settings });
 }
 
 // ============================================================================
@@ -2470,6 +2480,7 @@ function renderManager() {
               ${st === 'mastered' ? `<span class="clean-word-meta" style="color:#10b981;">Gemeistert</span>` : ''}
             </div>
             <div class="clean-word-trans">${escapeHtml(w.translation)}</div>
+            ${renderCrossMiniBadgeHtml(w.word, isFr ? 'fr' : 'en', { compact: true })}
             ${
               Array.isArray(w.synonyms) && w.synonyms.length
                 ? `<div class="clean-word-syns">Synonyme: ${escapeHtml(w.synonyms.join(', '))}</div>`
@@ -2592,6 +2603,7 @@ function renderManager() {
   } else {
     listEl.innerHTML = renderColumnBlock('Englisch (Oxford 5000)', 'EN', filteredEn, ui.managerVisibleCount, 'load-more-en-btn');
   }
+  hydrateCrossTranslations(listEl, { settings: state.settings, maxItems: 32 });
 
   document.getElementById('load-more-en-btn')?.addEventListener('click', () => {
     ui.managerVisibleCount += 40;
@@ -4982,6 +4994,8 @@ async function init() {
       const loadedFr = await frenchRes.json().catch(() => []);
       if (Array.isArray(loadedFr)) baseFrenchVocab = loadedFr;
     }
+    initCrossTranslationIndex(getAllVocab(), getFrenchVocab(), FRENCH_ABITUR_SEED_CARDS);
+    installCrossMiniSpeakHandler((text, lang, rate) => speakLanguageText(text, lang, rate));
     if (settingsRes && settingsRes.ok) {
       const loadedDefaults = await settingsRes.json();
       if (loadedDefaults && typeof loadedDefaults === 'object') {

@@ -1,17 +1,16 @@
 /**
- * ux-assistant.js — Live-Diktat ins aktive Eingabefeld, Kontext-KI-Chat & Auto-Migration Update-Manager (V2.3)
+ * ux-assistant.js — Live-Diktat, Triple-Tap Screenshot-KI-Chat (Vision) & Auto-Migration (V2.3.2)
  *
  * 1. Live-Diktat: Erkennt das zuletzt fokussierte <input> / <textarea> und diktiert Sprache
  *    per SpeechRecognition direkt an der Cursor-Position hinein.
- * 2. Kontext-KI-Chat: Kennt automatisch die aktuell bearbeitete Frage / Buchseite / Vokabel
- *    über `setActiveLearningContext(...)` und beantwortet Rückfragen sofort (Gemini/OpenAI oder Offline-Coach).
- * 3. Auto-Migration bei Updates („Jetzt aktualisieren“):
- *    - Sichert den kompletten Lernstand (inkl. Downloads-Backup & Migrations-Snapshot)
- *    - Löscht veraltete Service-Worker-Caches & veraltete Backup-Reste
- *    - Lädt die App sauber neu und stellt den Lernstand sofort wieder her!
+ * 2. Triple-Tap Hintergrund-Screenshot + Kontext-KI-Chat:
+ *    - 3× schnelles Tippen irgendwo in der App erstellt im Hintergrund sofort einen Screenshot
+ *      (nativ via PixelCopy auf Android oder Canvas-Snapshot im Browser), öffnet das Chatfenster
+ *      mit Vorschau und schickt Bild + sichtbaren Inhalt direkt an Gemini / OpenAI / Claude.
+ * 3. Auto-Migration bei Updates („Jetzt aktualisieren“).
  */
 
-export const APP_VERSION = 'v2.3.1';
+export const APP_VERSION = 'v2.3.2';
 const AUTO_MIGRATION_KEY = 'vocabeln_pending_update_migration_v1';
 
 function escapeHtml(str) {
@@ -23,6 +22,132 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+function isCopyrightRefusalReply(text = '', finishReason = '') {
+  const fr = String(finishReason || '').toUpperCase();
+  if (fr === 'RECITATION' || fr === 'PROHIBITED_CONTENT' || fr === 'BLOCKLIST') return true;
+  return /i\s+cannot\s+(reproduce|transcribe|provide|recite|output)|copyright(?:ed)?|urheberrecht|unable\s+to\s+(?:reproduce|transcribe|copy)|cannot\s+copy\s+verbatim/i.test(
+    String(text || '')
+  );
+}
+
+/**
+ * Pure triple-tap detector (exportable & unit-testable):
+ * Triggers once when 3 taps occur within maxWindowMs & maxDistancePx, respecting cooldownMs.
+ */
+export function createTripleTapDetector({
+  maxWindowMs = 600,
+  maxDistancePx = 150,
+  cooldownMs = 1200,
+  onTrigger,
+} = {}) {
+  let taps = [];
+  let lastTriggerMs = -Infinity;
+
+  function reset() {
+    taps = [];
+  }
+
+  function recordTap(x = 0, y = 0, nowMs = Date.now()) {
+    if (nowMs - lastTriggerMs < cooldownMs) {
+      return false;
+    }
+    taps = taps.filter((t) => nowMs - t.ts <= maxWindowMs);
+    if (taps.length > 0) {
+      const prev = taps[taps.length - 1];
+      if (Math.hypot(x - prev.x, y - prev.y) > maxDistancePx) {
+        taps = [];
+      }
+    }
+    taps.push({ x, y, ts: nowMs });
+    if (taps.length >= 3) {
+      lastTriggerMs = nowMs;
+      taps = [];
+      onTrigger?.({ x, y, timestamp: nowMs });
+      return true;
+    }
+    return false;
+  }
+
+  return { recordTap, reset };
+}
+
+function extractVisibleScreenText() {
+  if (typeof document === 'undefined' || !document.body) return '';
+  try {
+    const activeTabEl = document.querySelector('.tab-panel:not(.hidden)') || document.querySelector('main') || document.body;
+    const clone = activeTabEl.cloneNode(true);
+    clone.querySelectorAll?.('#ux-ai-chat-drawer, script, style, .hidden').forEach((n) => n.remove());
+    const text = (clone.innerText || clone.textContent || '').replace(/\s+/g, ' ').trim();
+    return text.slice(0, 1800);
+  } catch {
+    return '';
+  }
+}
+
+function captureDomViewportToDataUrl(visibleText = '') {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return '';
+  try {
+    const vw = Math.max(320, Math.min(960, window.innerWidth || 420));
+    const vh = Math.max(480, Math.min(1400, window.innerHeight || 760));
+    const canvas = document.createElement('canvas');
+    canvas.width = vw;
+    canvas.height = vh;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return '';
+
+    const isDark = (document.documentElement?.getAttribute('data-theme') || 'dark') !== 'light';
+    ctx.fillStyle = isDark ? '#0b1120' : '#f4f6fb';
+    ctx.fillRect(0, 0, vw, vh);
+
+    // Draw visible images/canvases (e.g., book photos / rendered PDF pages) within viewport
+    const mediaEls = Array.from(document.querySelectorAll('img, canvas')).filter((el) => {
+      if (el.closest('#ux-ai-chat-drawer')) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 20 && r.height > 20 && r.bottom > 0 && r.top < vh;
+    });
+
+    const scaleX = vw / (window.innerWidth || vw);
+    const scaleY = vh / (window.innerHeight || vh);
+
+    for (const el of mediaEls.slice(0, 6)) {
+      try {
+        const r = el.getBoundingClientRect();
+        ctx.drawImage(el, r.left * scaleX, r.top * scaleY, r.width * scaleX, r.height * scaleY);
+      } catch {
+        // skip tainted external images
+      }
+    }
+
+    // Overlay compact text blocks from visible UI for readability in browser-only fallback
+    ctx.fillStyle = isDark ? 'rgba(15, 23, 42, 0.78)' : 'rgba(255, 255, 255, 0.85)';
+    const textCardY = mediaEls.length ? Math.round(vh * 0.48) : 24;
+    ctx.fillRect(18, textCardY, vw - 36, vh - textCardY - 24);
+    ctx.fillStyle = isDark ? '#f8fafc' : '#0f172a';
+    ctx.font = '15px sans-serif';
+
+    const words = String(visibleText || 'Vocabeln V2').split(/\s+/);
+    let line = '';
+    let y = textCardY + 28;
+    const maxW = vw - 68;
+    for (const w of words) {
+      const test = line ? `${line} ${w}` : w;
+      if (ctx.measureText(test).width > maxW) {
+        ctx.fillText(line, 34, y);
+        line = w;
+        y += 22;
+        if (y > vh - 36) break;
+      } else {
+        line = test;
+      }
+    }
+    if (line && y <= vh - 36) ctx.fillText(line, 34, y);
+
+    return canvas.toDataURL('image/jpeg', 0.8);
+  } catch {
+    return '';
+  }
+}
+
 export function createUxAssistantController({
   getSettings,
   collectFullSnapshot,
@@ -32,7 +157,7 @@ export function createUxAssistantController({
 }) {
   let activeContext = {
     type: 'general',
-    title: 'Vocabeln V2.3',
+    title: `Vocabeln ${APP_VERSION}`,
     summary: 'Aktuelle Lernsession (Englisch & Französisch)',
   };
   let lastFocusedInput = null;
@@ -40,8 +165,64 @@ export function createUxAssistantController({
   let isDictating = false;
   let chatHistory = [];
   let chatOpen = false;
+  let pendingScreenshot = null; // { dataUrl, visibleText, capturedAt }
+  let isSending = false;
 
-  // Track the most recently focused text input / textarea globally for Live-Diktat!
+  async function captureCurrentScreenScreenshot() {
+    const drawer = typeof document !== 'undefined' ? document.getElementById('ux-ai-chat-drawer') : null;
+    const wasVisible = drawer && !drawer.classList.contains('hidden');
+    if (wasVisible) {
+      drawer.classList.add('hidden');
+      await new Promise((r) => setTimeout(r, 60));
+    }
+
+    let dataUrl = '';
+    try {
+      if (typeof window !== 'undefined' && typeof window.AndroidScreen?.captureViewport === 'function') {
+        const nativeShot = window.AndroidScreen.captureViewport();
+        if (nativeShot && nativeShot.startsWith('data:image/')) {
+          dataUrl = nativeShot;
+        }
+      }
+    } catch {
+      // fall back to DOM canvas capture
+    }
+
+    const visibleText = extractVisibleScreenText();
+    if (!dataUrl) {
+      dataUrl = captureDomViewportToDataUrl(visibleText);
+    }
+
+    if (wasVisible && chatOpen && drawer) {
+      drawer.classList.remove('hidden');
+    }
+
+    return {
+      dataUrl,
+      visibleText,
+      capturedAt: Date.now(),
+    };
+  }
+
+  async function openChatWithAutoScreenshot() {
+    showToast?.('Screenshot im Hintergrund erfasst — KI-Chat öffnet…');
+    pendingScreenshot = await captureCurrentScreenScreenshot();
+    chatOpen = true;
+    renderChatDrawer();
+    const inp = document.getElementById('ux-chat-input');
+    inp?.focus();
+  }
+
+  const tripleTapDetector = createTripleTapDetector({
+    maxWindowMs: 600,
+    maxDistancePx: 150,
+    cooldownMs: 1200,
+    onTrigger: () => {
+      openChatWithAutoScreenshot();
+    },
+  });
+
+  // Track focused inputs for Live-Diktat AND listen globally for 3x rapid taps anywhere
   if (typeof document !== 'undefined') {
     document.addEventListener(
       'focusin',
@@ -57,6 +238,32 @@ export function createUxAssistantController({
         }
       },
       true
+    );
+
+    let pointerDown = null;
+    document.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.button && e.button > 0) return;
+        pointerDown = { x: e.clientX, y: e.clientY };
+      },
+      { passive: true }
+    );
+    document.addEventListener(
+      'pointerup',
+      (e) => {
+        if (e.button && e.button > 0) return;
+        if (pointerDown) {
+          const moved = Math.hypot(e.clientX - pointerDown.x, e.clientY - pointerDown.y);
+          pointerDown = null;
+          if (moved > 24) return;
+        }
+        const target = e.target;
+        if (target?.closest?.('#ux-ai-chat-drawer')) return;
+        if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+        tripleTapDetector.recordTap(e.clientX, e.clientY, Date.now());
+      },
+      { passive: true }
     );
   }
 
@@ -90,7 +297,8 @@ export function createUxAssistantController({
     target.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  function toggleLiveDictation() {
+  function toggleLiveDictation(forcedTarget = null) {
+    if (forcedTarget) lastFocusedInput = forcedTarget;
     const SpeechRec = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
     if (!SpeechRec) {
       showToast?.('Spracherkennung wird in diesem Browser/WebView nicht unterstützt.');
@@ -145,35 +353,66 @@ export function createUxAssistantController({
 
   async function askContextualAi(userMsg) {
     const clean = String(userMsg || '').trim();
-    if (!clean) return;
-    chatHistory.push({ role: 'user', text: clean });
+    if (!clean || isSending) return;
+
+    const attachedShot = pendingScreenshot;
+    pendingScreenshot = null;
+    chatHistory.push({
+      role: 'user',
+      text: clean,
+      screenshotUrl: attachedShot?.dataUrl || '',
+    });
+    isSending = true;
     renderChatDrawer();
 
     const settings = getSettings?.() || {};
-    const sysPrompt = `Du bist ein präziser, freundlicher Sprach-Coach in Vocabeln ${APP_VERSION}.
+    const visibleText = attachedShot?.visibleText || extractVisibleScreenText();
+    const sysPrompt = `Du bist ein präziser, freundlicher Sprach-Coach in Vocabeln ${APP_VERSION} (privates Selbststudium).
 Aktueller App-Kontext des Nutzers:
 - Bereich: ${activeContext.title}
-- Inhalt/Frage: ${activeContext.summary}
-Antworte kurz, konkret und hilfreich auf Deutsch (mit Beispielen in EN/FR falls passend).`;
+- Kontextnotiz: ${activeContext.summary}
+${visibleText ? `- Sichtbarer Bildschirminhalt: ${visibleText}` : ''}
+Wenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stelle im Bild und beantworte die Frage klar und kompakt auf Deutsch.`;
+
+    const fullTextPrompt = `${sysPrompt}\n\nFrage des Nutzers: ${clean}`;
+    const shotDataUrl = attachedShot?.dataUrl || '';
+    const shotB64 = shotDataUrl ? shotDataUrl.replace(/^data:image\/[a-zA-Z+]+;base64,/, '') : '';
+    const shotMime = (shotDataUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,/) || [])[1] || 'image/jpeg';
 
     let reply = '';
     try {
       if (settings.geminiApiKey?.trim()) {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(settings.geminiApiKey.trim())}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: `${sysPrompt}\n\nFrage des Nutzers: ${clean}` }] }],
-            }),
-          }
-        );
-        if (res.ok) {
+        const callGemini = async (withImage) => {
+          const parts = [{ text: fullTextPrompt }];
+          if (withImage && shotB64) parts.push({ inline_data: { mime_type: shotMime, data: shotB64 } });
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+              settings.geminiApiKey.trim()
+            )}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ contents: [{ parts }] }),
+            }
+          );
+          if (!res.ok) return { ok: false };
           const j = await res.json();
-          reply = j?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          const cand = j?.candidates?.[0];
+          const text = cand?.content?.parts?.map((p) => p.text || '').join('') || '';
+          const refused = isCopyrightRefusalReply(text, cand?.finishReason || j?.promptFeedback?.blockReason || '');
+          return { ok: Boolean(text.trim()) && !refused, refused, text };
+        };
+
+        let gRes = await callGemini(Boolean(shotB64));
+        if (gRes.refused && shotB64) {
+          gRes = await callGemini(false);
         }
-      } else if (settings.openaiApiKey?.trim()) {
+        if (gRes.ok) reply = gRes.text;
+      }
+
+      if (!reply && settings.openaiApiKey?.trim()) {
+        const content = [{ type: 'text', text: fullTextPrompt }];
+        if (shotDataUrl) content.push({ type: 'image_url', image_url: { url: shotDataUrl, detail: 'high' } });
         const res = await fetch('https://api.openai.com/v1/chat/completions', {
           method: 'POST',
           headers: {
@@ -182,15 +421,47 @@ Antworte kurz, konkret und hilfreich auf Deutsch (mit Beispielen in EN/FR falls 
           },
           body: JSON.stringify({
             model: 'gpt-4o-mini',
-            messages: [
-              { role: 'system', content: sysPrompt },
-              { role: 'user', content: clean },
-            ],
+            messages: [{ role: 'user', content }],
           }),
         });
         if (res.ok) {
           const j = await res.json();
-          reply = j?.choices?.[0]?.message?.content || '';
+          const txt = j?.choices?.[0]?.message?.content || '';
+          if (!isCopyrightRefusalReply(txt, j?.choices?.[0]?.finish_reason || '')) {
+            reply = txt;
+          }
+        }
+      }
+
+      if (!reply && settings.anthropicApiKey?.trim()) {
+        const content = [];
+        if (shotB64) {
+          content.push({
+            type: 'image',
+            source: { type: 'base64', media_type: shotMime === 'image/jpg' ? 'image/jpeg' : shotMime, data: shotB64 },
+          });
+        }
+        content.push({ type: 'text', text: fullTextPrompt });
+        const res = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: {
+            'x-api-key': settings.anthropicApiKey.trim(),
+            'anthropic-version': '2023-06-01',
+            'anthropic-dangerous-direct-browser-access': 'true',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model: 'claude-3-5-haiku-latest',
+            max_tokens: 1200,
+            messages: [{ role: 'user', content }],
+          }),
+        });
+        if (res.ok) {
+          const j = await res.json();
+          const txt = j?.content?.[0]?.text || '';
+          if (!isCopyrightRefusalReply(txt, j?.stop_reason || '')) {
+            reply = txt;
+          }
         }
       }
     } catch {
@@ -198,9 +469,16 @@ Antworte kurz, konkret und hilfreich auf Deutsch (mit Beispielen in EN/FR falls 
     }
 
     if (!reply) {
-      reply = `Kontext erkannt (${activeContext.title}):\n${activeContext.summary.slice(0, 220)}\n\nTipp: Hinterlege optional deinen Gemini- oder OpenAI-Key unter Einstellungen, um direkte KI-Antworten im Chat zu erhalten — oder nutze im Buch-Reader den 1-Klick-Prompt für externes ChatGPT/Gemini.`;
+      const hasKey = Boolean(settings.geminiApiKey?.trim() || settings.openaiApiKey?.trim() || settings.anthropicApiKey?.trim());
+      reply = hasKey
+        ? `Kontext erkannt (${activeContext.title}): Leider gab es gerade keine Antwort der KI — bitte kurz erneut versuchen oder Text markieren.`
+        : `Screenshot & Bildschirm-Kontext erfasst (${activeContext.title}):\n${(visibleText || activeContext.summary).slice(
+            0,
+            240
+          )}\n\nTipp: Hinterlege deinen Gemini-, OpenAI- oder Claude-Key in Einstellungen, damit Screenshots automatisch direkt beantwortet werden!`;
     }
 
+    isSending = false;
     chatHistory.push({ role: 'assistant', text: reply });
     renderChatDrawer();
   }
@@ -222,26 +500,82 @@ Antworte kurz, konkret und hilfreich auf Deutsch (mit Beispielen in EN/FR falls 
           <strong>KI-Lernassistent</strong>
           <div class="clean-word-meta" id="ux-chat-context-badge">Kontext: ${escapeHtml(activeContext.title)}</div>
         </div>
-        <button type="button" class="glass-icon-btn" id="ux-chat-close-btn">✕</button>
+        <div style="display:flex;gap:0.35rem;align-items:center;">
+          <button type="button" class="glass-icon-btn" id="ux-chat-shot-btn" title="Screenshot des aktuellen Inhalts aufnehmen">📸</button>
+          <button type="button" class="glass-icon-btn" id="ux-chat-close-btn">✕</button>
+        </div>
       </div>
+      ${
+        pendingScreenshot?.dataUrl
+          ? `
+        <div class="ux-shot-strip">
+          <img class="ux-shot-thumb" id="ux-shot-thumb-preview" src="${pendingScreenshot.dataUrl}" alt="Erfasster Screenshot" title="Screenshot vergrößern / speichern" />
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:0.78rem;font-weight:700;">Screenshot im Hintergrund erfasst</div>
+            <div class="clean-word-meta">Wird automatisch mit deiner Frage gesendet</div>
+          </div>
+          <button type="button" class="glass-icon-btn" id="ux-chat-resnap-btn" title="Neu aufnehmen">↻</button>
+          <button type="button" class="glass-icon-btn" id="ux-chat-clear-shot-btn" title="Screenshot entfernen">✕</button>
+        </div>
+      `
+          : ''
+      }
       <div class="ux-chat-messages" id="ux-chat-messages">
         ${
           chatHistory.length === 0
-            ? `<div class="ux-chat-msg assistant">Ich sehe automatisch deine aktuelle Frage / Buchseite (<strong>${escapeHtml(activeContext.title)}</strong>). Frag mich nach Nuancen, Grammatik oder einer Eselsbrücke!</div>`
+            ? `<div class="ux-chat-msg assistant">Ich sehe automatisch deine aktuelle Stelle (<strong>${escapeHtml(
+                activeContext.title
+              )}</strong>).<br/><small>Tipp: <strong>3× schnell irgendwo tippen</strong> macht im Hintergrund einen Screenshot und öffnet dieses Fenster direkt.</small></div>`
             : chatHistory
-                .map((m) => `<div class="ux-chat-msg ${m.role}">${escapeHtml(m.text).replace(/\n/g, '<br/>')}</div>`)
+                .map(
+                  (m) => `
+              <div class="ux-chat-msg ${m.role}">
+                ${m.screenshotUrl ? `<img class="ux-chat-msg-shot" src="${m.screenshotUrl}" alt="Screenshot" />` : ''}
+                <div>${escapeHtml(m.text).replace(/\n/g, '<br/>')}</div>
+              </div>`
+                )
                 .join('')
         }
+        ${isSending ? `<div class="ux-chat-msg assistant ux-chat-typing">KI analysiert Screenshot &amp; Frage…</div>` : ''}
+      </div>
+      <div class="ux-quick-chips">
+        <button type="button" class="ux-quick-chip" data-q="Erkläre mir diese Stelle einfach.">Erklären</button>
+        <button type="button" class="ux-quick-chip" data-q="Übersetze den sichtbaren Inhalt kurz ins Deutsche.">Übersetzen</button>
+        <button type="button" class="ux-quick-chip" data-q="Nenne die 5 wichtigsten schwierigen Vokabeln aus diesem Bild.">Vokabeln</button>
       </div>
       <form class="ux-chat-form" id="ux-chat-form">
-        <input type="text" id="ux-chat-input" placeholder="Frage zur aktuellen Stelle stellen…" autocomplete="off" />
-        <button type="submit" class="btn btn-primary btn-sm">Senden</button>
+        <button type="button" class="glass-icon-btn" id="ux-chat-mic-btn" title="Frage einsprechen">🎙️</button>
+        <input type="text" id="ux-chat-input" placeholder="Frage zum Bild / zur Stelle…" autocomplete="off" />
+        <button type="submit" class="btn btn-primary btn-sm" ${isSending ? 'disabled' : ''}>Senden</button>
       </form>
     `;
 
     drawer.querySelector('#ux-chat-close-btn')?.addEventListener('click', () => {
       chatOpen = false;
       renderChatDrawer();
+    });
+    drawer.querySelector('#ux-chat-shot-btn')?.addEventListener('click', () => openChatWithAutoScreenshot());
+    drawer.querySelector('#ux-chat-resnap-btn')?.addEventListener('click', () => openChatWithAutoScreenshot());
+    drawer.querySelector('#ux-chat-clear-shot-btn')?.addEventListener('click', () => {
+      pendingScreenshot = null;
+      renderChatDrawer();
+    });
+    drawer.querySelector('#ux-shot-thumb-preview')?.addEventListener('click', () => {
+      if (!pendingScreenshot?.dataUrl) return;
+      const a = document.createElement('a');
+      a.href = pendingScreenshot.dataUrl;
+      a.download = `vocabeln-screenshot-${Date.now()}.jpg`;
+      a.click();
+    });
+    drawer.querySelector('#ux-chat-mic-btn')?.addEventListener('click', () => {
+      const inp = drawer.querySelector('#ux-chat-input');
+      if (inp) toggleLiveDictation(inp);
+    });
+    drawer.querySelectorAll('.ux-quick-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const q = chip.dataset.q;
+        if (q) askContextualAi(q);
+      });
     });
     drawer.querySelector('#ux-chat-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -261,12 +595,6 @@ Antworte kurz, konkret und hilfreich auf Deutsch (mit Beispielen in EN/FR falls 
     renderChatDrawer();
   }
 
-  /**
-   * Auto-Migration Update Flow („Jetzt aktualisieren“):
-   * 1. Auto-saves full learning snapshot into sessionStorage + Downloads/Vocabeln_Lernstand.json
-   * 2. Deletes stale Service Worker caches & outdated local backup copies
-   * 3. Reloads cleanly and restores the snapshot automatically on boot!
-   */
   async function performSafeUpdateAndMigrate() {
     try {
       showToast?.('Sichere Lernstand & bereinige alte Caches…');
@@ -274,7 +602,6 @@ Antworte kurz, konkret und hilfreich auf Deutsch (mit Beispielen in EN/FR falls 
       sessionStorage.setItem(AUTO_MIGRATION_KEY, JSON.stringify({ version: APP_VERSION, savedAt: Date.now(), snapshot: snap }));
       await saveLearningState?.({ silent: true, downloadInBrowser: false });
 
-      // Remove outdated Service Worker caches & stale legacy keys
       if ('caches' in window) {
         const keys = await caches.keys();
         await Promise.all(keys.map((k) => caches.delete(k)));
@@ -283,7 +610,6 @@ Antworte kurz, konkret und hilfreich auf Deutsch (mit Beispielen in EN/FR falls 
         const regs = await navigator.serviceWorker.getRegistrations();
         await Promise.all(regs.map((r) => r.update().catch(() => {})));
       }
-      // Clean stale legacy copy keys while preserving active keys
       for (const k of Object.keys(localStorage)) {
         if (/backup_old|stale_copy|_v0$/.test(k)) {
           localStorage.removeItem(k);
@@ -320,6 +646,7 @@ Antworte kurz, konkret und hilfreich auf Deutsch (mit Beispielen in EN/FR falls 
     setActiveLearningContext,
     toggleLiveDictation,
     toggleChatDrawer,
+    openChatWithAutoScreenshot,
     performSafeUpdateAndMigrate,
     completePendingMigrationAfterReload,
   };

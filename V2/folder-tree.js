@@ -10,6 +10,8 @@
  *   gesamten Unterbäume automatisch wieder ein.
  */
 
+import { renderCrossMiniBadgeHtml, hydrateCrossTranslations } from './cross-translate.js';
+
 export function getRootFolderId(folders) {
   if (!Array.isArray(folders) || folders.length === 0) return null;
   const root = folders.find((f) => !f.parentId) || folders[0];
@@ -280,6 +282,7 @@ export function renderRecursiveFolderTree({
                          <span class="badge-level ${escapeHtml(w.level)}">${escapeHtml(w.level)}</span>
                          <strong>${escapeHtml(w.word)}</strong>
                          <span class="muted">— ${escapeHtml(w.translation)}</span>
+                         ${renderCrossMiniBadgeHtml(w.word, w.language === 'fr' ? 'fr' : 'en', { compact: true })}
                          <span class="status-pill ${st}">${stLabel}</span>
                        </div>
                        <div class="btn-row">
@@ -497,6 +500,8 @@ export function renderRecursiveFolderTree({
       }
     });
   });
+
+  hydrateCrossTranslations(container, { maxItems: 24 });
 }
 
 function escapeHtml(str = '') {

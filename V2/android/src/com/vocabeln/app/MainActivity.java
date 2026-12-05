@@ -3,6 +3,7 @@ package com.vocabeln.app;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -11,19 +12,29 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.AssetManager;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.graphics.Rect;
+import android.graphics.pdf.PdfRenderer;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.util.Base64;
+import android.view.PixelCopy;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -35,14 +46,12 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedInputStream;
-import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.InetAddress;
@@ -53,14 +62,21 @@ import java.net.URI;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends Activity {
     private static final int PREFERRED_PORT = 18509;
     private static final int REQ_RECORD_AUDIO = 1001;
     private static final int REQ_PICK_BACKUP = 1002;
+    private static final int REQ_FILE_CHOOSER = 1003;
     private static final String BACKUP_FILENAME = "Vocabeln_Lernstand.json";
 
     private WebView webView;
@@ -68,6 +84,7 @@ public class MainActivity extends Activity {
     private TextToSpeech textToSpeech;
     private volatile boolean ttsReady = false;
     private PermissionRequest pendingWebPermissionRequest = null;
+    private ValueCallback<Uri[]> pendingFileChooserCallback = null;
 
     @SuppressLint("SetJavaScriptEnabled")
     @SuppressWarnings("deprecation")
@@ -113,8 +130,8 @@ public class MainActivity extends Activity {
             }
         });
 
-        // Start embedded loopback HTTP server serving assets/www/
-        localServer = new LocalAssetServer(getAssets(), PREFERRED_PORT);
+        // Start embedded loopback HTTP server serving assets/www/ + native PDF/translate endpoints
+        localServer = new LocalAssetServer(getAssets(), getCacheDir(), PREFERRED_PORT);
         int actualPort = localServer.start();
 
         FrameLayout root = new FrameLayout(this);
@@ -155,6 +172,7 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new AndroidTtsBridge(), "AndroidTTS");
         webView.addJavascriptInterface(new AndroidBackupBridge(), "AndroidBackup");
         webView.addJavascriptInterface(new AndroidWidgetBridge(), "AndroidWidget");
+        webView.addJavascriptInterface(new AndroidScreenBridge(), "AndroidScreen");
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -198,6 +216,68 @@ public class MainActivity extends Activity {
                         }
                     }
                 });
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
+                if (pendingFileChooserCallback != null) {
+                    try {
+                        pendingFileChooserCallback.onReceiveValue(null);
+                    } catch (Exception ignored) {
+                    }
+                    pendingFileChooserCallback = null;
+                }
+                pendingFileChooserCallback = filePathCallback;
+
+                try {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+
+                    Set<String> mimeSet = new LinkedHashSet<>();
+                    String[] accepts = fileChooserParams != null ? fileChooserParams.getAcceptTypes() : null;
+                    if (accepts != null) {
+                        for (String raw : accepts) {
+                            if (raw == null) continue;
+                            for (String token : raw.split(",")) {
+                                String t = token.trim().toLowerCase(Locale.ROOT);
+                                if (t.isEmpty()) continue;
+                                if (t.equals(".pdf")) mimeSet.add("application/pdf");
+                                else if (t.equals(".json")) mimeSet.add("application/json");
+                                else if (t.equals(".png")) mimeSet.add("image/png");
+                                else if (t.equals(".jpg") || t.equals(".jpeg")) mimeSet.add("image/jpeg");
+                                else if (t.equals(".webp")) mimeSet.add("image/webp");
+                                else if (t.equals(".heic")) mimeSet.add("image/heic");
+                                else if (t.equals(".txt") || t.equals(".md") || t.equals(".tex")) mimeSet.add("text/plain");
+                                else if (t.contains("/")) mimeSet.add(t);
+                            }
+                        }
+                    }
+
+                    if (mimeSet.size() == 1) {
+                        intent.setType(mimeSet.iterator().next());
+                    } else if (mimeSet.size() > 1) {
+                        intent.setType("*/*");
+                        intent.putExtra(Intent.EXTRA_MIME_TYPES, mimeSet.toArray(new String[0]));
+                    } else {
+                        intent.setType("*/*");
+                    }
+
+                    if (fileChooserParams != null && fileChooserParams.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    }
+
+                    startActivityForResult(Intent.createChooser(intent, "PDF, Foto oder Datei wählen"), REQ_FILE_CHOOSER);
+                    return true;
+                } catch (Exception e) {
+                    if (pendingFileChooserCallback != null) {
+                        try {
+                            pendingFileChooserCallback.onReceiveValue(null);
+                        } catch (Exception ignored) {
+                        }
+                        pendingFileChooserCallback = null;
+                    }
+                    return false;
+                }
             }
         });
 
@@ -244,6 +324,27 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_FILE_CHOOSER) {
+            ValueCallback<Uri[]> cb = pendingFileChooserCallback;
+            pendingFileChooserCallback = null;
+            if (cb == null) return;
+            Uri[] results = null;
+            if (resultCode == RESULT_OK && data != null) {
+                ClipData clip = data.getClipData();
+                if (clip != null && clip.getItemCount() > 0) {
+                    List<Uri> uris = new ArrayList<>();
+                    for (int i = 0; i < clip.getItemCount(); i++) {
+                        Uri u = clip.getItemAt(i).getUri();
+                        if (u != null) uris.add(u);
+                    }
+                    if (!uris.isEmpty()) results = uris.toArray(new Uri[0]);
+                } else if (data.getData() != null) {
+                    results = new Uri[]{data.getData()};
+                }
+            }
+            cb.onReceiveValue(results);
+            return;
+        }
         if (requestCode == REQ_PICK_BACKUP && resultCode == RESULT_OK && data != null && data.getData() != null) {
             Uri uri = data.getData();
             try (InputStream in = getContentResolver().openInputStream(uri);
@@ -457,6 +558,99 @@ public class MainActivity extends Activity {
     }
 
     /**
+     * Native JavaScript bridge exposed as `window.AndroidScreen`.
+     * Captures a compact JPEG screenshot of the current WebView viewport using PixelCopy
+     * (hardware-accelerated capture of Glass UI, PDFs, photos) with Canvas fallback.
+     */
+    private class AndroidScreenBridge {
+        @JavascriptInterface
+        public String captureViewport() {
+            if (webView == null || Looper.myLooper() == Looper.getMainLooper()) {
+                return "";
+            }
+            final String[] result = new String[]{""};
+            final CountDownLatch latch = new CountDownLatch(1);
+            runOnUiThread(() -> {
+                if (webView == null) {
+                    latch.countDown();
+                    return;
+                }
+                final int vw = webView.getWidth();
+                final int vh = webView.getHeight();
+                if (vw <= 0 || vh <= 0) {
+                    latch.countDown();
+                    return;
+                }
+                int maxDim = Math.max(vw, vh);
+                final float scale = maxDim > 1024 ? (1024.0f / (float) maxDim) : 1.0f;
+                final int bw = Math.max(1, Math.round(vw * scale));
+                final int bh = Math.max(1, Math.round(vh * scale));
+                final Bitmap bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && getWindow() != null) {
+                    try {
+                        int[] loc = new int[2];
+                        webView.getLocationInWindow(loc);
+                        android.view.View decor = getWindow().getDecorView();
+                        Rect srcRect = new Rect(
+                                Math.max(0, loc[0]),
+                                Math.max(0, loc[1]),
+                                Math.min(decor.getWidth(), loc[0] + vw),
+                                Math.min(decor.getHeight(), loc[1] + vh)
+                        );
+                        if (srcRect.width() > 0 && srcRect.height() > 0) {
+                            PixelCopy.request(getWindow(), srcRect, bmp, copyResult -> {
+                                try {
+                                    if (copyResult == PixelCopy.SUCCESS) {
+                                        result[0] = encodeBitmapJpegDataUrl(bmp, 78);
+                                    } else {
+                                        drawWebViewToBitmap(bmp, scale);
+                                        result[0] = encodeBitmapJpegDataUrl(bmp, 78);
+                                    }
+                                } catch (Exception ignored) {
+                                } finally {
+                                    bmp.recycle();
+                                    latch.countDown();
+                                }
+                            }, new Handler(Looper.getMainLooper()));
+                            return;
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+
+                try {
+                    drawWebViewToBitmap(bmp, scale);
+                    result[0] = encodeBitmapJpegDataUrl(bmp, 78);
+                } catch (Exception ignored) {
+                } finally {
+                    bmp.recycle();
+                    latch.countDown();
+                }
+            });
+
+            try {
+                latch.await(1600, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException ignored) {
+            }
+            return result[0];
+        }
+
+        private void drawWebViewToBitmap(Bitmap bmp, float scale) {
+            Canvas canvas = new Canvas(bmp);
+            canvas.drawColor(Color.parseColor("#0A0F1E"));
+            canvas.scale(scale, scale);
+            webView.draw(canvas);
+        }
+    }
+
+    private static String encodeBitmapJpegDataUrl(Bitmap bmp, int quality) {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        bmp.compress(Bitmap.CompressFormat.JPEG, quality, bos);
+        return "data:image/jpeg;base64," + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
+    }
+
+    /**
      * Native JavaScript bridge exposed as `window.AndroidBackup`.
      * Writes `Vocabeln_Lernstand.json` into Android's shared Downloads folder (`MediaStore.Downloads`)
      * so a newly installed app can automatically discover & restore the saved learning progress.
@@ -591,13 +785,15 @@ public class MainActivity extends Activity {
      */
     private static class LocalAssetServer {
         private final AssetManager assets;
+        private final File cacheDir;
         private final int preferredPort;
         private ServerSocket serverSocket;
         private ExecutorService pool;
         private volatile boolean running = false;
 
-        LocalAssetServer(AssetManager assets, int preferredPort) {
+        LocalAssetServer(AssetManager assets, File cacheDir, int preferredPort) {
             this.assets = assets;
+            this.cacheDir = cacheDir;
             this.preferredPort = preferredPort;
         }
 
@@ -646,12 +842,24 @@ public class MainActivity extends Activity {
             }
         }
 
+        private static String readAsciiLine(InputStream in) throws IOException {
+            ByteArrayOutputStream buf = new ByteArrayOutputStream(128);
+            int b;
+            boolean any = false;
+            while ((b = in.read()) != -1) {
+                any = true;
+                if (b == '\n') break;
+                if (b != '\r') buf.write(b);
+            }
+            if (!any && b == -1) return null;
+            return new String(buf.toByteArray(), StandardCharsets.US_ASCII);
+        }
+
         private void handleClient(Socket socket) {
             try (Socket s = socket) {
-                s.setSoTimeout(5000);
-                BufferedInputStream rawIn = new BufferedInputStream(s.getInputStream());
-                BufferedReader reader = new BufferedReader(new InputStreamReader(rawIn, StandardCharsets.UTF_8));
-                String requestLine = reader.readLine();
+                s.setSoTimeout(8000);
+                BufferedInputStream rawIn = new BufferedInputStream(s.getInputStream(), 32768);
+                String requestLine = readAsciiLine(rawIn);
                 if (requestLine == null || requestLine.isEmpty()) return;
 
                 String[] parts = requestLine.split(" ");
@@ -661,22 +869,13 @@ public class MainActivity extends Activity {
 
                 int contentLength = 0;
                 String line;
-                while ((line = reader.readLine()) != null && !line.isEmpty()) {
+                while ((line = readAsciiLine(rawIn)) != null && !line.isEmpty()) {
                     String lower = line.toLowerCase(Locale.ROOT);
                     if (lower.startsWith("content-length:")) {
                         try {
                             contentLength = Integer.parseInt(line.substring(15).trim());
                         } catch (NumberFormatException ignored) {
                         }
-                    }
-                }
-                if (contentLength > 0 && contentLength < 1024 * 1024) {
-                    char[] discard = new char[Math.min(contentLength, 4096)];
-                    int remaining = contentLength;
-                    while (remaining > 0) {
-                        int n = reader.read(discard, 0, Math.min(discard.length, remaining));
-                        if (n <= 0) break;
-                        remaining -= n;
                     }
                 }
 
@@ -686,6 +885,22 @@ public class MainActivity extends Activity {
                 cleanPath = URLDecoder.decode(cleanPath, "UTF-8");
 
                 OutputStream out = s.getOutputStream();
+
+                if ("POST".equals(method) && "/api/render-pdf".equals(cleanPath)) {
+                    s.setSoTimeout(30000);
+                    handleRenderPdf(rawIn, out, queryString, contentLength);
+                    return;
+                }
+
+                if (contentLength > 0 && contentLength < 1024 * 1024) {
+                    byte[] discard = new byte[Math.min(contentLength, 4096)];
+                    int remaining = contentLength;
+                    while (remaining > 0) {
+                        int n = rawIn.read(discard, 0, Math.min(discard.length, remaining));
+                        if (n <= 0) break;
+                        remaining -= n;
+                    }
+                }
 
                 if ("GET".equals(method) && "/api/translate".equals(cleanPath)) {
                     s.setSoTimeout(12000);
@@ -730,6 +945,92 @@ public class MainActivity extends Activity {
             }
         }
 
+        private void handleRenderPdf(InputStream rawIn, OutputStream out, String queryString, int contentLength) throws IOException {
+            int maxPages = 12;
+            if (queryString != null && !queryString.isEmpty()) {
+                for (String pair : queryString.split("&")) {
+                    int eq = pair.indexOf('=');
+                    if (eq <= 0) continue;
+                    String k = URLDecoder.decode(pair.substring(0, eq), "UTF-8");
+                    String v = URLDecoder.decode(pair.substring(eq + 1), "UTF-8");
+                    if ("maxPages".equals(k)) {
+                        try {
+                            maxPages = Math.max(1, Math.min(25, Integer.parseInt(v.trim())));
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                }
+            }
+
+            if (contentLength <= 0 || contentLength > 30 * 1024 * 1024) {
+                sendResponse(out, 400, "Bad Request", "application/json; charset=utf-8",
+                        "{\"ok\":false,\"error\":\"invalid_pdf_size\"}".getBytes(StandardCharsets.UTF_8));
+                return;
+            }
+
+            File tmpPdf = null;
+            try {
+                File dir = (cacheDir != null && cacheDir.exists()) ? cacheDir : null;
+                tmpPdf = File.createTempFile("vbr_pdf_", ".pdf", dir);
+                try (FileOutputStream fos = new FileOutputStream(tmpPdf)) {
+                    byte[] buf = new byte[16384];
+                    int remaining = contentLength;
+                    while (remaining > 0) {
+                        int n = rawIn.read(buf, 0, Math.min(buf.length, remaining));
+                        if (n <= 0) break;
+                        fos.write(buf, 0, n);
+                        remaining -= n;
+                    }
+                    fos.flush();
+                }
+
+                JSONArray pagesJson = new JSONArray();
+                int totalPages = 0;
+                try (ParcelFileDescriptor pfd = ParcelFileDescriptor.open(tmpPdf, ParcelFileDescriptor.MODE_READ_ONLY);
+                     PdfRenderer renderer = new PdfRenderer(pfd)) {
+                    totalPages = renderer.getPageCount();
+                    int limit = Math.min(totalPages, maxPages);
+                    for (int i = 0; i < limit; i++) {
+                        PdfRenderer.Page page = renderer.openPage(i);
+                        Bitmap bmp = null;
+                        try {
+                            int pw = Math.max(1, page.getWidth());
+                            int ph = Math.max(1, page.getHeight());
+                            int maxSide = Math.max(pw, ph);
+                            float scale = Math.min(2.2f, 1280.0f / (float) maxSide);
+                            int bw = Math.max(1, Math.round(pw * scale));
+                            int bh = Math.max(1, Math.round(ph * scale));
+                            bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+                            bmp.eraseColor(Color.WHITE);
+                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                            JSONObject pObj = new JSONObject();
+                            pObj.put("page", i + 1);
+                            pObj.put("imageDataUrl", encodeBitmapJpegDataUrl(bmp, 82));
+                            pagesJson.put(pObj);
+                        } finally {
+                            if (bmp != null) bmp.recycle();
+                            page.close();
+                        }
+                    }
+                }
+
+                JSONObject res = new JSONObject();
+                res.put("ok", true);
+                res.put("numPages", totalPages);
+                res.put("pages", pagesJson);
+                sendResponse(out, 200, "OK", "application/json; charset=utf-8",
+                        res.toString().getBytes(StandardCharsets.UTF_8));
+            } catch (Exception e) {
+                String msg = e.getMessage() != null ? e.getMessage().replace("\"", "'") : "render_failed";
+                sendResponse(out, 500, "Internal Server Error", "application/json; charset=utf-8",
+                        ("{\"ok\":false,\"error\":\"" + msg + "\"}").getBytes(StandardCharsets.UTF_8));
+            } finally {
+                if (tmpPdf != null && tmpPdf.exists()) {
+                    tmpPdf.delete();
+                }
+            }
+        }
+
         private void handleTranslateProxy(OutputStream out, String queryString) throws IOException {
             String q = "";
             String sl = "auto";
@@ -750,7 +1051,7 @@ public class MainActivity extends Activity {
                         "{\"ok\":false,\"error\":\"missing_q\"}".getBytes(StandardCharsets.UTF_8));
                 return;
             }
-            if (q.length() > 300) q = q.substring(0, 300);
+            if (q.length() > 1200) q = q.substring(0, 1200);
 
             JSONObject jsonRes = new JSONObject();
             try {

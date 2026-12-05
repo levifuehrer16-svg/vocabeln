@@ -1,4 +1,5 @@
 import { routeTTS, stopAllAudio } from './ai-router.js';
+import { renderCrossMiniBadgeHtml, hydrateCrossTranslations } from './cross-translate.js';
 
 const ABITUR_STORAGE_KEY = 'oxford5000_abitur_progress_v1';
 
@@ -95,6 +96,7 @@ function renderGlossaryPopupHtml(gloss) {
         </div>
       </div>
       <p style="margin:0.3rem 0 0;font-weight:700;color:var(--primary);">${escapeHtml(gloss.translation)}</p>
+      <div style="margin-top:0.25rem;">${renderCrossMiniBadgeHtml(gloss.word, gloss.language === 'fr' ? 'fr' : 'en', { compact: true })}</div>
       ${
         gloss.mnemonic
           ? `<p class="muted" style="margin:0.2rem 0 0;font-size:0.78rem;">💡 ${escapeHtml(gloss.mnemonic)}</p>`
@@ -1046,6 +1048,7 @@ export function createAbiturController({
         queueVocabWord(st.activeGlossaryWord);
       }
     });
+    hydrateCrossTranslations(container, { settings: getSettings() });
   }
 
   function bindAnswerInputs(container) {

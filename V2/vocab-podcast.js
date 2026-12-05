@@ -18,6 +18,7 @@ import {
   stopEngineAudio,
   getAudioCacheStats,
 } from './audio-engine.js';
+import { renderCrossMiniBadgeHtml, hydrateCrossTranslations } from './cross-translate.js';
 
 const SVG = {
   play: '<svg class="lg-svg sm" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>',
@@ -549,6 +550,7 @@ export function createVocabPodcastController({
                   <li>
                     <span class="lang-code-tag ${b.lang === 'FR' ? 'fr' : ''}">${b.lang}</span>
                     <strong>${escapeHtml(b.word)}</strong> — ${escapeHtml(b.translation)}
+                    ${renderCrossMiniBadgeHtml(b.word, b.lang === 'FR' ? 'fr' : 'en', { compact: true })}
                     ${b.tip ? `<span class="muted"> (${escapeHtml(b.tip)})</span>` : ''}
                   </li>
                 `
@@ -702,6 +704,8 @@ export function createVocabPodcastController({
         render(container);
       });
     });
+
+    hydrateCrossTranslations(container, { settings: getSettings?.() || {} });
   }
 
   return {

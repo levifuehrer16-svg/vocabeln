@@ -8,6 +8,8 @@
  *        (erkennt hohe Fehlversuchs-Muster, schwierige Kategorien & aktuelle Buch-Markierungen).
  */
 
+import { renderCrossMiniBadgeHtml, hydrateCrossTranslations } from './cross-translate.js';
+
 export const VOCAB_CALENDAR_STORAGE_KEY = 'vocabeln_calendar_log_v1';
 
 function getTodayKey(date = new Date()) {
@@ -264,6 +266,7 @@ export function createVocabCalendarController({
                           <span class="lang-code-tag ${w.language === 'fr' ? 'fr' : ''}">${w.language === 'fr' ? 'FR' : 'EN'}</span>
                           <strong style="margin-left:0.35rem;">${escapeHtml(w.word)}</strong>
                           <span class="muted" style="font-size:0.82rem;"> · ${escapeHtml(w.translation)}</span>
+                          ${renderCrossMiniBadgeHtml(w.word, w.language === 'fr' ? 'fr' : 'en', { compact: true })}
                         </div>
                         <button type="button" class="glass-icon-btn vcal-speak-btn" data-word="${escapeHtml(w.word)}" data-lang="${w.language === 'fr' ? 'fr-FR' : 'en-GB'}">Hören</button>
                       </div>
@@ -276,6 +279,8 @@ export function createVocabCalendarController({
         </div>
       </div>
     `;
+
+    hydrateCrossTranslations(container);
 
     container.querySelector('#vcal-prev-month')?.addEventListener('click', () => {
       viewDate = new Date(year, month - 1, 1);

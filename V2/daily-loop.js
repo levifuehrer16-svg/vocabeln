@@ -7,6 +7,7 @@
  */
 
 import { FRENCH_ABITUR_SEED_CARDS } from './french-abitur-data.js';
+import { renderCrossMiniBadgeHtml, hydrateCrossTranslations } from './cross-translate.js';
 
 export const DAILY_LOOP_STORAGE_KEY = 'oxford5000_daily_loop_v1';
 
@@ -580,6 +581,7 @@ export function createDailyLoopController({
                   <div class="dl-answer-main">${escapeHtml(
                     direction === 'target_to_de' ? currentItem.translation : currentItem.word
                   )}</div>
+                  ${renderCrossMiniBadgeHtml(currentItem.word, currentItem.language === 'fr' ? 'fr' : 'en')}
                   ${
                     currentItem.synonyms?.length
                       ? `<div class="clean-word-syns" style="margin-top:0.35rem;">Synonyme: ${escapeHtml(
@@ -704,6 +706,7 @@ export function createDailyLoopController({
                                   }</span>
                                   <strong>${escapeHtml(item.word)}</strong>
                                   <span class="muted" style="font-size:0.82rem;">${escapeHtml(item.translation)}</span>
+                                  ${renderCrossMiniBadgeHtml(item.word, item.language === 'fr' ? 'fr' : 'en', { compact: true })}
                                 </div>
                               </div>
                               <div class="clean-word-actions">
@@ -732,6 +735,8 @@ export function createDailyLoopController({
         </div>
       </div>
     `;
+
+    hydrateCrossTranslations(container);
 
     // Auto-speak active card when enabled (and when showing target language)
     if (currentItem && store.autoSpeak && direction === 'target_to_de' && lastAutoSpokenId !== currentItem.id) {

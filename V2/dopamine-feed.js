@@ -25,6 +25,7 @@ import {
   analyzeTelemetryProfile,
   getNextFeedBatch,
 } from './feed-recommender.js';
+import { renderCrossMiniBadgeHtml, hydrateCrossTranslations } from './cross-translate.js';
 
 const CEFR_RANK = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 };
 
@@ -976,10 +977,12 @@ export function createDopamineFeedController({
           </div>
         </div>
         <p class="df-pop-translation">${escapeHtml(p.translationDe)}</p>
+        <div style="margin-bottom:0.35rem;">${renderCrossMiniBadgeHtml(p.surface, p.language === 'fr' ? 'fr' : 'en', { compact: true })}</div>
         ${p.contextNote ? `<p class="df-pop-context">${escapeHtml(p.contextNote)}</p>` : ''}
         <p class="df-pop-saved">📌 Gespeichert als <strong>Interessant / Unbekannt</strong> — taucht bald unsichtbar bei einem anderen Sprecher wieder auf.</p>
       </div>
     `;
+    hydrateCrossTranslations(slot, { settings: getSettings?.() || {} });
     document.getElementById('df-pop-speak-btn')?.addEventListener('click', (e) => {
       e.stopPropagation();
       speakSingleWord(p.surface, p.language);

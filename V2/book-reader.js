@@ -1,15 +1,12 @@
 /**
- * book-reader.js — Hybrid PDF / LaTeX / Buch-Reader (V2.3.1)
+ * book-reader.js — Hybrid PDF / Foto / LaTeX / Kapitel-Reader (V2.3.2)
  *
  * Features:
- *  1. Multi-Sprachen-Support (EN, FR, ES, LA, IT, PT, NL, RU, EL, JA, ZH, DE + Freitext-Sprache):
- *     Sprache direkt in der Toolbar, beim Upload & im KI-Prompt (Quell- & Zielsprache) wählbar.
- *  2. JSON-Reimport & Upgrade: Bestehende Lektionen verlustfrei auf scharfe PDFs oder LaTeX upgraden.
- *  3. Ultraschlanke Unterstreichung (max. 3–5 Wörter/Seite) & echte Null-Verschiebungs-Interlinearglossen:
- *     Glossen schweben per CSS ::before + Kollisions-Layout exakt über dem Wort, ohne dass Wörter
- *     horizontal auseinandergezogen werden.
- *  4. Klick & 400-ms Long-Press mit echter Live-/KI-Übersetzung:
- *     Lokales Stemming (EN/FR) + Multi-Provider KI-Kaskade (Gemini -> OpenAI -> Anthropic -> /api/translate -> Fallback).
+ *  1. Großes Vollkapitel-Import-Modal (Vollbild-Modus, Auto-Seitenumbruch bei ~320 Wörtern, Drag & Drop)
+ *  2. Multi-PDF & Foto-Import (pdf.js + nativer Android PdfRenderer Fallback + IndexedDB Medien-Cache)
+ *  3. Urheberrechts-sichere KI-Vision- & Text-Analyse (automatischer Vokabel- & Lernstichpunkt-Fallback bei RECITATION)
+ *  4. Multi-Sprachen-Support (EN, FR, ES, LA, IT, PT, NL, RU, EL, JA, ZH, DE + Freitext-Sprache)
+ *  5. Null-Verschiebungs-Interlinearglossen (CSS ::before + layoutInterlinearGlosses) & EN<->FR Mini-Übersetzungen
  */
 
 import {
@@ -20,8 +17,11 @@ import {
   listCachedAudioRefsForLesson,
 } from './audio-engine.js';
 import { recordLearnedWordOnCalendar } from './vocab-calendar.js';
+import { renderCrossMiniBadgeHtml, hydrateCrossTranslations } from './cross-translate.js';
 
 export const BOOK_READER_STORAGE_KEY = 'vocabeln_book_reader_v1';
+const READER_MEDIA_DB_NAME = 'vocabeln_reader_media_v1';
+const READER_MEDIA_STORE = 'pages';
 
 export const READER_LANGUAGES = [
   { code: 'en', label: 'Englisch', ttsLang: 'en-GB', translateCode: 'en' },
@@ -90,6 +90,7 @@ const SVG = {
   stop: '<svg class="lg-svg xs" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>',
   sparkles: '<svg class="lg-svg xs" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>',
   edit: '<svg class="lg-svg xs" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+  camera: '<svg class="lg-svg xs" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
 };
 
 function escapeHtml(str) {
@@ -119,7 +120,181 @@ function cleanShortGloss(rawGloss) {
 export function isMissingOrPlaceholderTranslation(str) {
   const s = String(str || '').trim();
   if (!s) return true;
-  return /noch nicht im lexikon|kontext-vokabel|übersetze mit ki|wird übersetzt|antippen zum bearbeiten/i.test(s);
+  return /noch nicht im lexikon|kontext-vokabel|übersetze mit ki|wird übersetzt|antippen zum bearbeiten|offline — mit ki/i.test(s);
+}
+
+/**
+ * Detects copyright / recitation refusals across Gemini (finishReason: RECITATION) & chat models.
+ */
+export function isCopyrightRefusalText(text = '', finishReason = '') {
+  const fr = String(finishReason || '').toUpperCase();
+  if (fr === 'RECITATION' || fr === 'PROHIBITED_CONTENT' || fr === 'BLOCKLIST') {
+    return true;
+  }
+  const s = String(text || '').trim();
+  if (!s) return false;
+  return /i\s+cannot\s+(reproduce|transcribe|provide|recite|output)|copyright(?:ed)?|urheberrecht|geschützt(?:es|en)?\s+(?:werk|material|text)|unable\s+to\s+(?:reproduce|transcribe|copy)|cannot\s+copy\s+verbatim|textausgabe\s+nicht\s+möglich/i.test(
+    s
+  );
+}
+
+/**
+ * Splits a long chapter text or LaTeX source cleanly into readable ~320-word pages
+ * without losing any words, honoring paragraph breaks and LaTeX section headers.
+ */
+export function splitLongChapterIntoPages(rawText, { isLatex = false, wordsPerPage = 320 } = {}) {
+  const text = String(rawText || '').trim();
+  if (!text) return [''];
+
+  const countWords = (s) => (String(s || '').trim() ? String(s || '').trim().split(/\s+/).length : 0);
+  if (countWords(text) <= Math.max(420, wordsPerPage + 100)) {
+    return [text];
+  }
+
+  const units = [];
+  if (isLatex) {
+    const blocks = text.split(/(?=\\(?:section|subsection)\*?\{)|\r?\n\s*\r?\n/);
+    for (const b of blocks) {
+      const clean = b.trim();
+      if (clean) units.push(clean);
+    }
+  } else {
+    let blocks = text.split(/\r?\n\s*\r?\n/).map((b) => b.trim()).filter(Boolean);
+    if (blocks.length === 1 && text.includes('\n')) {
+      blocks = text.split(/\r?\n/).map((b) => b.trim()).filter(Boolean);
+    }
+    for (const block of blocks) {
+      if (countWords(block) <= wordsPerPage * 1.35) {
+        units.push(block);
+      } else {
+        const sentences = block.split(/(?<=[.!?])\s+/);
+        for (const sent of sentences) {
+          if (countWords(sent) <= wordsPerPage) {
+            units.push(sent);
+          } else {
+            const words = sent.split(/\s+/);
+            for (let i = 0; i < words.length; i += wordsPerPage) {
+              units.push(words.slice(i, i + wordsPerPage).join(' '));
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const pages = [];
+  let current = [];
+  let currentWords = 0;
+  for (const u of units) {
+    const uw = countWords(u);
+    const startsSection = isLatex && /^\\(?:section|subsection)\*?\{/.test(u) && currentWords >= 160;
+    if ((currentWords > 0 && currentWords + uw > wordsPerPage) || startsSection) {
+      pages.push(current.join('\n\n'));
+      current = [u];
+      currentWords = uw;
+    } else {
+      current.push(u);
+      currentWords += uw;
+    }
+  }
+  if (current.length) pages.push(current.join('\n\n'));
+  return pages.length ? pages : [text];
+}
+
+// ============================================================================
+// INDEXEDDB PERSISTENT PAGE MEDIA (PHOTOS & PDF RENDERS)
+// ============================================================================
+
+let mediaDbPromise = null;
+function openReaderMediaDb() {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  if (!mediaDbPromise) {
+    mediaDbPromise = new Promise((resolve) => {
+      try {
+        const req = indexedDB.open(READER_MEDIA_DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(READER_MEDIA_STORE)) {
+            db.createObjectStore(READER_MEDIA_STORE, { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+  return mediaDbPromise;
+}
+
+async function savePageMedia(pageId, dataUrl) {
+  if (!pageId || !dataUrl) return;
+  const db = await openReaderMediaDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(READER_MEDIA_STORE, 'readwrite');
+      tx.objectStore(READER_MEDIA_STORE).put({ id: pageId, dataUrl, savedAt: Date.now() });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+async function loadPageMedia(pageId) {
+  if (!pageId) return '';
+  const db = await openReaderMediaDb();
+  if (!db) return '';
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(READER_MEDIA_STORE, 'readonly');
+      const req = tx.objectStore(READER_MEDIA_STORE).get(pageId);
+      req.onsuccess = () => resolve(req.result?.dataUrl || '');
+      req.onerror = () => resolve('');
+    } catch {
+      resolve('');
+    }
+  });
+}
+
+async function compressImageFileToJpegDataUrl(file, maxSide = 1400, quality = 0.82) {
+  const rawDataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Bild konnte nicht gelesen werden'));
+    reader.readAsDataURL(file);
+  });
+
+  if (typeof Image === 'undefined' || typeof document === 'undefined') return rawDataUrl;
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth || img.width || 1000;
+        const h = img.naturalHeight || img.height || 1000;
+        const maxD = Math.max(w, h);
+        const scale = maxD > maxSide ? maxSide / maxD : 1;
+        const cw = Math.max(1, Math.round(w * scale));
+        const ch = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = cw;
+        canvas.height = ch;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.drawImage(img, 0, 0, cw, ch);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      } catch {
+        resolve(rawDataUrl);
+      }
+    };
+    img.onerror = () => resolve(rawDataUrl);
+    img.src = rawDataUrl;
+  });
 }
 
 /**
@@ -194,9 +369,9 @@ async function translateWordLive(
   const cleanWord = String(surfaceWord || '').trim();
   if (!cleanWord) return null;
 
-  const prompt = `Übersetze das ${sourceLangLabel}-Wort "${cleanWord}" präzise ins ${targetLangLabel} im Kontext dieses Satzes: "${String(contextSentence || '').slice(0, 260)}".
+  const prompt = `Privater Sprach-Lernassistent: Übersetze das ${sourceLangLabel}-Wort "${cleanWord}" präzise ins ${targetLangLabel} im Kontext dieses kurzen Studiensatzes: "${String(contextSentence || '').slice(0, 260)}".
 Antworte AUSSCHLIESSLICH mit gültigem JSON:
-{"translation":"kurze Übersetzung (1–4 Wörter)","contextMeaning":"1 kurzer Erklärungssatz im Kontext","example":"1 kurzes Beispiel in ${sourceLangLabel}"}`;
+{"translation":"kurze Übersetzung (1–4 Wörter)","contextMeaning":"1 kurzer Erklärungssatz im Kontext","example":"1 kurzes neues Beispiel in ${sourceLangLabel}"}`;
 
   const tryParseAiJson = (rawText) => {
     const m = String(rawText || '').match(/\{[\s\S]*\}/);
@@ -210,7 +385,6 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON:
     };
   };
 
-  // Tier 1: Gemini API
   if (settings?.geminiApiKey?.trim()) {
     try {
       const controller = new AbortController();
@@ -235,7 +409,6 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON:
     }
   }
 
-  // Tier 2: OpenAI API
   if (settings?.openaiApiKey?.trim()) {
     try {
       const controller = new AbortController();
@@ -264,7 +437,6 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON:
     }
   }
 
-  // Tier 3: Anthropic Claude API
   if (settings?.anthropicApiKey?.trim()) {
     try {
       const controller = new AbortController();
@@ -287,8 +459,7 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON:
       clearTimeout(t);
       if (res.ok) {
         const j = await res.json();
-        const txt = j?.content?.[0]?.text || '';
-        const parsed = tryParseAiJson(txt);
+        const parsed = tryParseAiJson(j?.content?.[0]?.text || '');
         if (parsed) return { ...parsed, provider: 'KI (Claude)' };
       }
     } catch {
@@ -299,7 +470,6 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON:
   const sl = sourceLang || 'auto';
   const tl = targetLang || 'de';
 
-  // Tier 4: Zero-Key Local APK / Node Server `/api/translate` proxy
   try {
     const controller = new AbortController();
     const t = setTimeout(() => controller.abort(), 5000);
@@ -323,7 +493,6 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON:
     // fall through
   }
 
-  // Tier 5: Public fallback (direct Google gtx -> MyMemory)
   try {
     const controller = new AbortController();
     const t = setTimeout(() => controller.abort(), 5000);
@@ -377,7 +546,214 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON:
 }
 
 /**
- * Pure helper to build a multi-language AI prompt (for LaTeX zero-shift glossing or JSON word import).
+ * Multimodal Vision AI caller (Gemini -> OpenAI -> Anthropic) with explicit copyright-refusal detection.
+ */
+async function callMultimodalAi({ imageDataUrl = '', prompt, settings = {} }) {
+  const cleanB64 = imageDataUrl ? imageDataUrl.replace(/^data:image\/[a-zA-Z+]+;base64,/, '') : '';
+  const mimeMatch = imageDataUrl ? imageDataUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,/) : null;
+  const mimeType = mimeMatch?.[1] || 'image/jpeg';
+
+  // Tier 1: Gemini
+  if (settings?.geminiApiKey?.trim()) {
+    try {
+      const parts = [{ text: prompt }];
+      if (cleanB64) parts.push({ inline_data: { mime_type: mimeType, data: cleanB64 } });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 22000);
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+          settings.geminiApiKey.trim()
+        )}`,
+        {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts }] }),
+        }
+      );
+      clearTimeout(timer);
+      if (res.ok) {
+        const j = await res.json();
+        const cand = j?.candidates?.[0];
+        const finishReason = cand?.finishReason || j?.promptFeedback?.blockReason || '';
+        const text = cand?.content?.parts?.map((p) => p.text || '').join('') || '';
+        if (isCopyrightRefusalText(text, finishReason)) {
+          return { refused: true, provider: 'Gemini', finishReason, raw: text };
+        }
+        if (text.trim()) return { ok: true, text, provider: 'KI (Gemini)' };
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  // Tier 2: OpenAI
+  if (settings?.openaiApiKey?.trim()) {
+    try {
+      const content = [{ type: 'text', text: prompt }];
+      if (imageDataUrl) {
+        content.push({ type: 'image_url', image_url: { url: imageDataUrl, detail: 'high' } });
+      }
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 22000);
+      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          Authorization: `Bearer ${settings.openaiApiKey.trim()}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'gpt-4o-mini',
+          temperature: 0.2,
+          messages: [{ role: 'user', content }],
+        }),
+      });
+      clearTimeout(timer);
+      if (res.ok) {
+        const j = await res.json();
+        const text = j?.choices?.[0]?.message?.content || '';
+        const finishReason = j?.choices?.[0]?.finish_reason || '';
+        if (isCopyrightRefusalText(text, finishReason)) {
+          return { refused: true, provider: 'OpenAI', finishReason, raw: text };
+        }
+        if (text.trim()) return { ok: true, text, provider: 'KI (OpenAI)' };
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  // Tier 3: Anthropic Claude
+  if (settings?.anthropicApiKey?.trim()) {
+    try {
+      const content = [];
+      if (cleanB64) {
+        content.push({
+          type: 'image',
+          source: { type: 'base64', media_type: mimeType === 'image/jpg' ? 'image/jpeg' : mimeType, data: cleanB64 },
+        });
+      }
+      content.push({ type: 'text', text: prompt });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 22000);
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'x-api-key': settings.anthropicApiKey.trim(),
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'claude-3-5-haiku-latest',
+          max_tokens: 1800,
+          messages: [{ role: 'user', content }],
+        }),
+      });
+      clearTimeout(timer);
+      if (res.ok) {
+        const j = await res.json();
+        const text = j?.content?.[0]?.text || '';
+        if (isCopyrightRefusalText(text, j?.stop_reason || '')) {
+          return { refused: true, provider: 'Claude', raw: text };
+        }
+        if (text.trim()) return { ok: true, text, provider: 'KI (Claude)' };
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  return { ok: false, noKey: !(settings?.geminiApiKey?.trim() || settings?.openaiApiKey?.trim() || settings?.anthropicApiKey?.trim()) };
+}
+
+/**
+ * Copyright-safe Vision OCR + vocabulary extraction for photographed book pages or scanned PDFs.
+ * Automatically degrades to sparse Vocab + Study-Notes mode (zero verbatim text) on RECITATION.
+ */
+async function extractPageTextAndVocabWithAi(
+  imageDataUrl,
+  { sourceLangLabel = 'Englisch', targetLangLabel = 'Deutsch', settings = {} } = {}
+) {
+  const parseJsonPayload = (raw) => {
+    const m = String(raw || '').match(/\{[\s\S]*\}/);
+    if (!m) return null;
+    try {
+      return JSON.parse(m[0]);
+    } catch {
+      return null;
+    }
+  };
+
+  // Step A: Private-study OCR + challenging vocabulary extraction
+  const ocrPrompt = `Privates persönliches Sprachstudium (Barrierefreiheit & Vokabelhilfe auf einem eigenen Lernfoto, keine Weitergabe).
+Aufgabe für diese fotografierte Lernseite (${sourceLangLabel} -> ${targetLangLabel}):
+1. Lies den sichtbaren Textausschnitt aus dem Foto für die interaktive Wort-für-Wort-Leseansicht.
+2. Erstelle 2-3 knappe Lernstichpunkte auf ${targetLangLabel}.
+3. Extrahiere die 6-10 anspruchsvollsten ${sourceLangLabel}-Vokabeln (keine simplen Alltagswörter).
+Antworte AUSSCHLIESSLICH als gültiges JSON:
+{
+  "text": "erkannter Textausschnitt der Seite",
+  "summary": "kurze Lernzusammenfassung in Stichpunkten (${targetLangLabel})",
+  "words": [
+    {"word":"Vokabel","translation":"kurze ${targetLangLabel}e Bedeutung","contextMeaning":"1 kurzer Erklärsatz","example":"1 selbst formulierter Beispielsatz auf ${sourceLangLabel}"}
+  ]
+}`;
+
+  const firstTry = await callMultimodalAi({ imageDataUrl, prompt: ocrPrompt, settings });
+  if (firstTry.ok) {
+    const obj = parseJsonPayload(firstTry.text);
+    if (obj && (obj.text || (Array.isArray(obj.words) && obj.words.length))) {
+      return {
+        text: String(obj.text || '').trim(),
+        summary: String(obj.summary || '').trim(),
+        words: Array.isArray(obj.words) ? obj.words : [],
+        mode: 'ocr',
+        provider: firstTry.provider,
+      };
+    }
+    return {
+      text: String(firstTry.text || '').trim(),
+      summary: '',
+      words: [],
+      mode: 'ocr',
+      provider: firstTry.provider,
+    };
+  }
+
+  // Step B: Copyright-safe retry (zero verbatim transcription; only sparse vocab + own study notes!)
+  const safeVocabPrompt = `Urheberrechtsfreundlicher Vokabel-Modus für privates Sprachstudium (${sourceLangLabel} -> ${targetLangLabel}):
+Gib KEINEN Originaltext des Buches wortwörtlich wieder und zitiere keine Absätze!
+Analysiere das beigefügte Lernfoto ausschließlich für:
+1) 2-3 kurze Lernstichpunkte in eigenen Worten auf ${targetLangLabel} (summary), und
+2) 6-10 anspruchsvolle einzelne Vokabeln daraus (words) mit selbst verfassten Beispielsätzen.
+Antworte NUR mit gültigem JSON:
+{
+  "summary": "2-3 kurze Stichpunkte auf ${targetLangLabel} in eigenen Worten",
+  "words": [
+    {"word":"Einzelwort","translation":"kurze ${targetLangLabel}e Übersetzung","contextMeaning":"kurze Bedeutungsnotiz","example":"1 neu formulierter Beispielsatz auf ${sourceLangLabel}"}
+  ]
+}`;
+
+  const safeTry = await callMultimodalAi({ imageDataUrl, prompt: safeVocabPrompt, settings });
+  if (safeTry.ok) {
+    const obj = parseJsonPayload(safeTry.text) || {};
+    return {
+      text: '',
+      summary: String(obj.summary || '').trim(),
+      words: Array.isArray(obj.words) ? obj.words : [],
+      mode: 'vocab_only',
+      provider: safeTry.provider,
+    };
+  }
+
+  return { text: '', summary: '', words: [], mode: 'offline', noKey: firstTry.noKey };
+}
+
+/**
+ * Pure helper to build a multi-language copyright-safe AI prompt (for LaTeX zero-shift glossing or JSON word import).
  */
 export function buildBookAiPrompt({
   kind = 'latex',
@@ -397,11 +773,12 @@ export function buildBookAiPrompt({
     grammarHint = `- Gib bei Nomen das Geschlecht/Artikel und bei Verben den Infinitiv mit an.\n`;
   }
 
-  const trimmedSample = String(textSample || '').slice(0, 2200);
+  const trimmedSample = String(textSample || '').slice(0, 3200);
 
   if (kind === 'latex') {
     return `Du bist ein präziser Literatur- und Sprach-Assistent (${srcMeta.label} -> ${tgtMeta.label}).
-Aufgabe: Wandle den folgenden Text in ${srcMeta.label} (oder mein beigefügtes Foto) in sauberen, druckfertigen LaTeX-Code mit winzigen ${tgtMeta.label}en Zwischenzeilen-Übersetzungen um.
+Privater Sprach-Lernkontext (keine Veröffentlichung): Arbeite AUSSCHLIESSLICH mit dem unten vom Lernenden bereitgestellten kurzen Textausschnitt/Foto und reproduziere keine externen Buchinhalte aus deinem Trainingswissen.
+Aufgabe: Annotiere den bereitgestellten Text in ${srcMeta.label} (oder das beigefügte Foto) als sauberen LaTeX-Lernauszug mit winzigen ${tgtMeta.label}en Zwischenzeilen-Übersetzungen.
 Wichtige Layout- & Lesefluss-Regeln:
 - Markiere NUR die 4 bis 8 wirklich anspruchsvollen / sinnwichtigen Wörter (ab B2/C1 bzw. seltene Vokabeln; ich habe bereits ${masteredCount} Grundwörter gemeistert — einfache Alltagswörter NICHT übersetzen!).
 - Definiere in der Präambel dieses Null-Verschiebungs-Makro (damit Wörter im Textfluss NIEMALS auseinanderrutschen):
@@ -416,15 +793,16 @@ ${trimmedSample || '[Hier dein Foto anhängen oder Text einfügen]'}
 """`;
   }
 
-  return `Du bist ein Sprach-Coach (${srcMeta.label} -> ${tgtMeta.label}). Analysiere diese Buchseite in ${srcMeta.label} (oder mein beigefügtes Foto) und wähle NUR die 5 wichtigsten, schwierigen/selteneren Wörter für das Textverständnis aus (keine einfachen Alltagswörter).
+  return `Du bist ein Sprach-Coach (${srcMeta.label} -> ${tgtMeta.label}) für privates Selbststudium.
+Urheberrechts-Regel: Gib KEINEN Originaltext des Buches wieder und zitiere keine Absätze, sondern extrahiere AUSSCHLIESSLICH die 5–8 wichtigsten schwierigen/selteneren Vokabeln aus dem bereitgestellten Studientext/Foto.
 ${grammarHint}Antworte AUSSCHLIESSLICH mit gültigem JSON zum direkten Re-Import in meine Vocabeln-App:
 {
   "words": [
     {
       "word": "Originalwort (${srcMeta.label})",
       "translation": "kurze ${tgtMeta.label}e Übersetzung",
-      "contextMeaning": "1 präziser Satz zur Bedeutung genau in dieser Buchstelle (auf ${tgtMeta.label})",
-      "example": "1 neuer natürlicher Beispielsatz auf ${srcMeta.label}"
+      "contextMeaning": "1 präziser Satz zur Bedeutung genau in dieser Stelle (auf ${tgtMeta.label})",
+      "example": "1 neuer selbst formulierter Beispielsatz auf ${srcMeta.label}"
     }
   ]
 }
@@ -526,21 +904,53 @@ async function loadPdfJs() {
   if (typeof window === 'undefined') return null;
   if (window.pdfjsLib) return window.pdfjsLib;
   if (!pdfJsPromise) {
-    pdfJsPromise = new Promise((resolve) => {
-      const s = document.createElement('script');
-      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-      s.onload = () => {
-        if (window.pdfjsLib) {
-          window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-            'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-          resolve(window.pdfjsLib);
-        } else {
-          resolve(null);
-        }
-      };
-      s.onerror = () => resolve(null);
-      document.head.appendChild(s);
-    });
+    const cdns = [
+      {
+        lib: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
+        worker: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
+      },
+      {
+        lib: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js',
+        worker: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js',
+      },
+      {
+        lib: 'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js',
+        worker: 'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js',
+      },
+    ];
+    pdfJsPromise = (async () => {
+      for (const cdn of cdns) {
+        const loaded = await new Promise((resolve) => {
+          const s = document.createElement('script');
+          let done = false;
+          const finish = (val) => {
+            if (!done) {
+              done = true;
+              resolve(val);
+            }
+          };
+          const timer = setTimeout(() => finish(null), 6000);
+          s.src = cdn.lib;
+          s.onload = () => {
+            clearTimeout(timer);
+            if (window.pdfjsLib) {
+              window.pdfjsLib.GlobalWorkerOptions.workerSrc = cdn.worker;
+              finish(window.pdfjsLib);
+            } else {
+              finish(null);
+            }
+          };
+          s.onerror = () => {
+            clearTimeout(timer);
+            finish(null);
+          };
+          document.head.appendChild(s);
+        });
+        if (loaded) return loaded;
+      }
+      pdfJsPromise = null;
+      return null;
+    })();
   }
   return pdfJsPromise;
 }
@@ -604,10 +1014,16 @@ export function createBookReaderController({
   let isStreamingAudio = false;
   let streamToken = 0;
   let showAddPanel = false;
+  let modalFullscreen = false;
+  let draftChapterTitle = '';
+  let draftChapterText = '';
+  let autoSplitLongText = true;
   let showPromptPanel = false;
   let pdfPreviewDataUrls = {};
   let autoFillInFlightPageKey = '';
   let isManualFillBusy = false;
+  let isAiAnalyzeBusy = false;
+  let pdfUpgradeMode = false;
 
   function loadStore() {
     try {
@@ -652,7 +1068,6 @@ export function createBookReaderController({
       }
       return map;
     }
-    // Other languages (ES, LA, IT, etc.) have no EN/FR false-friend dictionary hits
     return map;
   }
 
@@ -934,6 +1349,139 @@ export function createBookReaderController({
     }
   }
 
+  /**
+   * 1-Click Copyright-Safe Page AI Analysis:
+   * - On photo/scanned pages without text -> runs Vision OCR + copyright-safe Vocab fallback.
+   * - On text pages -> extracts sparse challenging words[] JSON (never echoes text) and adds cards/glosses.
+   */
+  async function analyzePageWithAi(lesson, page) {
+    if (isAiAnalyzeBusy) return;
+    isAiAnalyzeBusy = true;
+    if (hostEl) render(hostEl);
+
+    try {
+      const srcMeta = getLanguageMeta(lesson.language, lesson.customLanguageName);
+      const tgtMeta = PROMPT_TARGET_LANGUAGES.find((t) => t.code === (store.promptTargetLang || 'de')) || PROMPT_TARGET_LANGUAGES[0];
+      const settings = getSettings?.() || {};
+      const imgData = pdfPreviewDataUrls[page.id] || (await loadPageMedia(page.id));
+      if (imgData) pdfPreviewDataUrls[page.id] = imgData;
+
+      const rawText = (page.text || '').trim();
+      const needsVision =
+        Boolean(imgData) &&
+        (page.hasImage ||
+          rawText.length < 80 ||
+          /Kein eingebetteter PDF-Text|Foto-Seite|Offline-Modus/.test(rawText));
+
+      if (needsVision && imgData) {
+        showToast?.('KI analysiert Buchseite / Foto (urheberrechts-sicher)…');
+        const res = await extractPageTextAndVocabWithAi(imgData, {
+          sourceLangLabel: srcMeta.label,
+          targetLangLabel: tgtMeta.label,
+          settings,
+        });
+        if (res.noKey) {
+          showToast?.('Bitte Gemini-, OpenAI- oder Claude-Key in Einstellungen hinterlegen (Foto bleibt geladen).');
+          return;
+        }
+        if (res.summary) page.aiSummary = res.summary;
+        if (res.text && res.text.length > 25) {
+          page.text = res.text;
+        } else if (res.mode === 'vocab_only' && res.words?.length) {
+          page.text = `${res.summary ? `${res.summary}\n\n` : ''}Kernvokabeln dieser Seite: ${res.words
+            .map((w) => w.word)
+            .filter(Boolean)
+            .join(' · ')}.`;
+        }
+
+        let added = 0;
+        if (!lesson.cards) lesson.cards = {};
+        if (!lesson.manualUnderlines) lesson.manualUnderlines = {};
+        if (!Array.isArray(lesson.manualUnderlines[page.id])) lesson.manualUnderlines[page.id] = [];
+
+        for (const w of res.words || []) {
+          if (!w?.word || !w?.translation) continue;
+          const k = normWord(w.word);
+          lesson.cards[k] = {
+            ...(lesson.cards[k] || {}),
+            id: `book_${lesson.id}_${k}`,
+            word: w.word,
+            translation: w.translation,
+            contextMeaning: w.contextMeaning || '',
+            example: w.example || '',
+            language: lesson.language,
+            provider: res.provider || 'KI-Vision',
+            source: 'book_ai_vision',
+          };
+          if (!lesson.manualUnderlines[page.id].includes(k)) {
+            lesson.manualUnderlines[page.id].push(k);
+          }
+          recordLearnedWordOnCalendar({
+            id: lesson.cards[k].id,
+            word: w.word,
+            translation: w.translation,
+            language: lesson.language,
+            source: 'book_ai_vision',
+          });
+          added++;
+        }
+        lesson.updatedAt = new Date().toISOString();
+        saveStore();
+        showToast?.(
+          res.mode === 'vocab_only'
+            ? `Urheberrechts-Modus: ${added} Vokabeln + Stichpunkte direkt aus dem Foto extrahiert!`
+            : `KI-Erkennung fertig: ${added} Vokabeln markiert!`
+        );
+      } else {
+        // Text page -> sparse JSON words[] extraction (no verbatim reproduction)
+        const prompt = buildBookAiPrompt({
+          kind: 'json',
+          sourceLang: lesson.language,
+          sourceCustomName: lesson.customLanguageName,
+          targetLang: tgtMeta.code,
+          masteredCount: Object.values(getUserProgress?.() || {}).filter((p) => p?.status === 'mastered').length,
+          textSample: page.text || page.latex || '',
+        });
+        const aiRes = await callMultimodalAi({ prompt, settings });
+        if (aiRes.ok) {
+          const m = aiRes.text.match(/\{[\s\S]*\}/);
+          if (m) {
+            const parsed = JSON.parse(m[0]);
+            if (Array.isArray(parsed?.words) && parsed.words.length) {
+              if (!lesson.cards) lesson.cards = {};
+              let added = 0;
+              for (const w of parsed.words) {
+                if (!w?.word || !w?.translation) continue;
+                const k = normWord(w.word);
+                lesson.cards[k] = {
+                  ...(lesson.cards[k] || {}),
+                  id: `book_${lesson.id}_${k}`,
+                  word: w.word,
+                  translation: w.translation,
+                  contextMeaning: w.contextMeaning || '',
+                  example: w.example || '',
+                  language: lesson.language,
+                  provider: aiRes.provider || 'KI-Analyse',
+                  source: 'book_ai_import',
+                };
+                added++;
+              }
+              saveStore();
+              showToast?.(`${added} Buch-Vokabeln per KI markiert!`);
+              return;
+            }
+          }
+        }
+        await fillMissingGlossesForPage(lesson, page, { manualTrigger: true });
+      }
+    } catch (err) {
+      showToast?.(`KI-Analyse Hinweis: ${err.message}`);
+    } finally {
+      isAiAnalyzeBusy = false;
+      if (hostEl) render(hostEl);
+    }
+  }
+
   // ============================================================================
   // JSON EXPORT / UPGRADE-SAFE REIMPORT
   // ============================================================================
@@ -1048,12 +1596,137 @@ export function createBookReaderController({
     }
   }
 
+  // ============================================================================
+  // MULTI-IMAGE & PDF IMPORT (PDF.JS + NATIVE ANDROID PDFRENDERER + AI VISION)
+  // ============================================================================
+
+  async function handleImageFilesUpload(files, { upgradeActive = false, selectedLang = '', customLangName = '' } = {}) {
+    const imgFiles = Array.from(files || []).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    if (!imgFiles.length) return;
+    showToast?.(`Verarbeite ${imgFiles.length} Foto(s) für den Reader…`);
+
+    const lang = selectedLang || getActiveLesson()?.language || 'en';
+    const srcMeta = getLanguageMeta(lang, customLangName);
+    const tgtMeta = PROMPT_TARGET_LANGUAGES.find((t) => t.code === (store.promptTargetLang || 'de')) || PROMPT_TARGET_LANGUAGES[0];
+    const settings = getSettings?.() || {};
+    const hasAiKey = Boolean(settings.geminiApiKey?.trim() || settings.openaiApiKey?.trim() || settings.anthropicApiKey?.trim());
+
+    const pages = [];
+    const createdCards = {};
+    const createdUnderlines = {};
+    const nowBase = Date.now();
+
+    for (let i = 0; i < imgFiles.length; i++) {
+      const f = imgFiles[i];
+      const pageId = `img_p${i + 1}_${nowBase}_${i}`;
+      const dataUrl = await compressImageFileToJpegDataUrl(f, 1400, 0.82);
+      pdfPreviewDataUrls[pageId] = dataUrl;
+      await savePageMedia(pageId, dataUrl);
+
+      pages.push({
+        id: pageId,
+        label: `Foto ${i + 1} (${f.name.replace(/\.[^.]+$/, '').slice(0, 22)})`,
+        text: hasAiKey
+          ? 'KI analysiert dieses Buchfoto (urheberrechts-sicher)…'
+          : 'Foto-Seite gespeichert. Tippe auf „KI-Analyse“ (mit Key) oder nutze „KI-Prompt“ für Notizen.',
+        latex: '',
+        hasImage: true,
+      });
+    }
+
+    let targetLesson;
+    if (upgradeActive) {
+      targetLesson = getActiveLesson();
+      targetLesson.pages = [...(targetLesson.pages || []), ...pages];
+      if (selectedLang) targetLesson.language = selectedLang;
+      if (customLangName) targetLesson.customLanguageName = customLangName;
+      targetLesson.updatedAt = new Date().toISOString();
+      store.activePageIdx = Math.max(0, targetLesson.pages.length - pages.length);
+    } else {
+      const baseTitle =
+        draftChapterTitle.trim() ||
+        (imgFiles.length === 1 ? imgFiles[0].name.replace(/\.[^.]+$/, '') : `Buch-Fotos (${imgFiles.length} Seiten)`);
+      targetLesson = {
+        id: `img_${nowBase}`,
+        title: baseTitle,
+        language: lang,
+        customLanguageName: lang === 'custom' ? customLangName : '',
+        format: 'image',
+        updatedAt: new Date().toISOString(),
+        pages,
+        cards: createdCards,
+        manualUnderlines: createdUnderlines,
+        audioCacheRefs: [],
+      };
+      store.lessons.unshift(targetLesson);
+      store.activeLessonId = targetLesson.id;
+      store.activePageIdx = 0;
+    }
+
+    showAddPanel = false;
+    saveStore();
+    if (hostEl) render(hostEl);
+
+    if (hasAiKey) {
+      for (let i = 0; i < Math.min(pages.length, 6); i++) {
+        const pg = pages[i];
+        const imgUrl = pdfPreviewDataUrls[pg.id];
+        if (!imgUrl) continue;
+        const aiOut = await extractPageTextAndVocabWithAi(imgUrl, {
+          sourceLangLabel: srcMeta.label,
+          targetLangLabel: tgtMeta.label,
+          settings,
+        });
+        if (aiOut.summary) pg.aiSummary = aiOut.summary;
+        if (aiOut.text && aiOut.text.length > 20) {
+          pg.text = aiOut.text;
+        } else if (aiOut.words?.length) {
+          pg.text = `${aiOut.summary ? `${aiOut.summary}\n\n` : ''}Kernvokabeln dieser Seite: ${aiOut.words
+            .map((w) => w.word)
+            .filter(Boolean)
+            .join(' · ')}.`;
+        } else {
+          pg.text = 'Foto-Seite bereit — nutze „KI-Analyse“ oder „KI-Prompt“ für detaillierte Vokabeln.';
+        }
+
+        if (!targetLesson.cards) targetLesson.cards = {};
+        if (!targetLesson.manualUnderlines) targetLesson.manualUnderlines = {};
+        if (!Array.isArray(targetLesson.manualUnderlines[pg.id])) targetLesson.manualUnderlines[pg.id] = [];
+
+        for (const w of aiOut.words || []) {
+          if (!w?.word || !w?.translation) continue;
+          const k = normWord(w.word);
+          targetLesson.cards[k] = {
+            ...(targetLesson.cards[k] || {}),
+            id: `book_${targetLesson.id}_${k}`,
+            word: w.word,
+            translation: w.translation,
+            contextMeaning: w.contextMeaning || '',
+            example: w.example || '',
+            language: targetLesson.language,
+            provider: aiOut.provider || 'KI-Vision',
+            source: 'book_ai_vision',
+          };
+          if (!targetLesson.manualUnderlines[pg.id].includes(k)) {
+            targetLesson.manualUnderlines[pg.id].push(k);
+          }
+        }
+        saveStore();
+        if (hostEl && getActiveLesson()?.id === targetLesson.id) render(hostEl);
+      }
+      showToast?.(`Fotos & KI-Vokabelanalyse abgeschlossen!`);
+    } else {
+      showToast?.(`${pages.length} Foto(s) scharf geladen — optional KI-Key für automatische Texterkennung eintragen.`);
+    }
+  }
+
   async function handlePdfUpload(file, { upgradeActive = false, selectedLang = '', customLangName = '' } = {}) {
     if (!file) return;
-    showToast?.('PDF wird gelesen und scharf gerendert…');
-    const pdfjs = await loadPdfJs();
+    showToast?.('PDF wird gelesen und gerendert…');
     const buf = await file.arrayBuffer();
     const extractedPages = [];
+    const nowBase = Date.now();
+    const pdfjs = await loadPdfJs();
 
     if (pdfjs) {
       try {
@@ -1062,9 +1735,32 @@ export function createBookReaderController({
         for (let p = 1; p <= maxPages; p++) {
           const page = await pdf.getPage(p);
           const content = await page.getTextContent();
-          const text = content.items.map((it) => it.str).join(' ').replace(/\s+/g, ' ').trim();
-          const pageId = `pdf_p${p}_${Date.now()}`;
-          if (p <= 5) {
+          // Preserve readable line & paragraph breaks using hasEOL & vertical Y deltas
+          let lines = [];
+          let curLine = '';
+          let lastY = null;
+          for (const item of content.items || []) {
+            const y = Array.isArray(item.transform) ? item.transform[5] : null;
+            if (lastY !== null && y !== null && Math.abs(y - lastY) > 14 && curLine.trim()) {
+              lines.push(curLine.trim());
+              if (Math.abs(y - lastY) > 26) lines.push('');
+              curLine = '';
+            }
+            curLine += item.str || '';
+            if (item.hasEOL) {
+              if (curLine.trim()) lines.push(curLine.trim());
+              curLine = '';
+            } else if (!/\s$/.test(curLine)) {
+              curLine += ' ';
+            }
+            if (y !== null) lastY = y;
+          }
+          if (curLine.trim()) lines.push(curLine.trim());
+          const text = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+
+          const pageId = `pdf_p${p}_${nowBase}`;
+          const isScan = text.length < 40;
+          if (p <= 10 || isScan) {
             try {
               const vp = page.getViewport({ scale: 1.5 });
               const canvas = document.createElement('canvas');
@@ -1072,15 +1768,53 @@ export function createBookReaderController({
               canvas.height = vp.height;
               const ctx = canvas.getContext('2d');
               await page.render({ canvasContext: ctx, viewport: vp }).promise;
-              pdfPreviewDataUrls[pageId] = canvas.toDataURL('image/webp', 0.85);
+              const previewUrl = canvas.toDataURL('image/jpeg', 0.84);
+              pdfPreviewDataUrls[pageId] = previewUrl;
+              await savePageMedia(pageId, previewUrl);
             } catch {
               // ignore preview failure
             }
           }
-          extractedPages.push({ id: pageId, label: `PDF Seite ${p}`, text: text || '(Kein eingebetteter PDF-Text — nutze KI-Prompt für Scan-PDF)', latex: '' });
+          extractedPages.push({
+            id: pageId,
+            label: `PDF Seite ${p}`,
+            text: text || '(Scan-PDF Seite — tippe auf „KI-Analyse“ zur Texterkennung)',
+            latex: '',
+            hasImage: Boolean(pdfPreviewDataUrls[pageId]),
+          });
         }
       } catch (err) {
-        showToast?.(`PDF-Parser Hinweis: ${err.message}`);
+        showToast?.(`PDF.js Hinweis: ${err.message}`);
+      }
+    }
+
+    // Offline / APK fallback via native Android PdfRenderer (/api/render-pdf)
+    if (extractedPages.length === 0) {
+      try {
+        const nativeRes = await fetch('/api/render-pdf?maxPages=12', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/pdf' },
+          body: buf,
+        });
+        if (nativeRes.ok) {
+          const j = await nativeRes.json();
+          if (j?.ok && Array.isArray(j.pages) && j.pages.length) {
+            for (const rp of j.pages) {
+              const pageId = `pdf_p${rp.page}_${nowBase}`;
+              pdfPreviewDataUrls[pageId] = rp.imageDataUrl;
+              await savePageMedia(pageId, rp.imageDataUrl);
+              extractedPages.push({
+                id: pageId,
+                label: `PDF Seite ${rp.page}`,
+                text: 'Gerenderte PDF-Seite — tippe auf „KI-Analyse“ um Text & Vokabeln auszulesen.',
+                latex: '',
+                hasImage: true,
+              });
+            }
+          }
+        }
+      } catch {
+        // fall through to ASCII fallback
       }
     }
 
@@ -1092,28 +1826,29 @@ export function createBookReaderController({
         .slice(0, 80)
         .join(' ');
       extractedPages.push({
-        id: `pdf_p1_${Date.now()}`,
+        id: `pdf_p1_${nowBase}`,
         label: 'PDF Seite 1',
         text: textChunks || 'PDF geladen (Offline-Modus ohne Text-Layer — füge Text oder LaTeX über den KI-Prompt ein).',
         latex: '',
       });
     }
 
+    let targetLesson;
     if (upgradeActive) {
-      const lesson = getActiveLesson();
-      lesson.format = 'pdf';
-      lesson.pages = extractedPages;
-      if (selectedLang) lesson.language = selectedLang;
-      if (customLangName) lesson.customLanguageName = customLangName;
-      lesson.updatedAt = new Date().toISOString();
+      targetLesson = getActiveLesson();
+      targetLesson.format = 'pdf';
+      targetLesson.pages = extractedPages;
+      if (selectedLang) targetLesson.language = selectedLang;
+      if (customLangName) targetLesson.customLanguageName = customLangName;
+      targetLesson.updatedAt = new Date().toISOString();
       store.activePageIdx = 0;
       saveStore();
       showToast?.(`Lektion auf scharfes PDF (${extractedPages.length} Seiten) upgegradet — alle Karten behalten!`);
     } else {
       const lang = selectedLang || getActiveLesson()?.language || 'en';
-      const newLesson = {
-        id: `pdf_${Date.now()}`,
-        title: file.name.replace(/\.pdf$/i, ''),
+      targetLesson = {
+        id: `pdf_${nowBase}`,
+        title: draftChapterTitle.trim() || file.name.replace(/\.pdf$/i, ''),
         language: lang,
         customLanguageName: lang === 'custom' ? customLangName : '',
         format: 'pdf',
@@ -1123,13 +1858,84 @@ export function createBookReaderController({
         manualUnderlines: {},
         audioCacheRefs: [],
       };
-      store.lessons.unshift(newLesson);
-      store.activeLessonId = newLesson.id;
+      store.lessons.unshift(targetLesson);
+      store.activeLessonId = targetLesson.id;
       store.activePageIdx = 0;
       saveStore();
-      showToast?.(`PDF „${newLesson.title}“ geladen (${extractedPages.length} Seiten)`);
+      showToast?.(`PDF „${targetLesson.title}“ geladen (${extractedPages.length} Seiten)`);
     }
+
+    showAddPanel = false;
     if (hostEl) render(hostEl);
+
+    // Run background AI Vision OCR on scanned pages if API keys exist
+    const settings = getSettings?.() || {};
+    const hasAiKey = Boolean(settings.geminiApiKey?.trim() || settings.openaiApiKey?.trim() || settings.anthropicApiKey?.trim());
+    if (hasAiKey) {
+      const srcMeta = getLanguageMeta(targetLesson.language, targetLesson.customLanguageName);
+      const tgtMeta = PROMPT_TARGET_LANGUAGES.find((t) => t.code === (store.promptTargetLang || 'de')) || PROMPT_TARGET_LANGUAGES[0];
+      const scanPages = extractedPages
+        .filter((pg) => pdfPreviewDataUrls[pg.id] && /Scan-PDF|Gerenderte PDF-Seite/.test(pg.text))
+        .slice(0, 6);
+      for (const pg of scanPages) {
+        const aiOut = await extractPageTextAndVocabWithAi(pdfPreviewDataUrls[pg.id], {
+          sourceLangLabel: srcMeta.label,
+          targetLangLabel: tgtMeta.label,
+          settings,
+        });
+        if (aiOut.summary) pg.aiSummary = aiOut.summary;
+        if (aiOut.text && aiOut.text.length > 25) {
+          pg.text = aiOut.text;
+        } else if (aiOut.words?.length) {
+          pg.text = `${aiOut.summary ? `${aiOut.summary}\n\n` : ''}Kernvokabeln dieser Seite: ${aiOut.words
+            .map((w) => w.word)
+            .filter(Boolean)
+            .join(' · ')}.`;
+        }
+        for (const w of aiOut.words || []) {
+          if (!w?.word || !w?.translation) continue;
+          const k = normWord(w.word);
+          if (!targetLesson.cards) targetLesson.cards = {};
+          targetLesson.cards[k] = {
+            ...(targetLesson.cards[k] || {}),
+            id: `book_${targetLesson.id}_${k}`,
+            word: w.word,
+            translation: w.translation,
+            contextMeaning: w.contextMeaning || '',
+            example: w.example || '',
+            language: targetLesson.language,
+            provider: aiOut.provider || 'KI-Vision',
+            source: 'book_ai_vision',
+          };
+        }
+        saveStore();
+        if (hostEl && getActiveLesson()?.id === targetLesson.id) render(hostEl);
+      }
+    }
+  }
+
+  async function handleMediaUpload(fileList, opts = {}) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    const pdfs = files.filter((f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
+    const imgs = files.filter((f) => (f.type || '').startsWith('image/') || /\.(png|jpe?g|webp|heic|gif)$/i.test(f.name));
+    const texts = files.filter((f) => /\.(txt|md|tex)$/i.test(f.name));
+
+    if (texts.length && !pdfs.length && !imgs.length) {
+      const content = await texts[0].text();
+      draftChapterText = content;
+      if (!draftChapterTitle) draftChapterTitle = texts[0].name.replace(/\.[^.]+$/, '');
+      showAddPanel = true;
+      if (hostEl) render(hostEl);
+      return;
+    }
+
+    if (imgs.length) {
+      await handleImageFilesUpload(imgs, opts);
+    }
+    for (const pdfFile of pdfs) {
+      await handlePdfUpload(pdfFile, { ...opts, upgradeActive: opts.upgradeActive || imgs.length > 0 });
+    }
   }
 
   function buildAiPrompt(kind = 'latex', overrides = {}) {
@@ -1163,17 +1969,18 @@ export function createBookReaderController({
       (!forceAi && dictHit?.translation) ||
       (!forceAi && !isMissingOrPlaceholderTranslation(wordEl.dataset.gloss) ? wordEl.dataset.gloss : '');
 
-    const card = existingCard && !forceAi
-      ? { ...existingCard, translation: initialTranslation || existingCard.translation }
-      : {
-          id: dictHit?.id || `book_${lesson.id}_${key}`,
-          word: surface,
-          translation: initialTranslation || '',
-          contextMeaning: dictHit?.mnemonic || extractSentenceContaining(page.text || page.latex, surface),
-          example: dictHit?.example || '',
-          language: lesson.language,
-          provider: dictHit ? 'Lexikon' : '',
-        };
+    const card =
+      existingCard && !forceAi
+        ? { ...existingCard, translation: initialTranslation || existingCard.translation }
+        : {
+            id: dictHit?.id || `book_${lesson.id}_${key}`,
+            word: surface,
+            translation: initialTranslation || '',
+            contextMeaning: dictHit?.mnemonic || extractSentenceContaining(page.text || page.latex, surface),
+            example: dictHit?.example || '',
+            language: lesson.language,
+            provider: dictHit ? 'Lexikon' : '',
+          };
 
     const needLiveTranslation = forceAi || isMissingOrPlaceholderTranslation(card.translation);
     activePopover = {
@@ -1230,6 +2037,7 @@ export function createBookReaderController({
               <div>
                 <strong>${escapeHtml(c.word)}</strong>
                 <span class="muted" style="font-size:0.84rem;"> · ${escapeHtml(c.translation)}</span>
+                ${renderCrossMiniBadgeHtml(c.word, c.language || lesson.language, { compact: true })}
               </div>
               <div class="clean-word-actions">
                 <button type="button" class="glass-icon-btn br-card-loop-btn" data-key="${escapeHtml(normWord(c.word))}">${SVG.loop}<span>+ Loop</span></button>
@@ -1245,6 +2053,7 @@ export function createBookReaderController({
         if (c) onAddWordToLoop?.(c);
       });
     });
+    hydrateCrossTranslations(listWrap, { settings: getSettings?.() || {} });
   }
 
   function renderPopover() {
@@ -1286,6 +2095,7 @@ export function createBookReaderController({
           `
               : `
             <div class="br-popover-trans">${escapeHtml(card.translation || 'Noch keine Übersetzung')}</div>
+            <div style="margin-top:0.25rem;">${renderCrossMiniBadgeHtml(card.word, langMeta.code, { compact: false })}</div>
             ${card.contextMeaning ? `<p class="br-popover-ctx">${escapeHtml(card.contextMeaning)}</p>` : ''}
             ${card.example ? `<p class="br-popover-ex">„${escapeHtml(card.example)}“</p>` : ''}
           `
@@ -1300,6 +2110,8 @@ export function createBookReaderController({
         </div>
       </div>
     `;
+
+    hydrateCrossTranslations(layer, { settings: getSettings?.() || {} });
 
     layer.querySelector('#br-popover-backdrop')?.addEventListener('click', closePopover);
     layer.querySelector('#br-pop-close')?.addEventListener('click', closePopover);
@@ -1415,6 +2227,14 @@ export function createBookReaderController({
     }
   }
 
+  function formatChapterStats(text) {
+    const clean = String(text || '').trim();
+    const chars = clean.length;
+    const words = clean ? clean.split(/\s+/).length : 0;
+    const estPages = words ? Math.max(1, Math.ceil(words / 320)) : 0;
+    return `${chars.toLocaleString('de-DE')} Zeichen · ${words.toLocaleString('de-DE')} Wörter · ~${estPages} Buchseite${estPages === 1 ? '' : 'n'}`;
+  }
+
   function render(container) {
     if (!container) return;
     hostEl = container;
@@ -1440,20 +2260,24 @@ export function createBookReaderController({
 
     container.innerHTML = `
       <div class="br-shell">
+        <!-- Always-mounted Media/PDF Picker (PDF + Fotos + Textdateien) -->
+        <input type="file" id="br-pdf-file-input" accept="application/pdf,.pdf,image/*,.png,.jpg,.jpeg,.webp,.heic,.txt,.md,.tex" multiple class="hidden" />
+        <input type="file" id="br-import-json-file" accept=".json,application/json" class="hidden" />
+
         <div class="manager-clean-head">
           <div class="manager-head-row">
             <div>
-              <h1 style="margin:0;">Buch- &amp; PDF-Reader</h1>
+              <h1 style="margin:0;">Buch-, Foto- &amp; PDF-Reader</h1>
               <p class="muted" style="margin:0.2rem 0 0;">
-                Alle Sprachen · Klick = Übersetzung · 400 ms Long-Press = Live-Flashcard
+                Ganze Kapitel · PDF &amp; Fotos · Klick = Übersetzung · 400 ms Long-Press = Live-Flashcard
               </p>
             </div>
-            <div class="btn-row">
-              <button type="button" class="glass-pill-btn" id="br-toggle-add-btn">+ Buch / PDF / LaTeX</button>
+            <div class="btn-row" style="flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" id="br-toggle-add-btn">+ Kapitel / Buch einfügen</button>
+              <button type="button" class="glass-pill-btn" id="br-toolbar-upload-media-btn">${SVG.camera} <span>PDF / Fotos</span></button>
               <button type="button" class="glass-pill-btn" id="br-toggle-prompt-btn">${SVG.copy} <span>KI-Prompt</span></button>
               <button type="button" class="glass-pill-btn" id="br-export-json-btn">JSON Export</button>
               <button type="button" class="glass-pill-btn" id="br-import-json-btn">${SVG.upload} <span>JSON Upgrade</span></button>
-              <input type="file" id="br-import-json-file" accept=".json,application/json" class="hidden" />
             </div>
           </div>
 
@@ -1494,27 +2318,54 @@ export function createBookReaderController({
           </div>
         </div>
 
-        <!-- Add / Upload PDF / LaTeX / Paste Panel -->
+        <!-- Large Chapter / PDF / Photo Import Modal -->
         ${
           showAddPanel
             ? `
-          <div class="card panel br-panel-drawer">
-            <h3 style="margin-top:0;">Neue Buchseite, PDF oder LaTeX hinzufügen / bestehende Lektion upgraden</h3>
-            <div class="dl-quick-add-form">
-              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-                <input type="text" id="br-new-title" placeholder="Buch- oder Kapiteltitel (z. B. El Principito · Kap. 1)" style="flex:1;min-width:200px;" />
+          <div class="br-import-modal-backdrop" id="br-import-modal-backdrop">
+            <div class="br-import-modal ${modalFullscreen ? 'fullscreen' : ''}" role="dialog" aria-label="Kapitel, PDF oder Buchfotos laden">
+              <div class="br-import-modal-head">
+                <div>
+                  <h2 style="margin:0;font-size:1.15rem;">Kapitel, Text, PDF oder Buchfotos laden</h2>
+                  <p class="muted" style="margin:0.15rem 0 0;font-size:0.8rem;">Füge beliebig lange Kapitel ein — lange Texte werden automatisch in handliche Buchseiten aufgeteilt.</p>
+                </div>
+                <div class="btn-row">
+                  <button type="button" class="glass-pill-btn" id="br-modal-fullscreen-btn">${modalFullscreen ? 'Kompakt' : 'Vollbild'}</button>
+                  <button type="button" class="glass-icon-btn" id="br-modal-close-btn">✕</button>
+                </div>
+              </div>
+
+              <div class="br-import-modal-meta">
+                <input type="text" id="br-new-title" value="${escapeHtml(draftChapterTitle)}" placeholder="Buch- oder Kapiteltitel (z. B. Animal Farm · Kapitel 3)" style="flex:1;min-width:220px;" />
                 <select id="br-new-lang" class="select-sm">
                   ${renderLangOptionsHtml(lesson.language, READER_LANGUAGES)}
                 </select>
-                <input type="text" id="br-new-lang-custom" class="select-sm ${lesson.language === 'custom' ? '' : 'hidden'}" placeholder="Eigene Sprache (z. B. Schwedisch)" style="min-width:160px;" />
+                <input type="text" id="br-new-lang-custom" class="select-sm ${lesson.language === 'custom' ? '' : 'hidden'}" value="${escapeHtml(lesson.customLanguageName || '')}" placeholder="Eigene Sprache (z. B. Schwedisch)" style="min-width:160px;" />
               </div>
-              <textarea id="br-new-text" rows="5" placeholder="Buchseite in beliebiger Sprache hier einfügen ODER direkt LaTeX-Code (\\gloss{wort}{bedeutung} / \\overset{\\text{...}}{...})"></textarea>
-              <div class="btn-row" style="flex-wrap:wrap;">
-                <button type="button" class="btn btn-primary btn-sm" id="br-save-new-lesson-btn">Als neue Lektion speichern</button>
-                <button type="button" class="btn btn-secondary btn-sm" id="br-append-page-btn">Als neue Seite anhängen</button>
-                <button type="button" class="btn btn-secondary btn-sm" id="br-upload-pdf-new-btn">PDF hochladen (Neu)</button>
-                <button type="button" class="btn btn-secondary btn-sm" id="br-upload-pdf-upgrade-btn">Aktuelle Lektion auf PDF upgraden</button>
-                <input type="file" id="br-pdf-file-input" accept="application/pdf,.pdf" class="hidden" />
+
+              <div class="br-dropzone" id="br-modal-dropzone">
+                <span>Datei hier ablegen (PDF, Foto/JPG/PNG, TXT, TeX) oder direkt unten auswählen</span>
+              </div>
+
+              <textarea id="br-new-text" class="br-chapter-textarea" rows="12" placeholder="Hier ganze Buchkapitel in beliebiger Sprache (Englisch, Französisch, Spanisch, Latein …) oder LaTeX-Code (\\gloss{wort}{bedeutung}) einfügen…">${escapeHtml(draftChapterText)}</textarea>
+
+              <div class="br-chapter-stats">
+                <span id="br-chapter-stats-text">${escapeHtml(formatChapterStats(draftChapterText))}</span>
+                <label style="display:inline-flex;align-items:center;gap:0.4rem;cursor:pointer;">
+                  <input type="checkbox" id="br-auto-split-pages" ${autoSplitLongText ? 'checked' : ''} />
+                  <span>Langes Kapitel automatisch in Seiten aufteilen (~320 Wörter/Seite)</span>
+                </label>
+              </div>
+
+              <div class="btn-row" style="flex-wrap:wrap;justify-content:space-between;">
+                <div class="btn-row" style="flex-wrap:wrap;">
+                  <button type="button" class="btn btn-primary btn-sm" id="br-save-new-lesson-btn">Als neue Lektion speichern</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="br-append-page-btn">An aktuelle Lektion anhängen</button>
+                </div>
+                <div class="btn-row" style="flex-wrap:wrap;">
+                  <button type="button" class="btn btn-secondary btn-sm" id="br-upload-pdf-new-btn">${SVG.camera} PDF / Fotos (Neu)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="br-upload-pdf-upgrade-btn">PDF / Fotos anhängen / upgraden</button>
+                </div>
               </div>
             </div>
           </div>
@@ -1527,7 +2378,7 @@ export function createBookReaderController({
           showPromptPanel
             ? `
           <div class="card panel br-panel-drawer">
-            <h3 style="margin-top:0;">Multi-Sprachen KI-Prompt (LaTeX-PDF &amp; seltene Buchwörter)</h3>
+            <h3 style="margin-top:0;">Multi-Sprachen KI-Prompt (urheberrechts-sicher · LaTeX &amp; JSON)</h3>
             <p class="muted" style="margin:0 0 0.65rem;font-size:0.84rem;">
               Wähle Quell- &amp; Zielsprache für den Prompt (inkl. deinem Lernstand-Filter &amp; Null-Verschiebungs-LaTeX) und füge die JSON-Antwort direkt unten wieder ein.
             </p>
@@ -1567,7 +2418,10 @@ export function createBookReaderController({
               <strong>${escapeHtml(lesson.title)}</strong>
               <span class="clean-word-meta">${escapeHtml(page.label)}</span>
             </div>
-            <div class="btn-row">
+            <div class="btn-row" style="flex-wrap:wrap;">
+              <button type="button" class="glass-pill-btn" id="br-ai-analyze-page-btn" ${isAiAnalyzeBusy ? 'disabled' : ''} title="Seite / Foto mit KI analysieren (Vokabeln & Notizen, urheberrechts-sicher)">
+                ${SVG.sparkles} <span>${isAiAnalyzeBusy ? 'Analysiere…' : 'KI-Analyse'}</span>
+              </button>
               <button type="button" class="glass-pill-btn" id="br-fill-glosses-btn" title="Alle unterstrichenen Wörter dieser Seite live übersetzen">
                 ${SVG.sparkles} <span>${isManualFillBusy ? 'Übersetze…' : 'Glossen füllen (KI)'}</span>
               </button>
@@ -1577,9 +2431,13 @@ export function createBookReaderController({
             </div>
           </div>
 
+          <div id="br-pdf-preview-wrap" class="br-pdf-preview ${pdfImg ? '' : 'hidden'}">
+            ${pdfImg ? `<img src="${pdfImg}" alt="${escapeHtml(page.label)}" />` : ''}
+          </div>
+
           ${
-            pdfImg
-              ? `<div class="br-pdf-preview"><img src="${pdfImg}" alt="${escapeHtml(page.label)}" /></div>`
+            page.aiSummary
+              ? `<div class="br-ai-summary-note"><strong>KI-Lernnotiz:</strong> ${escapeHtml(page.aiSummary)}</div>`
               : ''
           }
 
@@ -1588,7 +2446,7 @@ export function createBookReaderController({
           </div>
 
           <div class="br-hint-footer muted">
-            Tipp: Ein <strong>Klick</strong> auf unterstrichene Wörter übersetzt &amp; öffnet die Karte · <strong>400 ms lang drücken</strong> auf jedes beliebige Wort erstellt sofort eine Live-Flashcard.
+            Tipp: Ein <strong>Klick</strong> auf unterstrichene Wörter übersetzt &amp; öffnet die Karte · <strong>400 ms lang drücken</strong> auf jedes beliebige Wort erstellt sofort eine Live-Flashcard · <strong>3× schnell tippen</strong> überall öffnet den Screenshot-KI-Chat.
           </div>
         </article>
 
@@ -1607,20 +2465,52 @@ export function createBookReaderController({
 
     refreshSavedCardsSection(lesson);
 
-    // Run collision & edge-guard pass for zero-horizontal-shift interlinear glosses
+    // Lazy-load persisted image/PDF preview from IndexedDB if not in RAM cache
+    if (!pdfImg && (page.hasImage || /^pdf_|^img_/.test(page.id))) {
+      loadPageMedia(page.id).then((dataUrl) => {
+        if (dataUrl && hostEl && getActiveLesson()?.pages?.[store.activePageIdx]?.id === page.id) {
+          pdfPreviewDataUrls[page.id] = dataUrl;
+          const wrap = hostEl.querySelector('#br-pdf-preview-wrap');
+          if (wrap) {
+            wrap.classList.remove('hidden');
+            wrap.innerHTML = `<img src="${dataUrl}" alt="${escapeHtml(page.label)}" />`;
+          }
+        }
+      });
+    }
+
     const canvasEl = container.querySelector('#br-text-canvas');
     if (canvasEl && store.glossMode === 2 && typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(() => layoutInterlinearGlosses(canvasEl));
     }
 
-    // Automatically translate missing highlighted glosses in background when entering Interlinear mode
     const pageKey = `${lesson.id}::${page.id}`;
     if (store.glossMode === 2 && autoFillInFlightPageKey !== pageKey) {
       autoFillInFlightPageKey = pageKey;
       fillMissingGlossesForPage(lesson, page, { manualTrigger: false });
     }
 
-    // Toolbar events
+    // Toolbar & global picker events
+    const pdfInput = container.querySelector('#br-pdf-file-input');
+    const triggerMediaPicker = (upgrade) => {
+      pdfUpgradeMode = Boolean(upgrade);
+      pdfInput?.click();
+    };
+    container.querySelector('#br-toolbar-upload-media-btn')?.addEventListener('click', () => triggerMediaPicker(false));
+    pdfInput?.addEventListener('change', async (e) => {
+      const files = e.target.files;
+      if (files && files.length) {
+        const newLangSel = container.querySelector('#br-new-lang');
+        const newLangCustom = container.querySelector('#br-new-lang-custom');
+        await handleMediaUpload(files, {
+          upgradeActive: pdfUpgradeMode,
+          selectedLang: newLangSel?.value || lesson.language || 'en',
+          customLangName: newLangCustom?.value?.trim() || lesson.customLanguageName || '',
+        });
+      }
+      e.target.value = '';
+    });
+
     container.querySelector('#br-toggle-add-btn')?.addEventListener('click', () => {
       showAddPanel = !showAddPanel;
       if (showAddPanel) showPromptPanel = false;
@@ -1654,6 +2544,9 @@ export function createBookReaderController({
       autoFillInFlightPageKey = '';
       saveStore();
       render(container);
+    });
+    container.querySelector('#br-ai-analyze-page-btn')?.addEventListener('click', () => {
+      analyzePageWithAi(lesson, page);
     });
     container.querySelector('#br-fill-glosses-btn')?.addEventListener('click', () => {
       fillMissingGlossesForPage(lesson, page, { manualTrigger: true });
@@ -1693,88 +2586,138 @@ export function createBookReaderController({
       }
     });
 
-    // Add / PDF Upload Drawer events
-    const newLangSel = container.querySelector('#br-new-lang');
-    const newLangCustom = container.querySelector('#br-new-lang-custom');
-    newLangSel?.addEventListener('change', () => {
-      newLangCustom?.classList.toggle('hidden', newLangSel.value !== 'custom');
-    });
+    // Large Chapter Modal events
+    if (showAddPanel) {
+      const newLangSel = container.querySelector('#br-new-lang');
+      const newLangCustom = container.querySelector('#br-new-lang-custom');
+      const titleInput = container.querySelector('#br-new-title');
+      const textArea = container.querySelector('#br-new-text');
+      const statsEl = container.querySelector('#br-chapter-stats-text');
+      const splitChk = container.querySelector('#br-auto-split-pages');
 
-    let pdfUpgradeMode = false;
-    const pdfInput = container.querySelector('#br-pdf-file-input');
-    container.querySelector('#br-upload-pdf-new-btn')?.addEventListener('click', () => {
-      pdfUpgradeMode = false;
-      pdfInput?.click();
-    });
-    container.querySelector('#br-upload-pdf-upgrade-btn')?.addEventListener('click', () => {
-      pdfUpgradeMode = true;
-      pdfInput?.click();
-    });
-    pdfInput?.addEventListener('change', async (e) => {
-      const f = e.target.files?.[0];
-      if (f) {
-        await handlePdfUpload(f, {
-          upgradeActive: pdfUpgradeMode,
-          selectedLang: newLangSel?.value || lesson.language || 'en',
-          customLangName: newLangCustom?.value?.trim() || '',
-        });
-      }
-      e.target.value = '';
-    });
-
-    container.querySelector('#br-save-new-lesson-btn')?.addEventListener('click', () => {
-      const title = container.querySelector('#br-new-title')?.value?.trim() || `Buch-Lektion ${store.lessons.length + 1}`;
-      const lang = newLangSel?.value || 'en';
-      const customName = lang === 'custom' ? newLangCustom?.value?.trim() || '' : '';
-      const content = container.querySelector('#br-new-text')?.value?.trim() || '';
-      if (!content) {
-        showToast?.('Bitte Text oder LaTeX-Code einfügen.');
-        return;
-      }
-      const isLatex = /\\(gloss|overset|ruby|section|textbf|emph)\{/.test(content);
-      const nl = {
-        id: `lesson_${Date.now()}`,
-        title,
-        language: lang,
-        customLanguageName: customName,
-        format: isLatex ? 'latex' : 'text',
-        updatedAt: new Date().toISOString(),
-        pages: [{ id: `p1_${Date.now()}`, label: 'Seite 1', text: isLatex ? '' : content, latex: isLatex ? content : '' }],
-        cards: {},
-        manualUnderlines: {},
-        audioCacheRefs: [],
-      };
-      store.lessons.unshift(nl);
-      store.activeLessonId = nl.id;
-      store.activePageIdx = 0;
-      showAddPanel = false;
-      autoFillInFlightPageKey = '';
-      saveStore();
-      render(container);
-      showToast?.(`Lektion „${title}“ (${getLanguageMeta(lang, customName).label}) gespeichert`);
-    });
-
-    container.querySelector('#br-append-page-btn')?.addEventListener('click', () => {
-      const content = container.querySelector('#br-new-text')?.value?.trim() || '';
-      if (!content) {
-        showToast?.('Bitte Seiteninhalt einfügen.');
-        return;
-      }
-      const isLatex = /\\(gloss|overset|ruby|section|textbf|emph)\{/.test(content);
-      const nextNum = lesson.pages.length + 1;
-      lesson.pages.push({
-        id: `p${nextNum}_${Date.now()}`,
-        label: `Seite ${nextNum}`,
-        text: isLatex ? '' : content,
-        latex: isLatex ? content : '',
+      container.querySelector('#br-modal-close-btn')?.addEventListener('click', () => {
+        showAddPanel = false;
+        render(container);
       });
-      store.activePageIdx = lesson.pages.length - 1;
-      showAddPanel = false;
-      autoFillInFlightPageKey = '';
-      saveStore();
-      render(container);
-      showToast?.(`Seite ${nextNum} hinzugefügt`);
-    });
+      container.querySelector('#br-import-modal-backdrop')?.addEventListener('click', (e) => {
+        if (e.target.id === 'br-import-modal-backdrop') {
+          showAddPanel = false;
+          render(container);
+        }
+      });
+      container.querySelector('#br-modal-fullscreen-btn')?.addEventListener('click', () => {
+        modalFullscreen = !modalFullscreen;
+        render(container);
+      });
+      titleInput?.addEventListener('input', () => {
+        draftChapterTitle = titleInput.value;
+      });
+      textArea?.addEventListener('input', () => {
+        draftChapterText = textArea.value;
+        if (statsEl) statsEl.textContent = formatChapterStats(draftChapterText);
+      });
+      splitChk?.addEventListener('change', () => {
+        autoSplitLongText = splitChk.checked;
+      });
+      newLangSel?.addEventListener('change', () => {
+        newLangCustom?.classList.toggle('hidden', newLangSel.value !== 'custom');
+      });
+
+      const dropzone = container.querySelector('#br-modal-dropzone');
+      dropzone?.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('dragover');
+      });
+      dropzone?.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+      dropzone?.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('dragover');
+        if (e.dataTransfer?.files?.length) {
+          await handleMediaUpload(e.dataTransfer.files, {
+            upgradeActive: false,
+            selectedLang: newLangSel?.value || lesson.language || 'en',
+            customLangName: newLangCustom?.value?.trim() || '',
+          });
+        }
+      });
+      dropzone?.addEventListener('click', () => triggerMediaPicker(false));
+
+      container.querySelector('#br-upload-pdf-new-btn')?.addEventListener('click', () => triggerMediaPicker(false));
+      container.querySelector('#br-upload-pdf-upgrade-btn')?.addEventListener('click', () => triggerMediaPicker(true));
+
+      container.querySelector('#br-save-new-lesson-btn')?.addEventListener('click', () => {
+        const title = titleInput?.value?.trim() || `Buch-Lektion ${store.lessons.length + 1}`;
+        const lang = newLangSel?.value || 'en';
+        const customName = lang === 'custom' ? newLangCustom?.value?.trim() || '' : '';
+        const content = textArea?.value?.trim() || '';
+        if (!content) {
+          showToast?.('Bitte Text oder LaTeX-Code einfügen.');
+          return;
+        }
+        const isLatex = /\\(gloss|overset|ruby|section|textbf|emph)\{/.test(content);
+        const chunks = autoSplitLongText ? splitLongChapterIntoPages(content, { isLatex, wordsPerPage: 320 }) : [content];
+        const ts = Date.now();
+        const pages = chunks.map((chunk, idx) => ({
+          id: `p${idx + 1}_${ts}`,
+          label: chunks.length > 1 ? `Seite ${idx + 1}` : 'Seite 1',
+          text: isLatex ? '' : chunk,
+          latex: isLatex ? chunk : '',
+        }));
+        const nl = {
+          id: `lesson_${ts}`,
+          title,
+          language: lang,
+          customLanguageName: customName,
+          format: isLatex ? 'latex' : 'text',
+          updatedAt: new Date().toISOString(),
+          pages,
+          cards: {},
+          manualUnderlines: {},
+          audioCacheRefs: [],
+        };
+        store.lessons.unshift(nl);
+        store.activeLessonId = nl.id;
+        store.activePageIdx = 0;
+        showAddPanel = false;
+        modalFullscreen = false;
+        draftChapterTitle = '';
+        draftChapterText = '';
+        autoFillInFlightPageKey = '';
+        saveStore();
+        render(container);
+        showToast?.(`Lektion „${title}“ (${pages.length} Seite${pages.length === 1 ? '' : 'n'}, ${getLanguageMeta(lang, customName).label}) gespeichert`);
+      });
+
+      container.querySelector('#br-append-page-btn')?.addEventListener('click', () => {
+        const content = textArea?.value?.trim() || '';
+        if (!content) {
+          showToast?.('Bitte Kapitel- oder Seiteninhalt einfügen.');
+          return;
+        }
+        const isLatex = /\\(gloss|overset|ruby|section|textbf|emph)\{/.test(content);
+        const chunks = autoSplitLongText ? splitLongChapterIntoPages(content, { isLatex, wordsPerPage: 320 }) : [content];
+        const startIdx = lesson.pages.length;
+        const ts = Date.now();
+        chunks.forEach((chunk, idx) => {
+          const num = startIdx + idx + 1;
+          lesson.pages.push({
+            id: `p${num}_${ts}_${idx}`,
+            label: `Seite ${num}`,
+            text: isLatex ? '' : chunk,
+            latex: isLatex ? chunk : '',
+          });
+        });
+        store.activePageIdx = startIdx;
+        showAddPanel = false;
+        modalFullscreen = false;
+        draftChapterTitle = '';
+        draftChapterText = '';
+        autoFillInFlightPageKey = '';
+        saveStore();
+        render(container);
+        showToast?.(`${chunks.length} neue Seite(n) angehängt`);
+      });
+    }
 
     // Multi-Language KI-Prompt Drawer events
     const pSrcSel = container.querySelector('#br-prompt-source-lang');
@@ -1860,7 +2803,6 @@ export function createBookReaderController({
           wordEl.classList.add('underlined');
           wordEl.dataset.manual = '1';
           saveStore();
-          // Open popover IMMEDIATELY with loading state + translate live with AI!
           openPopoverForWord(wordEl, lesson, page, { forceAi: false });
         }, 400);
       });
