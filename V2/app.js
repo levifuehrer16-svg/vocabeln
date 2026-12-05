@@ -3530,7 +3530,7 @@ const bookReaderController = createBookReaderController({
       word: card.word,
       translation: card.translation,
       example: card.example || card.contextMeaning || '',
-      language: card.language === 'fr' ? 'fr' : 'en',
+      language: card.language || 'en',
     });
   },
   onMarkMastered: (card) => {
@@ -3545,7 +3545,7 @@ const bookReaderController = createBookReaderController({
       id: targetId,
       word: card.word,
       translation: card.translation,
-      language: card.language === 'fr' ? 'fr' : 'en',
+      language: card.language || 'en',
       source: 'book_mastered',
     });
     persistState();

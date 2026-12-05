@@ -31,6 +31,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedInputStream;
@@ -43,11 +44,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.URI;
 import java.net.URLDecoder;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -677,11 +681,17 @@ public class MainActivity extends Activity {
                 }
 
                 int qIdx = rawTarget.indexOf('?');
+                String queryString = qIdx >= 0 ? rawTarget.substring(qIdx + 1) : "";
                 String cleanPath = qIdx >= 0 ? rawTarget.substring(0, qIdx) : rawTarget;
                 cleanPath = URLDecoder.decode(cleanPath, "UTF-8");
 
                 OutputStream out = s.getOutputStream();
 
+                if ("GET".equals(method) && "/api/translate".equals(cleanPath)) {
+                    s.setSoTimeout(12000);
+                    handleTranslateProxy(out, queryString);
+                    return;
+                }
                 if ("POST".equals(method) && "/api/feed/telemetry".equals(cleanPath)) {
                     sendResponse(out, 200, "OK", "application/json; charset=utf-8",
                             "{\"ok\":true,\"offline\":true}".getBytes(StandardCharsets.UTF_8));
@@ -717,6 +727,113 @@ public class MainActivity extends Activity {
                     sendResponse(out, 200, "OK", mime, body);
                 }
             } catch (Exception ignored) {
+            }
+        }
+
+        private void handleTranslateProxy(OutputStream out, String queryString) throws IOException {
+            String q = "";
+            String sl = "auto";
+            String tl = "de";
+            if (queryString != null && !queryString.isEmpty()) {
+                for (String pair : queryString.split("&")) {
+                    int eq = pair.indexOf('=');
+                    if (eq <= 0) continue;
+                    String k = URLDecoder.decode(pair.substring(0, eq), "UTF-8");
+                    String v = URLDecoder.decode(pair.substring(eq + 1), "UTF-8");
+                    if ("q".equals(k)) q = v.trim();
+                    else if ("sl".equals(k) && !v.trim().isEmpty()) sl = v.trim();
+                    else if ("tl".equals(k) && !v.trim().isEmpty()) tl = v.trim();
+                }
+            }
+            if (q.isEmpty()) {
+                sendResponse(out, 400, "Bad Request", "application/json; charset=utf-8",
+                        "{\"ok\":false,\"error\":\"missing_q\"}".getBytes(StandardCharsets.UTF_8));
+                return;
+            }
+            if (q.length() > 300) q = q.substring(0, 300);
+
+            JSONObject jsonRes = new JSONObject();
+            try {
+                String gtxUrl = "https://translate.googleapis.com/translate_a/single?client=gtx"
+                        + "&sl=" + URLEncoder.encode(sl, "UTF-8")
+                        + "&tl=" + URLEncoder.encode(tl, "UTF-8")
+                        + "&dt=t&q=" + URLEncoder.encode(q, "UTF-8");
+                String raw = fetchRemoteString(gtxUrl);
+                if (raw != null && raw.startsWith("[")) {
+                    JSONArray root = new JSONArray(raw);
+                    JSONArray segs = root.optJSONArray(0);
+                    if (segs != null) {
+                        StringBuilder sb = new StringBuilder();
+                        for (int i = 0; i < segs.length(); i++) {
+                            JSONArray seg = segs.optJSONArray(i);
+                            if (seg != null) {
+                                String part = seg.optString(0, "");
+                                if (!part.isEmpty()) sb.append(part);
+                            }
+                        }
+                        String translated = sb.toString().trim();
+                        if (!translated.isEmpty()) {
+                            jsonRes.put("ok", true);
+                            jsonRes.put("translation", translated);
+                            jsonRes.put("provider", "Google Translate");
+                            sendResponse(out, 200, "OK", "application/json; charset=utf-8",
+                                    jsonRes.toString().getBytes(StandardCharsets.UTF_8));
+                            return;
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+
+            try {
+                String src = "auto".equals(sl) ? "en" : sl;
+                String mmUrl = "https://api.mymemory.translated.net/get?q="
+                        + URLEncoder.encode(q, "UTF-8")
+                        + "&langpair=" + URLEncoder.encode(src + "|" + tl, "UTF-8");
+                String mmRaw = fetchRemoteString(mmUrl);
+                if (mmRaw != null && mmRaw.startsWith("{")) {
+                    JSONObject mm = new JSONObject(mmRaw);
+                    JSONObject dataObj = mm.optJSONObject("responseData");
+                    if (dataObj != null) {
+                        String translated = dataObj.optString("translatedText", "").trim();
+                        if (!translated.isEmpty()) {
+                            jsonRes.put("ok", true);
+                            jsonRes.put("translation", translated);
+                            jsonRes.put("provider", "MyMemory");
+                            sendResponse(out, 200, "OK", "application/json; charset=utf-8",
+                                    jsonRes.toString().getBytes(StandardCharsets.UTF_8));
+                            return;
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+
+            sendResponse(out, 502, "Bad Gateway", "application/json; charset=utf-8",
+                    "{\"ok\":false,\"error\":\"offline_or_unavailable\"}".getBytes(StandardCharsets.UTF_8));
+        }
+
+        private String fetchRemoteString(String urlStr) {
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) URI.create(urlStr).toURL().openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(4500);
+                conn.setReadTimeout(4500);
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36");
+                int code = conn.getResponseCode();
+                if (code < 200 || code >= 300) return null;
+                try (InputStream in = conn.getInputStream();
+                     ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) != -1) bos.write(buf, 0, n);
+                    return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+                }
+            } catch (Exception e) {
+                return null;
+            } finally {
+                if (conn != null) conn.disconnect();
             }
         }
 

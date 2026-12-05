@@ -230,6 +230,7 @@ export function createDailyLoopController({
     const cleanWord = String(word || '').trim();
     const cleanTrans = String(translation || '').trim();
     if (!cleanWord || !cleanTrans) return null;
+    const cleanLang = String(language || 'en').trim().toLowerCase() || 'en';
     const id = `loop_custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const item = {
       id,
@@ -239,8 +240,8 @@ export function createDailyLoopController({
       example: String(example || '').trim(),
       mnemonic: 'Eigenes Extra-Wort im Daily Loop',
       synonyms: [],
-      level: language === 'fr' ? 'FR' : 'EN',
-      language: language === 'fr' ? 'fr' : 'en',
+      level: cleanLang.toUpperCase().slice(0, 4),
+      language: cleanLang,
       source: 'custom_loop',
     };
     store.customLoopWords.unshift(item);
@@ -324,7 +325,20 @@ export function createDailyLoopController({
   function speakItem(item, { text = null, rate = 0.95 } = {}) {
     if (!item) return;
     const spoken = text || item.word;
-    const langTag = item.language === 'fr' ? 'fr-FR' : 'en-GB';
+    const ttsMap = {
+      fr: 'fr-FR',
+      es: 'es-ES',
+      it: 'it-IT',
+      la: 'it-IT',
+      pt: 'pt-PT',
+      nl: 'nl-NL',
+      de: 'de-DE',
+      ru: 'ru-RU',
+      el: 'el-GR',
+      ja: 'ja-JP',
+      zh: 'zh-CN',
+    };
+    const langTag = ttsMap[String(item.language || 'en').toLowerCase()] || 'en-GB';
     onSpeakWord?.(spoken, langTag, rate);
   }
 

@@ -467,6 +467,54 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  // Kostenloser Multi-Language Übersetzungs-Proxy für den Buch-Reader (ohne API-Key & ohne CORS)
+  if (cleanUrl === '/api/translate') {
+    const q = (reqUrl.searchParams.get('q') || '').trim().slice(0, 300);
+    const sl = (reqUrl.searchParams.get('sl') || 'auto').trim();
+    const tl = (reqUrl.searchParams.get('tl') || 'de').trim();
+    if (!q) {
+      sendJson(res, 400, { ok: false, error: 'Missing q parameter' });
+      return;
+    }
+    try {
+      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(
+        sl
+      )}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(q)}`;
+      const upstream = await fetch(url, {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        },
+      });
+      if (upstream.ok) {
+        const arr = await upstream.json();
+        const translated = Array.isArray(arr?.[0])
+          ? arr[0].map((seg) => seg?.[0] || '').join('').trim()
+          : '';
+        if (translated) {
+          sendJson(res, 200, { ok: true, translation: translated, provider: 'Google Translate' });
+          return;
+        }
+      }
+      const pair = `${sl === 'auto' ? 'en' : sl}|${tl}`;
+      const mmRes = await fetch(
+        `https://api.mymemory.translated.net/get?q=${encodeURIComponent(q)}&langpair=${encodeURIComponent(pair)}`
+      );
+      if (mmRes.ok) {
+        const mm = await mmRes.json();
+        const mmText = mm?.responseData?.translatedText?.trim() || '';
+        if (mmText) {
+          sendJson(res, 200, { ok: true, translation: mmText, provider: 'MyMemory' });
+          return;
+        }
+      }
+      sendJson(res, 502, { ok: false, error: 'Keine Übersetzung gefunden' });
+    } catch (err) {
+      sendJson(res, 502, { ok: false, error: err.message || 'Translate upstream failed' });
+    }
+    return;
+  }
+
   // Kostenloser TTS-Proxy (en-GB / en-US / fr-FR) für Wörter & Beispielsätze
   if (cleanUrl === '/api/tts') {
     const text = (reqUrl.searchParams.get('text') || '').trim().slice(0, 450);

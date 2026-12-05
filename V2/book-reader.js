@@ -1,20 +1,15 @@
 /**
- * book-reader.js — Hybrid PDF / LaTeX / Buch-Reader mit ultraschlanker Unterstreichung & Long-Press (V2.3)
+ * book-reader.js — Hybrid PDF / LaTeX / Buch-Reader (V2.3.1)
  *
  * Features:
- *  1. JSON-Reimport & Upgrade: Bestehende Lektionen (auch ältere mit Bildern) per JSON auf scharfe
- *     PDF-Seiten oder LaTeX-Code upgraden, OHNE vorhandene Karten oder Lernfortschritt zu verlieren.
- *  2. Echter PDF-Seiten-Upload (lazy pdf.js Renderer + Text-Extraktor) & natives LaTeX-Rendering
- *     (\overset, \ruby, \section, \textbf, \emph, itemize) direkt im Reader.
- *  3. Ultraschlanke Unterstreichung (Standard: max. 3–5 sinnwichtige unbekannte Wörter/Seite)
- *     abgeglichen mit deinem Lernstand (Oxford 5000 + Französisch + Quizze) + Lesefluss-Regler:
- *       0 = Pur (nur Long-Press)
- *       1 = Fokus (Standard: max. 3–5 Wörter/Seite unterstrichen)
- *       2 = Interlinear (dezente <ruby>-Übersetzungen zwischen den Zeilen)
- *  4. Klick auf unterstrichenes Wort -> kompaktes Liquid-Glass Popover (Klick außerhalb schließt).
- *     Long-Press (~400 ms) auf JEDES beliebige Wort -> unterstreicht es sofort, generiert live
- *     eine Flashcard (Übersetzung, Kontextbedeutung, Beispiel), öffnet das Popover & speichert sie.
- *  5. Hybrid 1-Klick KI-Prompt (LaTeX-Interlinear ODER JSON-Vokabel-Upgrade) + IndexedDB Audio-Streaming.
+ *  1. Multi-Sprachen-Support (EN, FR, ES, LA, IT, PT, NL, RU, EL, JA, ZH, DE + Freitext-Sprache):
+ *     Sprache direkt in der Toolbar, beim Upload & im KI-Prompt (Quell- & Zielsprache) wählbar.
+ *  2. JSON-Reimport & Upgrade: Bestehende Lektionen verlustfrei auf scharfe PDFs oder LaTeX upgraden.
+ *  3. Ultraschlanke Unterstreichung (max. 3–5 Wörter/Seite) & echte Null-Verschiebungs-Interlinearglossen:
+ *     Glossen schweben per CSS ::before + Kollisions-Layout exakt über dem Wort, ohne dass Wörter
+ *     horizontal auseinandergezogen werden.
+ *  4. Klick & 400-ms Long-Press mit echter Live-/KI-Übersetzung:
+ *     Lokales Stemming (EN/FR) + Multi-Provider KI-Kaskade (Gemini -> OpenAI -> Anthropic -> /api/translate -> Fallback).
  */
 
 import {
@@ -28,6 +23,52 @@ import { recordLearnedWordOnCalendar } from './vocab-calendar.js';
 
 export const BOOK_READER_STORAGE_KEY = 'vocabeln_book_reader_v1';
 
+export const READER_LANGUAGES = [
+  { code: 'en', label: 'Englisch', ttsLang: 'en-GB', translateCode: 'en' },
+  { code: 'fr', label: 'Französisch', ttsLang: 'fr-FR', translateCode: 'fr' },
+  { code: 'es', label: 'Spanisch', ttsLang: 'es-ES', translateCode: 'es' },
+  { code: 'la', label: 'Latein', ttsLang: 'it-IT', translateCode: 'la' },
+  { code: 'it', label: 'Italienisch', ttsLang: 'it-IT', translateCode: 'it' },
+  { code: 'pt', label: 'Portugiesisch', ttsLang: 'pt-PT', translateCode: 'pt' },
+  { code: 'nl', label: 'Niederländisch', ttsLang: 'nl-NL', translateCode: 'nl' },
+  { code: 'ru', label: 'Russisch', ttsLang: 'ru-RU', translateCode: 'ru' },
+  { code: 'el', label: 'Griechisch / Altgriechisch', ttsLang: 'el-GR', translateCode: 'el' },
+  { code: 'ja', label: 'Japanisch', ttsLang: 'ja-JP', translateCode: 'ja' },
+  { code: 'zh', label: 'Chinesisch', ttsLang: 'zh-CN', translateCode: 'zh-CN' },
+  { code: 'de', label: 'Deutsch', ttsLang: 'de-DE', translateCode: 'de' },
+  { code: 'custom', label: 'Andere Sprache…', ttsLang: 'en-GB', translateCode: 'auto' },
+];
+
+export const PROMPT_TARGET_LANGUAGES = [
+  { code: 'de', label: 'Deutsch', ttsLang: 'de-DE', translateCode: 'de' },
+  { code: 'en', label: 'Englisch', ttsLang: 'en-GB', translateCode: 'en' },
+  { code: 'fr', label: 'Französisch', ttsLang: 'fr-FR', translateCode: 'fr' },
+  { code: 'es', label: 'Spanisch', ttsLang: 'es-ES', translateCode: 'es' },
+  { code: 'it', label: 'Italienisch', ttsLang: 'it-IT', translateCode: 'it' },
+];
+
+export function getLanguageMeta(code = 'en', customName = '') {
+  const cleanCode = String(code || 'en').trim().toLowerCase();
+  const base = READER_LANGUAGES.find((l) => l.code === cleanCode) || READER_LANGUAGES[READER_LANGUAGES.length - 1];
+  if (cleanCode === 'custom' || !READER_LANGUAGES.some((l) => l.code === cleanCode)) {
+    const label = String(customName || '').trim() || (cleanCode !== 'custom' ? code.toUpperCase() : 'Beliebige Sprache');
+    return {
+      code: cleanCode || 'custom',
+      label,
+      ttsLang: 'en-GB',
+      translateCode: cleanCode && cleanCode !== 'custom' && cleanCode.length <= 5 ? cleanCode : 'auto',
+    };
+  }
+  return base;
+}
+
+function renderLangOptionsHtml(selectedCode, list = READER_LANGUAGES) {
+  const sel = String(selectedCode || 'en').toLowerCase();
+  return list
+    .map((l) => `<option value="${escapeHtml(l.code)}" ${l.code === sel ? 'selected' : ''}>${escapeHtml(l.label)}</option>`)
+    .join('');
+}
+
 const STOP_WORDS = new Set([
   'the','and','that','have','for','not','with','you','this','but','his','from','they','say','her','she',
   'will','one','all','would','there','their','what','out','about','who','get','which','when','make',
@@ -37,6 +78,7 @@ const STOP_WORDS = new Set([
   'give','day','most','were','been','was','are','had','has','very','much','more','such','here','where',
   'les','des','une','pour','dans','que','qui','pas','sur','avec','par','plus','tout','mais','comme',
   'son','ses','elle','nous','vous','ils','elles','être','avoir','faire','dire','cette','sont','était',
+  'los','las','una','por','con','para','pero','como','más','este','esta','todo','muy','sin','sobre',
 ]);
 
 const SVG = {
@@ -46,6 +88,8 @@ const SVG = {
   loop: '<svg class="lg-svg xs" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
   check: '<svg class="lg-svg xs" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>',
   stop: '<svg class="lg-svg xs" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>',
+  sparkles: '<svg class="lg-svg xs" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>',
+  edit: '<svg class="lg-svg xs" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
 };
 
 function escapeHtml(str) {
@@ -61,7 +105,334 @@ function normWord(w) {
   return String(w || '')
     .toLowerCase()
     .replace(/[’'`]/g, "'")
-    .replace(/^[^a-zà-öø-ÿœæ]+|[^a-zà-öø-ÿœæ]+$/gi, '');
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/giu, '');
+}
+
+function cleanShortGloss(rawGloss) {
+  if (!rawGloss || isMissingOrPlaceholderTranslation(rawGloss)) return '';
+  const noParens = String(rawGloss).replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  const firstPart = noParens.split(/[,;/·]/)[0].trim();
+  if (!firstPart) return '';
+  return firstPart.length > 16 ? `${firstPart.slice(0, 15).trim()}…` : firstPart;
+}
+
+export function isMissingOrPlaceholderTranslation(str) {
+  const s = String(str || '').trim();
+  if (!s) return true;
+  return /noch nicht im lexikon|kontext-vokabel|übersetze mit ki|wird übersetzt|antippen zum bearbeiten/i.test(s);
+}
+
+/**
+ * Resolves exact words AND common inflected stems (plural, past tense, -ing, French elisions/agreements)
+ * against the local dictionary index.
+ */
+export function lookupLocalDictionary(surfaceWord, language = 'en', dict = new Map()) {
+  if (!dict || dict.size === 0) return null;
+  const key = normWord(surfaceWord);
+  if (!key || key.length < 2) return null;
+
+  const direct = dict.get(key);
+  if (direct) return direct;
+
+  const candidates = [];
+  if (language === 'en') {
+    if (key.endsWith('ies') && key.length > 4) candidates.push(`${key.slice(0, -3)}y`);
+    if (key.endsWith('es') && key.length > 3) candidates.push(key.slice(0, -2));
+    if (key.endsWith('s') && key.length > 3) candidates.push(key.slice(0, -1));
+    if (key.endsWith('ied') && key.length > 4) candidates.push(`${key.slice(0, -3)}y`);
+    if (key.endsWith('ed') && key.length > 4) {
+      const base = key.slice(0, -2);
+      candidates.push(base, `${base}e`);
+      if (base.length > 2 && base[base.length - 1] === base[base.length - 2]) {
+        candidates.push(base.slice(0, -1));
+      }
+    }
+    if (key.endsWith('ing') && key.length > 5) {
+      const base = key.slice(0, -3);
+      candidates.push(base, `${base}e`);
+      if (base.length > 2 && base[base.length - 1] === base[base.length - 2]) {
+        candidates.push(base.slice(0, -1));
+      }
+    }
+    if (key.endsWith('ly') && key.length > 4) candidates.push(key.slice(0, -2));
+    if (key.endsWith('er') && key.length > 4) candidates.push(key.slice(0, -2), `${key.slice(0, -2)}e`);
+    if (key.endsWith('est') && key.length > 5) candidates.push(key.slice(0, -3), `${key.slice(0, -3)}e`);
+  } else if (language === 'fr') {
+    const strippedElision = key.replace(/^(?:l|d|s|qu|n|j|c|m|t)'/, '');
+    if (strippedElision !== key) candidates.push(strippedElision);
+    for (const base of [key, strippedElision]) {
+      if (base.endsWith('ées') && base.length > 4) candidates.push(`${base.slice(0, -3)}é`, `${base.slice(0, -3)}er`);
+      if (base.endsWith('ée') && base.length > 3) candidates.push(`${base.slice(0, -2)}é`, `${base.slice(0, -2)}er`);
+      if (base.endsWith('es') && base.length > 3) candidates.push(base.slice(0, -2), base.slice(0, -1));
+      if ((base.endsWith('s') || base.endsWith('x')) && base.length > 3) candidates.push(base.slice(0, -1));
+      if (base.endsWith('e') && base.length > 3) candidates.push(base.slice(0, -1));
+    }
+  } else {
+    if (key.endsWith('s') && key.length > 3) candidates.push(key.slice(0, -1));
+  }
+
+  for (const cand of candidates) {
+    if (cand && dict.has(cand)) {
+      return { ...dict.get(cand), _matchedStem: cand };
+    }
+  }
+  return null;
+}
+
+/**
+ * Multi-tier live translation:
+ *  1) Gemini (contextual JSON)
+ *  2) OpenAI (contextual JSON)
+ *  3) Anthropic Claude (contextual JSON)
+ *  4) Local APK / Node `/api/translate` proxy (zero API key, zero CORS!)
+ *  5) Public Google gtx / MyMemory fallback (for pure static web)
+ */
+async function translateWordLive(
+  surfaceWord,
+  { sourceLang = 'en', sourceLangLabel = 'Englisch', targetLang = 'de', targetLangLabel = 'Deutsch', contextSentence = '', settings = {} }
+) {
+  const cleanWord = String(surfaceWord || '').trim();
+  if (!cleanWord) return null;
+
+  const prompt = `Übersetze das ${sourceLangLabel}-Wort "${cleanWord}" präzise ins ${targetLangLabel} im Kontext dieses Satzes: "${String(contextSentence || '').slice(0, 260)}".
+Antworte AUSSCHLIESSLICH mit gültigem JSON:
+{"translation":"kurze Übersetzung (1–4 Wörter)","contextMeaning":"1 kurzer Erklärungssatz im Kontext","example":"1 kurzes Beispiel in ${sourceLangLabel}"}`;
+
+  const tryParseAiJson = (rawText) => {
+    const m = String(rawText || '').match(/\{[\s\S]*\}/);
+    if (!m) return null;
+    const obj = JSON.parse(m[0]);
+    if (!obj?.translation || isMissingOrPlaceholderTranslation(obj.translation)) return null;
+    return {
+      translation: String(obj.translation).trim(),
+      contextMeaning: String(obj.contextMeaning || '').trim(),
+      example: String(obj.example || '').trim(),
+    };
+  };
+
+  // Tier 1: Gemini API
+  if (settings?.geminiApiKey?.trim()) {
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 8000);
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(settings.geminiApiKey.trim())}`,
+        {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+        }
+      );
+      clearTimeout(t);
+      if (res.ok) {
+        const j = await res.json();
+        const parsed = tryParseAiJson(j?.candidates?.[0]?.content?.parts?.[0]?.text || '');
+        if (parsed) return { ...parsed, provider: 'KI (Gemini)' };
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  // Tier 2: OpenAI API
+  if (settings?.openaiApiKey?.trim()) {
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 8000);
+      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          Authorization: `Bearer ${settings.openaiApiKey.trim()}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'gpt-4o-mini',
+          temperature: 0.2,
+          messages: [{ role: 'user', content: prompt }],
+        }),
+      });
+      clearTimeout(t);
+      if (res.ok) {
+        const j = await res.json();
+        const parsed = tryParseAiJson(j?.choices?.[0]?.message?.content || '');
+        if (parsed) return { ...parsed, provider: 'KI (OpenAI)' };
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  // Tier 3: Anthropic Claude API
+  if (settings?.anthropicApiKey?.trim()) {
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 8000);
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'x-api-key': settings.anthropicApiKey.trim(),
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'claude-3-5-haiku-latest',
+          max_tokens: 240,
+          messages: [{ role: 'user', content: prompt }],
+        }),
+      });
+      clearTimeout(t);
+      if (res.ok) {
+        const j = await res.json();
+        const txt = j?.content?.[0]?.text || '';
+        const parsed = tryParseAiJson(txt);
+        if (parsed) return { ...parsed, provider: 'KI (Claude)' };
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  const sl = sourceLang || 'auto';
+  const tl = targetLang || 'de';
+
+  // Tier 4: Zero-Key Local APK / Node Server `/api/translate` proxy
+  try {
+    const controller = new AbortController();
+    const t = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(
+      `/api/translate?sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(cleanWord)}`,
+      { signal: controller.signal }
+    );
+    clearTimeout(t);
+    if (res.ok) {
+      const j = await res.json();
+      if (j?.ok && j.translation && j.translation.toLowerCase() !== cleanWord.toLowerCase()) {
+        return {
+          translation: String(j.translation).trim(),
+          contextMeaning: contextSentence ? `Im Kontext: „${contextSentence.slice(0, 140)}“` : '',
+          example: contextSentence || '',
+          provider: 'Live-Übersetzung',
+        };
+      }
+    }
+  } catch {
+    // fall through
+  }
+
+  // Tier 5: Public fallback (direct Google gtx -> MyMemory)
+  try {
+    const controller = new AbortController();
+    const t = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(
+      `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(cleanWord)}`,
+      { signal: controller.signal }
+    );
+    clearTimeout(t);
+    if (res.ok) {
+      const arr = await res.json();
+      const translated = Array.isArray(arr?.[0]) ? arr[0].map((seg) => seg?.[0] || '').join('').trim() : '';
+      if (translated && translated.toLowerCase() !== cleanWord.toLowerCase()) {
+        return {
+          translation: translated,
+          contextMeaning: contextSentence ? `Im Kontext: „${contextSentence.slice(0, 140)}“` : '',
+          example: contextSentence || '',
+          provider: 'Live-Übersetzung',
+        };
+      }
+    }
+  } catch {
+    // fall through
+  }
+
+  try {
+    const pair = `${sl === 'auto' ? 'en' : sl}|${tl}`;
+    const controller = new AbortController();
+    const t = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(
+      `https://api.mymemory.translated.net/get?q=${encodeURIComponent(cleanWord)}&langpair=${encodeURIComponent(pair)}`,
+      { signal: controller.signal }
+    );
+    clearTimeout(t);
+    if (res.ok) {
+      const j = await res.json();
+      const translated = j?.responseData?.translatedText?.trim() || '';
+      if (translated && translated.toLowerCase() !== cleanWord.toLowerCase()) {
+        return {
+          translation: translated,
+          contextMeaning: contextSentence ? `Im Kontext: „${contextSentence.slice(0, 140)}“` : '',
+          example: contextSentence || '',
+          provider: 'Live-Übersetzung',
+        };
+      }
+    }
+  } catch {
+    // offline
+  }
+
+  return null;
+}
+
+/**
+ * Pure helper to build a multi-language AI prompt (for LaTeX zero-shift glossing or JSON word import).
+ */
+export function buildBookAiPrompt({
+  kind = 'latex',
+  sourceLang = 'en',
+  sourceCustomName = '',
+  targetLang = 'de',
+  masteredCount = 0,
+  textSample = '',
+} = {}) {
+  const srcMeta = getLanguageMeta(sourceLang, sourceCustomName);
+  const tgtMeta = PROMPT_TARGET_LANGUAGES.find((t) => t.code === targetLang) || PROMPT_TARGET_LANGUAGES[0];
+
+  let grammarHint = '';
+  if (srcMeta.code === 'la' || srcMeta.code === 'el') {
+    grammarHint = `- Gib bei konjugierten/deklinierten Formen kurz die Grundform / Stammformen in der Erklärung mit an.\n`;
+  } else if (['fr', 'es', 'it', 'pt'].includes(srcMeta.code)) {
+    grammarHint = `- Gib bei Nomen das Geschlecht/Artikel und bei Verben den Infinitiv mit an.\n`;
+  }
+
+  const trimmedSample = String(textSample || '').slice(0, 2200);
+
+  if (kind === 'latex') {
+    return `Du bist ein präziser Literatur- und Sprach-Assistent (${srcMeta.label} -> ${tgtMeta.label}).
+Aufgabe: Wandle den folgenden Text in ${srcMeta.label} (oder mein beigefügtes Foto) in sauberen, druckfertigen LaTeX-Code mit winzigen ${tgtMeta.label}en Zwischenzeilen-Übersetzungen um.
+Wichtige Layout- & Lesefluss-Regeln:
+- Markiere NUR die 4 bis 8 wirklich anspruchsvollen / sinnwichtigen Wörter (ab B2/C1 bzw. seltene Vokabeln; ich habe bereits ${masteredCount} Grundwörter gemeistert — einfache Alltagswörter NICHT übersetzen!).
+- Definiere in der Präambel dieses Null-Verschiebungs-Makro (damit Wörter im Textfluss NIEMALS auseinanderrutschen):
+  \\newcommand{\\gloss}[2]{\\leavevmode\\smash{\\raisebox{1.25ex}{\\makebox[0pt][l]{\\tiny\\sffamily\\color{gray}#2}}}#1}
+- Setze \\linespread{1.85} für angenehmen vertikalen Platz zwischen den Zeilen.
+- Nutze für jedes übersetzte Wort exakt: \\gloss{Originalwort}{kurze ${tgtMeta.label}e Bedeutung}
+${grammarHint}- Gib am Ende eine kompakte Vokabelliste der markierten Wörter aus.
+
+Text (${srcMeta.label}):
+"""
+${trimmedSample || '[Hier dein Foto anhängen oder Text einfügen]'}
+"""`;
+  }
+
+  return `Du bist ein Sprach-Coach (${srcMeta.label} -> ${tgtMeta.label}). Analysiere diese Buchseite in ${srcMeta.label} (oder mein beigefügtes Foto) und wähle NUR die 5 wichtigsten, schwierigen/selteneren Wörter für das Textverständnis aus (keine einfachen Alltagswörter).
+${grammarHint}Antworte AUSSCHLIESSLICH mit gültigem JSON zum direkten Re-Import in meine Vocabeln-App:
+{
+  "words": [
+    {
+      "word": "Originalwort (${srcMeta.label})",
+      "translation": "kurze ${tgtMeta.label}e Übersetzung",
+      "contextMeaning": "1 präziser Satz zur Bedeutung genau in dieser Buchstelle (auf ${tgtMeta.label})",
+      "example": "1 neuer natürlicher Beispielsatz auf ${srcMeta.label}"
+    }
+  ]
+}
+
+Text (${srcMeta.label}):
+"""
+${trimmedSample || '[Hier dein Foto anhängen oder Text einfügen]'}
+"""`;
 }
 
 function createSampleLessons() {
@@ -70,7 +441,8 @@ function createSampleLessons() {
       id: 'lesson_demo_fable',
       title: 'Beispiel-Lektüre: Die Versammlung auf dem Hügelhof (EN)',
       language: 'en',
-      format: 'text', // 'text' | 'latex' | 'pdf'
+      customLanguageName: '',
+      format: 'text',
       updatedAt: new Date().toISOString(),
       pages: [
         {
@@ -86,10 +458,9 @@ function createSampleLessons() {
           text:
             'By winter, subtle amendments appeared on the barn wall. Although the assembly had initially embraced strict equality, gradual complacency allowed a shrewd clique to consolidate privilege and silence dissent.',
           latex:
-            '\\section*{Kapitel 2 — Die stillen Änderungen}\nBy winter, subtle \\overset{\\text{Änderungen}}{\\textbf{amendments}} appeared on the barn wall. Although the assembly had initially embraced strict equality, gradual \\ruby{complacency}{Selbstzufriedenheit} allowed a \\emph{shrewd} clique to \\overset{\\text{festigen}}{consolidate} privilege and silence \\ruby{dissent}{Widerspruch}.',
+            '\\section*{Kapitel 2 — Die stillen Änderungen}\nBy winter, subtle \\gloss{amendments}{Änderungen} appeared on the barn wall. Although the assembly had initially embraced strict equality, gradual \\ruby{complacency}{Selbstzufriedenheit} allowed a \\emph{shrewd} clique to \\overset{\\text{festigen}}{consolidate} privilege and silence \\ruby{dissent}{Widerspruch}.',
         },
       ],
-      // Cards attached to this lesson (preserved across PDF/LaTeX JSON upgrades!)
       cards: {
         solemn: {
           id: 'book_solemn',
@@ -98,6 +469,7 @@ function createSampleLessons() {
           contextMeaning: 'Hier: eine eindringliche, schwerwiegende Warnung ohne jeden Scherz.',
           example: 'He spoke in a solemn voice before the assembly.',
           language: 'en',
+          provider: 'Lexikon',
           source: 'book_reader',
         },
         ambiguity: {
@@ -107,28 +479,31 @@ function createSampleLessons() {
           contextMeaning: 'Bewusst unklare Buchführung, die Fragen erschwert.',
           example: 'The contract left too much room for ambiguity.',
           language: 'en',
+          provider: 'Lexikon',
           source: 'book_reader',
         },
         complacency: {
           id: 'book_complacency',
           word: 'complacency',
-          translation: 'Selbstgefälligkeit, Sorglosigkeit',
+          translation: 'Selbstgefälligkeit',
           contextMeaning: 'Unkritisches Zurücklehnen, während Rechte schwinden.',
           example: 'Complacency is the enemy of progress.',
           language: 'en',
+          provider: 'Lexikon',
           source: 'book_reader',
         },
         dissent: {
           id: 'book_dissent',
           word: 'dissent',
-          translation: 'Widerspruch, abweichende Meinung',
+          translation: 'Widerspruch',
           contextMeaning: 'Offene Kritik gegen die herrschende Gruppe.',
           example: 'Peaceful dissent strengthens democracy.',
           language: 'en',
+          provider: 'Lexikon',
           source: 'book_reader',
         },
       },
-      manualUnderlines: {}, // { [pageId]: ['word1', ...] }
+      manualUnderlines: {},
       audioCacheRefs: [],
     },
   ];
@@ -136,11 +511,12 @@ function createSampleLessons() {
 
 function createDefaultStore() {
   return {
-    version: 1,
+    version: 2,
     activeLessonId: 'lesson_demo_fable',
     activePageIdx: 0,
-    glossMode: 1, // 0 = Pur, 1 = Fokus (max 3-5 Wörter/Seite), 2 = Interlinear (<ruby>)
+    glossMode: 1, // 0 = Pur, 1 = Fokus (max 3-5 Wörter/Seite), 2 = Interlinear (Null-Verschiebung)
     maxHighlightsPerPage: 4,
+    promptTargetLang: 'de',
     lessons: createSampleLessons(),
   };
 }
@@ -169,6 +545,48 @@ async function loadPdfJs() {
   return pdfJsPromise;
 }
 
+/**
+ * Collision- & edge-guard pass for floating ::before interlinear glosses.
+ * Guarantees glosses never overflow off the right margin or overlap horizontally on the same visual line.
+ */
+export function layoutInterlinearGlosses(canvasEl) {
+  if (!canvasEl) return;
+  const canvasRect = canvasEl.getBoundingClientRect();
+  if (!canvasRect || canvasRect.width <= 0) return;
+
+  const els = Array.from(canvasEl.querySelectorAll('.br-word.interlinear[data-gloss]'));
+  for (const el of els) {
+    el.classList.remove('gloss-align-right', 'gloss-hidden');
+  }
+
+  const lineRightOccupied = new Map();
+  for (const el of els) {
+    const gloss = (el.dataset.gloss || '').trim();
+    if (!gloss) continue;
+    const rect = el.getBoundingClientRect();
+    if (!rect || rect.width <= 0) continue;
+
+    const lineKey = Math.round(rect.top / 18);
+    const estW = Math.min(gloss.length, 15) * 6.5 + 4;
+
+    let effLeft = rect.left;
+    let effRight = rect.left + estW;
+    if (effRight > canvasRect.right - 4) {
+      el.classList.add('gloss-align-right');
+      effLeft = rect.right - estW;
+      effRight = rect.right;
+    }
+
+    const prevRight = lineRightOccupied.get(lineKey) ?? -Infinity;
+    const isManual = el.dataset.manual === '1';
+    if (!isManual && effLeft < prevRight + 4) {
+      el.classList.add('gloss-hidden');
+    } else {
+      lineRightOccupied.set(lineKey, Math.max(prevRight, effRight));
+    }
+  }
+}
+
 export function createBookReaderController({
   getAllVocab,
   getFrenchVocab,
@@ -181,13 +599,15 @@ export function createBookReaderController({
 }) {
   let store = loadStore();
   let hostEl = null;
-  let activePopover = null; // { wordKey, card, x, y }
+  let activePopover = null; // { wordKey, card, loading, editing, wordEl }
+  let popoverReqToken = 0;
   let isStreamingAudio = false;
   let streamToken = 0;
-  let activeStreamSentenceIdx = -1;
   let showAddPanel = false;
   let showPromptPanel = false;
-  let pdfPreviewDataUrls = {}; // { [pageId]: dataUrl } in memory for crisp PDF preview
+  let pdfPreviewDataUrls = {};
+  let autoFillInFlightPageKey = '';
+  let isManualFillBusy = false;
 
   function loadStore() {
     try {
@@ -218,25 +638,31 @@ export function createBookReaderController({
 
   function buildDictionaryIndex(language = 'en') {
     const map = new Map();
-    const list = language === 'fr' ? [...(getFrenchVocab?.() || []), ...(getAllVocab?.() || [])] : [...(getAllVocab?.() || []), ...(getFrenchVocab?.() || [])];
-    for (const w of list) {
-      const key = normWord(w.word);
-      if (key && !map.has(key)) map.set(key, w);
+    if (language === 'fr') {
+      for (const w of getFrenchVocab?.() || []) {
+        const k = normWord(w.word);
+        if (k && !map.has(k)) map.set(k, w);
+      }
+      return map;
     }
+    if (language === 'en') {
+      for (const w of getAllVocab?.() || []) {
+        const k = normWord(w.word);
+        if (k && !map.has(k)) map.set(k, w);
+      }
+      return map;
+    }
+    // Other languages (ES, LA, IT, etc.) have no EN/FR false-friend dictionary hits
     return map;
   }
 
-  /**
-   * Ultraschlanke Unterstreichung (max. 3–5 sinnwichtige unbekannte Wörter pro Seite):
-   * Gleiche gegen den gesamten Lernstand ab (mastered Wörter bleiben unmarkiert!).
-   */
   function selectUltraLeanHighlights(text, lesson, pageId) {
     const progress = getUserProgress?.() || {};
     const dict = buildDictionaryIndex(lesson.language);
     const manualSet = new Set((lesson.manualUnderlines?.[pageId] || []).map(normWord));
     const cardKeys = new Set(Object.keys(lesson.cards || {}).map(normWord));
 
-    const tokens = String(text || '').match(/[A-Za-zÀ-ÖØ-öø-ÿœŒæÆ]+(?:['’-][A-Za-zÀ-ÖØ-öø-ÿœŒæÆ]+)*/g) || [];
+    const tokens = String(text || '').match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu) || [];
     const freq = new Map();
     for (const t of tokens) {
       const k = normWord(t);
@@ -246,9 +672,8 @@ export function createBookReaderController({
 
     const candidates = [];
     for (const [key, count] of freq.entries()) {
-      const dictEntry = dict.get(key);
+      const dictEntry = lookupLocalDictionary(key, lesson.language, dict);
       const prog = dictEntry ? progress[dictEntry.id] : null;
-      // Already mastered -> NEVER clutter the reading flow!
       if (prog?.status === 'mastered' && !manualSet.has(key)) continue;
 
       let score = 0;
@@ -261,8 +686,7 @@ export function createBookReaderController({
         else if (lvl === 'B1') score += 35;
         else if (lvl === 'A1' || lvl === 'A2') score -= 40;
         if (prog?.timesAgain > 0) score += 55;
-      } else if (key.length >= 8) {
-        // Rare literary word not in Oxford 5000 (e.g. specialized book term)
+      } else if (key.length >= 7) {
         score += 55;
       }
       score += Math.min(20, count * 6);
@@ -274,103 +698,101 @@ export function createBookReaderController({
     }
 
     candidates.sort((a, b) => b.score - a.score);
-    const limit = store.glossMode === 2 ? 12 : Math.max(3, Math.min(5, store.maxHighlightsPerPage || 4));
+    const limit = store.glossMode === 2 ? 10 : Math.max(3, Math.min(5, store.maxHighlightsPerPage || 4));
     const chosen = new Set();
-    // Always keep manually long-pressed words
     for (const mk of manualSet) chosen.add(mk);
     for (const c of candidates) {
       if (chosen.size >= limit && !manualSet.has(c.key)) break;
       chosen.add(c.key);
     }
-    return { chosen, dict };
+    return { chosen, dict, manualSet };
   }
 
   function extractSentenceContaining(text, word) {
     const sentences = String(text || '').split(/(?<=[.!?])\s+/);
-    const re = new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
-    return sentences.find((s) => re.test(s)) || '';
+    const escaped = String(word || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    try {
+      const re = new RegExp(`(^|[^\\p{L}])${escaped}([^\\p{L}]|$)`, 'iu');
+      return sentences.find((s) => re.test(s)) || '';
+    } catch {
+      return sentences.find((s) => s.toLowerCase().includes(String(word).toLowerCase())) || '';
+    }
   }
 
-  /**
-   * Generates a live flashcard on Long-Press (~400ms) for ANY word in the text.
-   * Uses local dictionary immediately, and optionally enriches via Gemini/OpenAI if API key is present.
-   */
-  async function generateLiveFlashcard(surfaceWord, lesson, pageText) {
+  async function generateLiveFlashcard(surfaceWord, lesson, pageText, { forceAi = false } = {}) {
     const key = normWord(surfaceWord);
     const existing = lesson.cards?.[key];
-    if (existing) return existing;
+    if (!forceAi && existing && !isMissingOrPlaceholderTranslation(existing.translation)) {
+      return existing;
+    }
 
     const dict = buildDictionaryIndex(lesson.language);
-    const dictHit = dict.get(key);
+    const dictHit = forceAi ? null : lookupLocalDictionary(surfaceWord, lesson.language, dict);
     const contextSentence = extractSentenceContaining(pageText, surfaceWord);
+    const srcMeta = getLanguageMeta(lesson.language, lesson.customLanguageName);
+    const tgtMeta = PROMPT_TARGET_LANGUAGES.find((t) => t.code === (store.promptTargetLang || 'de')) || PROMPT_TARGET_LANGUAGES[0];
 
     let card = {
-      id: `book_${lesson.id}_${key}`,
+      id: existing?.id || `book_${lesson.id}_${key}`,
       word: surfaceWord,
-      translation: dictHit?.translation || 'Kontext-Vokabel (antippen zum Bearbeiten)',
-      contextMeaning: dictHit?.mnemonic || (contextSentence ? `Im Text: „${contextSentence.slice(0, 140)}“` : 'Direkt beim Lesen markiert.'),
+      translation: dictHit?.translation || (existing && !isMissingOrPlaceholderTranslation(existing.translation) ? existing.translation : ''),
+      contextMeaning:
+        dictHit?.mnemonic ||
+        (dictHit?._matchedStem ? `Grundform: ${dictHit.word}. ` : '') +
+          (contextSentence ? `Im Text: „${contextSentence.slice(0, 140)}“` : ''),
       example: dictHit?.example || contextSentence || '',
       level: dictHit?.level || 'Buch',
       language: lesson.language || 'en',
+      provider: dictHit ? 'Lexikon' : '',
       source: 'book_longpress',
-      createdAt: new Date().toISOString(),
+      createdAt: existing?.createdAt || new Date().toISOString(),
     };
 
-    // Optional live AI enrichment if user entered a Gemini/OpenAI API key
-    const settings = getSettings?.() || {};
-    if (!dictHit && (settings.geminiApiKey?.trim() || settings.openaiApiKey?.trim())) {
-      try {
-        const prompt = `Übersetze das ${lesson.language === 'fr' ? 'französische' : 'englische'} Wort "${surfaceWord}" im Kontext dieses Satzes: "${contextSentence}". Antworte NUR als kompaktes JSON: {"translation":"kurze deutsche Übersetzung (max 4 Wörter)","contextMeaning":"1 kurzer Satz Kontextbedeutung auf Deutsch","example":"1 kurzes neues Beispiel in der Zielsprache"}`;
-        if (settings.geminiApiKey?.trim()) {
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(settings.geminiApiKey.trim())}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
-            }
-          );
-          if (res.ok) {
-            const j = await res.json();
-            const rawTxt = j?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-            const match = rawTxt.match(/\{[\s\S]*\}/);
-            if (match) {
-              const parsed = JSON.parse(match[0]);
-              if (parsed.translation) card.translation = parsed.translation;
-              if (parsed.contextMeaning) card.contextMeaning = parsed.contextMeaning;
-              if (parsed.example) card.example = parsed.example;
-            }
-          }
-        }
-      } catch {
-        // Silent fallback to instant local card
+    if (isMissingOrPlaceholderTranslation(card.translation) || forceAi) {
+      const live = await translateWordLive(surfaceWord, {
+        sourceLang: srcMeta.translateCode,
+        sourceLangLabel: srcMeta.label,
+        targetLang: tgtMeta.translateCode,
+        targetLangLabel: tgtMeta.label,
+        contextSentence,
+        settings: getSettings?.() || {},
+      });
+      if (live?.translation) {
+        card.translation = live.translation;
+        if (live.contextMeaning) card.contextMeaning = live.contextMeaning;
+        if (live.example) card.example = live.example;
+        card.provider = live.provider || 'Live-Übersetzung';
+      } else if (!card.translation) {
+        card.translation = 'Offline — mit KI nachschlagen oder bearbeiten';
+        card.provider = 'Offline';
       }
     }
 
     if (!lesson.cards) lesson.cards = {};
     lesson.cards[key] = card;
     saveStore();
-    recordLearnedWordOnCalendar({
-      id: card.id,
-      word: card.word,
-      translation: card.translation,
-      language: card.language,
-      source: 'book_longpress',
-    });
+    if (!isMissingOrPlaceholderTranslation(card.translation)) {
+      recordLearnedWordOnCalendar({
+        id: card.id,
+        word: card.word,
+        translation: card.translation,
+        language: card.language,
+        source: 'book_longpress',
+      });
+    }
     return card;
   }
 
-  /**
-   * Native offline LaTeX -> Interactive Reader HTML Renderer.
-   * Renders \section*{}, \textbf{}, \emph{}, \overset{\text{gloss}}{word}, \ruby{word}{gloss}, itemize
-   * while making EVERY single word clickable / long-pressable!
-   */
   function renderLatexToInteractiveHtml(latexSrc, lesson, pageId, plainFallback) {
     let src = String(latexSrc || '').trim();
     if (!src) return renderPlainTextToInteractiveHtml(plainFallback, lesson, pageId);
 
     const latexGlossMap = new Map();
-    // Extract \overset{\text{gloss}}{word} and \ruby{word}{gloss}
+    src = src.replace(/\\gloss\{([^}]+)\}\{([^}]+)\}/g, (_, word, gloss) => {
+      const cleanW = word.replace(/[{}]/g, '').trim();
+      latexGlossMap.set(normWord(cleanW), gloss.trim());
+      return cleanW;
+    });
     src = src.replace(/\\overset\{(?:\\tiny|\\scriptsize|\s)*(?:\\textsf|\\text)?\{([^}]+)\}\}\{(?:\\textbf|\\emph)?\{?([^}]+)\}?\}/g, (_, gloss, word) => {
       const cleanW = word.replace(/[{}]/g, '').trim();
       latexGlossMap.set(normWord(cleanW), gloss.trim());
@@ -383,7 +805,8 @@ export function createBookReaderController({
     });
 
     const lines = src.split(/\n+/);
-    const { chosen, dict } = selectUltraLeanHighlights(src.replace(/\\[a-zA-Z]+\*?(\{[^}]*\})?/g, ' '), lesson, pageId);
+    const strippedText = src.replace(/\\[a-zA-Z]+\*?(\{[^}]*\})?/g, ' ');
+    const { chosen, dict, manualSet } = selectUltraLeanHighlights(strippedText, lesson, pageId);
 
     return lines
       .map((line) => {
@@ -393,7 +816,10 @@ export function createBookReaderController({
         if (secMatch) return `<h3 class="br-latex-h3">${escapeHtml(secMatch[1])}</h3>`;
         const subMatch = trimmed.match(/^\\subsection\*?\{([^}]+)\}$/);
         if (subMatch) return `<h4 class="br-latex-h4">${escapeHtml(subMatch[1])}</h4>`;
-        if (/^\\(begin|end)\{(itemize|enumerate|document)\}/.test(trimmed) || /^\\(documentclass|usepackage|linespread)/.test(trimmed)) {
+        if (
+          /^\\(begin|end)\{(itemize|enumerate|document)\}/.test(trimmed) ||
+          /^\\(documentclass|usepackage|linespread|newcommand)/.test(trimmed)
+        ) {
           return '';
         }
         const cleaned = trimmed
@@ -401,43 +827,115 @@ export function createBookReaderController({
           .replace(/\\textbf\{([^}]+)\}/g, '$1')
           .replace(/\\emph\{([^}]+)\}/g, '$1')
           .replace(/\\textit\{([^}]+)\}/g, '$1');
-        return `<p class="br-para">${tokenizeParagraphHtml(cleaned, lesson, chosen, dict, latexGlossMap)}</p>`;
+        return `<p class="br-para">${tokenizeParagraphHtml(cleaned, lesson, chosen, dict, latexGlossMap, manualSet)}</p>`;
       })
       .join('');
   }
 
   function renderPlainTextToInteractiveHtml(text, lesson, pageId) {
-    const { chosen, dict } = selectUltraLeanHighlights(text, lesson, pageId);
+    const { chosen, dict, manualSet } = selectUltraLeanHighlights(text, lesson, pageId);
     const paras = String(text || '').split(/\n{2,}|\r?\n/).filter((p) => p.trim());
-    return paras.map((p) => `<p class="br-para">${tokenizeParagraphHtml(p, lesson, chosen, dict, null)}</p>`).join('');
+    return paras.map((p) => `<p class="br-para">${tokenizeParagraphHtml(p, lesson, chosen, dict, null, manualSet)}</p>`).join('');
   }
 
-  function tokenizeParagraphHtml(paragraph, lesson, chosenSet, dict, extraGlossMap) {
-    const parts = String(paragraph || '').match(/[A-Za-zÀ-ÖØ-öø-ÿœŒæÆ]+(?:['’-][A-Za-zÀ-ÖØ-öø-ÿœŒæÆ]+)*|[^A-Za-zÀ-ÖØ-öø-ÿœŒæÆ]+/g) || [];
+  function tokenizeParagraphHtml(paragraph, lesson, chosenSet, dict, extraGlossMap, manualSet = new Set()) {
+    const parts = String(paragraph || '').match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*|[^\p{L}\p{N}]+/gu) || [];
+    let wordsSinceLastGloss = 99;
+
     return parts
       .map((part) => {
-        if (!/[A-Za-zÀ-ÖØ-öø-ÿœŒæÆ]/.test(part)) return escapeHtml(part);
+        if (!/\p{L}/u.test(part)) return escapeHtml(part);
         const key = normWord(part);
         const card = lesson.cards?.[key];
-        const dictHit = dict.get(key);
+        const dictHit = lookupLocalDictionary(part, lesson.language, dict);
         const latexGloss = extraGlossMap?.get(key);
-        const isHighlighted = store.glossMode > 0 && (chosenSet.has(key) || Boolean(latexGloss));
-        const glossText = latexGloss || card?.translation || dictHit?.translation || '';
-        const shortGloss = glossText.split(/[,;/]/)[0].trim().slice(0, 22);
+        const isManual = Boolean(extraGlossMap?.has(key) || manualSet?.has(key));
+        const isHighlighted = store.glossMode > 0 && (chosenSet.has(key) || isManual);
+
+        const rawGloss = latexGloss || (!isMissingOrPlaceholderTranslation(card?.translation) ? card.translation : '') || dictHit?.translation || '';
+        const shortGloss = cleanShortGloss(rawGloss);
 
         if (store.glossMode === 2 && isHighlighted && shortGloss) {
-          return `<span class="br-word underlined interlinear" data-word="${escapeHtml(part)}" data-key="${escapeHtml(key)}"><ruby>${escapeHtml(part)}<rt>${escapeHtml(shortGloss)}</rt></ruby></span>`;
-        }
-        if (isHighlighted) {
+          const emitGloss = isManual || wordsSinceLastGloss >= 2;
+          if (emitGloss) {
+            wordsSinceLastGloss = 0;
+            return `<span class="br-word underlined interlinear" data-word="${escapeHtml(part)}" data-key="${escapeHtml(key)}" data-gloss="${escapeHtml(shortGloss)}" data-manual="${isManual ? '1' : '0'}">${escapeHtml(part)}</span>`;
+          }
+          wordsSinceLastGloss += 1;
           return `<span class="br-word underlined" data-word="${escapeHtml(part)}" data-key="${escapeHtml(key)}">${escapeHtml(part)}</span>`;
+        }
+
+        wordsSinceLastGloss += 1;
+        if (isHighlighted) {
+          return `<span class="br-word underlined" data-word="${escapeHtml(part)}" data-key="${escapeHtml(key)}"${shortGloss ? ` data-gloss="${escapeHtml(shortGloss)}"` : ''}>${escapeHtml(part)}</span>`;
         }
         return `<span class="br-word" data-word="${escapeHtml(part)}" data-key="${escapeHtml(key)}">${escapeHtml(part)}</span>`;
       })
       .join('');
   }
 
+  /**
+   * Automatically translates missing highlighted words on the current page (max 8 per batch)
+   * when entering Interlinear mode or when clicking "Glossen füllen (KI)".
+   */
+  async function fillMissingGlossesForPage(lesson, page, { manualTrigger = false } = {}) {
+    const canvas = hostEl?.querySelector('#br-text-canvas');
+    if (!canvas) return;
+    const underlinedEls = Array.from(canvas.querySelectorAll('.br-word.underlined'));
+    const missing = [];
+    const seen = new Set();
+    for (const el of underlinedEls) {
+      const k = el.dataset.key;
+      if (!k || seen.has(k)) continue;
+      seen.add(k);
+      const hasGloss = el.dataset.gloss && !isMissingOrPlaceholderTranslation(el.dataset.gloss);
+      const card = lesson.cards?.[k];
+      if (!hasGloss && (!card || isMissingOrPlaceholderTranslation(card.translation))) {
+        missing.push({ surface: el.dataset.word, key: k });
+      }
+    }
+    if (!missing.length) {
+      if (manualTrigger) showToast?.('Alle markierten Wörter haben bereits eine Übersetzung.');
+      return;
+    }
+
+    if (manualTrigger) {
+      isManualFillBusy = true;
+      showToast?.(`Übersetze ${Math.min(missing.length, 8)} Wörter mit KI…`);
+    }
+
+    const batch = missing.slice(0, 8);
+    const text = page.text || page.latex || '';
+    for (let i = 0; i < batch.length; i += 2) {
+      const slice = batch.slice(i, i + 2);
+      await Promise.all(slice.map((item) => generateLiveFlashcard(item.surface, lesson, text, { forceAi: false })));
+      if (hostEl && getActiveLesson()?.id === lesson.id) {
+        const curCanvas = hostEl.querySelector('#br-text-canvas');
+        if (curCanvas) {
+          for (const item of slice) {
+            const c = lesson.cards?.[item.key];
+            const sg = cleanShortGloss(c?.translation);
+            if (sg) {
+              curCanvas.querySelectorAll(`.br-word.underlined[data-key="${CSS.escape(item.key)}"]`).forEach((node) => {
+                node.dataset.gloss = sg;
+                if (store.glossMode === 2) node.classList.add('interlinear');
+              });
+            }
+          }
+          layoutInterlinearGlosses(curCanvas);
+        }
+      }
+    }
+
+    isManualFillBusy = false;
+    if (manualTrigger && hostEl) {
+      render(hostEl);
+      showToast?.(`${batch.length} Buch-Glossen aktualisiert!`);
+    }
+  }
+
   // ============================================================================
-  // JSON EXPORT / UPGRADE-SAFE REIMPORT (NEVER LOSES CARDS OR PROGRESS!)
+  // JSON EXPORT / UPGRADE-SAFE REIMPORT
   // ============================================================================
 
   async function exportActiveLessonJson() {
@@ -447,14 +945,10 @@ export function createBookReaderController({
     const payload = {
       schema: 'vocabeln_book_lesson_v1',
       exportedAt: new Date().toISOString(),
-      lesson: {
-        ...lesson,
-        audioCacheRefs: audioRefs,
-      },
+      lesson: { ...lesson, audioCacheRefs: audioRefs },
     };
     const jsonStr = JSON.stringify(payload, null, 2);
     if (typeof window !== 'undefined' && window.AndroidBackup?.saveSnapshot) {
-      // Also copy to clipboard for easy sharing / AI upgrade
       navigator.clipboard?.writeText(jsonStr).catch(() => {});
     }
     const blob = new Blob([jsonStr], { type: 'application/json' });
@@ -467,15 +961,10 @@ export function createBookReaderController({
     showToast?.(`Lektion exportiert (${Object.keys(lesson.cards || {}).length} Karten & ${audioRefs.length} Audio-Refs)`);
   }
 
-  /**
-   * Upgrades an existing lesson (e.g., old image-based lesson -> sharp PDF/LaTeX or AI rare words)
-   * while STRICTLY preserving all existing flashcards, manual underlines, and progress!
-   */
   function importOrUpgradeLessonJson(rawJsonText) {
     const parsed = JSON.parse(rawJsonText);
     const incoming = parsed.lesson || parsed;
 
-    // Case 1: AI rare-words glossary import ({ words: [{ word, translation, contextMeaning, example }] })
     if (Array.isArray(parsed.words) || Array.isArray(parsed.cards)) {
       const lesson = getActiveLesson();
       const arr = parsed.words || parsed.cards;
@@ -492,6 +981,7 @@ export function createBookReaderController({
           contextMeaning: item.contextMeaning || item.context || '',
           example: item.example || '',
           language: lesson.language,
+          provider: 'KI-Import',
           source: 'book_ai_import',
         };
         recordLearnedWordOnCalendar({
@@ -509,7 +999,6 @@ export function createBookReaderController({
       return;
     }
 
-    // Case 2: Full Lesson Upgrade / Reimport (ID-matched -> preserves ALL old cards & underlines!)
     const targetId = incoming.id || store.activeLessonId;
     const existingIdx = store.lessons.findIndex((l) => l.id === targetId);
     if (existingIdx >= 0) {
@@ -521,6 +1010,8 @@ export function createBookReaderController({
         ...prev,
         ...incoming,
         id: prev.id,
+        language: incoming.language || prev.language || 'en',
+        customLanguageName: incoming.customLanguageName || prev.customLanguageName || '',
         pages: mergedPages,
         cards: mergedCards,
         manualUnderlines: mergedUnderlines,
@@ -535,7 +1026,8 @@ export function createBookReaderController({
       const newLesson = {
         id: incoming.id || `lesson_${Date.now()}`,
         title: incoming.title,
-        language: incoming.language === 'fr' ? 'fr' : 'en',
+        language: incoming.language || 'en',
+        customLanguageName: incoming.customLanguageName || '',
         format: incoming.latex ? 'latex' : incoming.format || 'text',
         updatedAt: new Date().toISOString(),
         pages: Array.isArray(incoming.pages)
@@ -556,7 +1048,7 @@ export function createBookReaderController({
     }
   }
 
-  async function handlePdfUpload(file, { upgradeActive = false } = {}) {
+  async function handlePdfUpload(file, { upgradeActive = false, selectedLang = '', customLangName = '' } = {}) {
     if (!file) return;
     showToast?.('PDF wird gelesen und scharf gerendert…');
     const pdfjs = await loadPdfJs();
@@ -572,7 +1064,6 @@ export function createBookReaderController({
           const content = await page.getTextContent();
           const text = content.items.map((it) => it.str).join(' ').replace(/\s+/g, ' ').trim();
           const pageId = `pdf_p${p}_${Date.now()}`;
-          // Render crisp page preview onto offscreen canvas for first 5 pages
           if (p <= 5) {
             try {
               const vp = page.getViewport({ scale: 1.5 });
@@ -583,7 +1074,7 @@ export function createBookReaderController({
               await page.render({ canvasContext: ctx, viewport: vp }).promise;
               pdfPreviewDataUrls[pageId] = canvas.toDataURL('image/webp', 0.85);
             } catch {
-              // text-only fallback
+              // ignore preview failure
             }
           }
           extractedPages.push({ id: pageId, label: `PDF Seite ${p}`, text: text || '(Kein eingebetteter PDF-Text — nutze KI-Prompt für Scan-PDF)', latex: '' });
@@ -594,7 +1085,6 @@ export function createBookReaderController({
     }
 
     if (extractedPages.length === 0) {
-      // Lightweight offline fallback text scan
       const rawAscii = new TextDecoder('latin1').decode(buf);
       const textChunks = (rawAscii.match(/\(([^()]{6,160})\)/g) || [])
         .map((m) => m.slice(1, -1))
@@ -613,15 +1103,19 @@ export function createBookReaderController({
       const lesson = getActiveLesson();
       lesson.format = 'pdf';
       lesson.pages = extractedPages;
+      if (selectedLang) lesson.language = selectedLang;
+      if (customLangName) lesson.customLanguageName = customLangName;
       lesson.updatedAt = new Date().toISOString();
       store.activePageIdx = 0;
       saveStore();
       showToast?.(`Lektion auf scharfes PDF (${extractedPages.length} Seiten) upgegradet — alle Karten behalten!`);
     } else {
+      const lang = selectedLang || getActiveLesson()?.language || 'en';
       const newLesson = {
         id: `pdf_${Date.now()}`,
         title: file.name.replace(/\.pdf$/i, ''),
-        language: 'en',
+        language: lang,
+        customLanguageName: lang === 'custom' ? customLangName : '',
         format: 'pdf',
         updatedAt: new Date().toISOString(),
         pages: extractedPages,
@@ -638,74 +1132,119 @@ export function createBookReaderController({
     if (hostEl) render(hostEl);
   }
 
-  function buildAiPrompt(kind = 'latex') {
+  function buildAiPrompt(kind = 'latex', overrides = {}) {
     const lesson = getActiveLesson();
     const page = lesson?.pages?.[store.activePageIdx] || lesson?.pages?.[0];
     const masteredCount = Object.values(getUserProgress?.() || {}).filter((p) => p?.status === 'mastered').length;
-    const langLabel = lesson?.language === 'fr' ? 'Französisch' : 'Englisch';
-    const textSample = (page?.text || '').slice(0, 2200);
-
-    if (kind === 'latex') {
-      return `Du bist ein präziser Literatur- und Sprach-Assistent (${langLabel} -> Deutsch).
-Aufgabe: Wandle die folgende Buchseite (oder mein beigefügtes Buchfoto) in sauberen, druckfertigen LaTeX-Code mit winzigen deutschen Zwischenzeilen-Übersetzungen um.
-Wichtige Regeln für den Lesefluss:
-- Markiere NUR die 4 bis 8 wirklich anspruchsvollen / sinnwichtigen Wörter ab Niveau B2/C1 (ich habe bereits ${masteredCount} Grundwörter gemeistert — einfache Alltagswörter NICHT übersetzen!).
-- Nutze für jedes glossierte Wort exakt das Format: \\overset{\\text{kurze dt. Bedeutung}}{Zielwort}
-- Setze \\linespread{1.75} für angenehmen Zeilenabstand.
-- Gib am Ende eine kompakte Tabelle der seltenen Buchwörter aus.
-
-Text der Buchseite:
-"""
-${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
-"""`;
-    }
-
-    return `Du bist ein Sprach-Coach (${langLabel} -> Deutsch). Analysiere diese Buchseite (oder mein beigefügtes Foto) und wähle NUR die 5 wichtigsten, schwierigen/selteneren Wörter für das Textverständnis aus (Niveau B2/C1, keine einfachen Wörter).
-Antworte AUSSCHLIESSLICH mit gültigem JSON zum direkten Re-Import in meine Vocabeln-App:
-{
-  "words": [
-    {
-      "word": "Originalwort",
-      "translation": "kurze deutsche Übersetzung",
-      "contextMeaning": "1 präziser Satz zur Bedeutung genau in dieser Buchstelle",
-      "example": "1 neuer natürlicher Beispielsatz"
-    }
-  ]
-}
-
-Text der Buchseite:
-"""
-${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
-"""`;
+    return buildBookAiPrompt({
+      kind,
+      sourceLang: overrides.sourceLang || lesson?.language || 'en',
+      sourceCustomName: overrides.sourceCustomName ?? lesson?.customLanguageName ?? '',
+      targetLang: overrides.targetLang || store.promptTargetLang || 'de',
+      masteredCount,
+      textSample: page?.text || page?.latex || '',
+    });
   }
 
-  function openPopoverForWord(wordEl, lesson, page) {
+  // ============================================================================
+  // POPOVER & LIVE AI WORD TRANSLATION ON TAP / 400MS LONG-PRESS
+  // ============================================================================
+
+  async function openPopoverForWord(wordEl, lesson, page, { forceAi = false } = {}) {
     const surface = wordEl.dataset.word;
     const key = wordEl.dataset.key || normWord(surface);
     const dict = buildDictionaryIndex(lesson.language);
-    const dictHit = dict.get(key);
-    const card = lesson.cards?.[key] || {
-      id: dictHit?.id || `book_${lesson.id}_${key}`,
-      word: surface,
-      translation: dictHit?.translation || 'Noch nicht im Lexikon — lang drücken (400 ms) für Live-Karte',
-      contextMeaning: dictHit?.mnemonic || extractSentenceContaining(page.text || page.latex, surface),
-      example: dictHit?.example || '',
-      language: lesson.language,
+    const dictHit = lookupLocalDictionary(surface, lesson.language, dict);
+    const existingCard = lesson.cards?.[key];
+    const token = ++popoverReqToken;
+
+    const initialTranslation =
+      (!forceAi && existingCard && !isMissingOrPlaceholderTranslation(existingCard.translation) && existingCard.translation) ||
+      (!forceAi && dictHit?.translation) ||
+      (!forceAi && !isMissingOrPlaceholderTranslation(wordEl.dataset.gloss) ? wordEl.dataset.gloss : '');
+
+    const card = existingCard && !forceAi
+      ? { ...existingCard, translation: initialTranslation || existingCard.translation }
+      : {
+          id: dictHit?.id || `book_${lesson.id}_${key}`,
+          word: surface,
+          translation: initialTranslation || '',
+          contextMeaning: dictHit?.mnemonic || extractSentenceContaining(page.text || page.latex, surface),
+          example: dictHit?.example || '',
+          language: lesson.language,
+          provider: dictHit ? 'Lexikon' : '',
+        };
+
+    const needLiveTranslation = forceAi || isMissingOrPlaceholderTranslation(card.translation);
+    activePopover = {
+      wordKey: key,
+      card,
+      loading: needLiveTranslation,
+      editing: false,
+      wordEl,
     };
 
-    const rect = wordEl.getBoundingClientRect();
-    activePopover = { wordKey: key, card, rect };
     onContextChanged?.({
       type: 'book_word',
       title: `${lesson.title} · Wort „${card.word}“`,
-      summary: `Wort: ${card.word} (${card.translation}). Kontext: ${card.contextMeaning || ''}`,
+      summary: `Wort: ${card.word} (${card.translation || 'wird übersetzt…'}). Kontext: ${card.contextMeaning || ''}`,
     });
     renderPopover();
+
+    if (needLiveTranslation) {
+      const updated = await generateLiveFlashcard(surface, lesson, page.text || page.latex, { forceAi: true });
+      if (token !== popoverReqToken || !activePopover) return;
+      activePopover.card = updated;
+      activePopover.loading = false;
+      const sg = cleanShortGloss(updated.translation);
+      if (sg && wordEl && document.contains(wordEl)) {
+        wordEl.dataset.gloss = sg;
+        if (store.glossMode === 2) wordEl.classList.add('interlinear');
+        layoutInterlinearGlosses(hostEl?.querySelector('#br-text-canvas'));
+      }
+      renderPopover();
+      refreshSavedCardsSection(lesson);
+    }
   }
 
   function closePopover() {
+    popoverReqToken += 1;
     activePopover = null;
     hostEl?.querySelector('#br-popover-layer')?.replaceChildren();
+  }
+
+  function refreshSavedCardsSection(lesson) {
+    const listWrap = hostEl?.querySelector('#br-saved-cards-list');
+    const titleEl = hostEl?.querySelector('#br-saved-cards-title');
+    if (!listWrap || !lesson) return;
+    const cards = Object.values(lesson.cards || {});
+    if (titleEl) titleEl.textContent = `Gespeicherte Buch-Karten (${cards.length})`;
+    listWrap.innerHTML =
+      cards.length === 0
+        ? `<p class="muted" style="font-size:0.84rem;padding:0.4rem 0;">Halte ein beliebiges Wort im Text 400 ms gedrückt, um deine erste Buch-Karte zu erstellen.</p>`
+        : cards
+            .map(
+              (c) => `
+          <div class="clean-word-row" style="padding:0.5rem 0.15rem;">
+            <div class="clean-word-top">
+              <div>
+                <strong>${escapeHtml(c.word)}</strong>
+                <span class="muted" style="font-size:0.84rem;"> · ${escapeHtml(c.translation)}</span>
+              </div>
+              <div class="clean-word-actions">
+                <button type="button" class="glass-icon-btn br-card-loop-btn" data-key="${escapeHtml(normWord(c.word))}">${SVG.loop}<span>+ Loop</span></button>
+              </div>
+            </div>
+          </div>
+        `
+            )
+            .join('');
+    listWrap.querySelectorAll('.br-card-loop-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const c = lesson.cards?.[btn.dataset.key];
+        if (c) onAddWordToLoop?.(c);
+      });
+    });
   }
 
   function renderPopover() {
@@ -715,25 +1254,47 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
       layer.innerHTML = '';
       return;
     }
-    const { card, wordKey } = activePopover;
+    const { card, wordKey, loading, editing } = activePopover;
     const lesson = getActiveLesson();
-    const langTag = card.language === 'fr' ? 'fr-FR' : 'en-GB';
+    const langMeta = getLanguageMeta(card.language || lesson.language, lesson.customLanguageName);
 
     layer.innerHTML = `
       <div class="br-popover-backdrop" id="br-popover-backdrop"></div>
       <div class="br-popover-card" role="dialog" aria-label="Vokabel-Flashcard">
         <div class="br-popover-head">
-          <div>
-            <span class="lang-code-tag ${card.language === 'fr' ? 'fr' : ''}">${card.language === 'fr' ? 'FR' : 'EN'}</span>
+          <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+            <span class="lang-code-tag ${langMeta.code === 'fr' ? 'fr' : ''}">${escapeHtml(langMeta.code.toUpperCase())}</span>
             <strong class="br-popover-word">${escapeHtml(card.word)}</strong>
+            ${card.provider ? `<span class="br-popover-provider">${escapeHtml(card.provider)}</span>` : ''}
           </div>
           <button type="button" class="glass-icon-btn" id="br-pop-close">✕</button>
         </div>
-        <div class="br-popover-trans">${escapeHtml(card.translation)}</div>
-        ${card.contextMeaning ? `<p class="br-popover-ctx">${escapeHtml(card.contextMeaning)}</p>` : ''}
-        ${card.example ? `<p class="br-popover-ex">„${escapeHtml(card.example)}“</p>` : ''}
+
+        ${
+          loading
+            ? `<div class="br-popover-loading">Übersetze mit KI…</div>`
+            : editing
+              ? `
+            <form class="br-popover-edit-form" id="br-pop-edit-form">
+              <input type="text" id="br-pop-edit-trans" value="${escapeHtml(card.translation)}" placeholder="Deutsche Übersetzung" required />
+              <input type="text" id="br-pop-edit-ctx" value="${escapeHtml(card.contextMeaning || '')}" placeholder="Kontextbedeutung / Notiz" />
+              <div class="btn-row">
+                <button type="submit" class="btn btn-primary btn-sm">Speichern</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="br-pop-edit-cancel">Abbrechen</button>
+              </div>
+            </form>
+          `
+              : `
+            <div class="br-popover-trans">${escapeHtml(card.translation || 'Noch keine Übersetzung')}</div>
+            ${card.contextMeaning ? `<p class="br-popover-ctx">${escapeHtml(card.contextMeaning)}</p>` : ''}
+            ${card.example ? `<p class="br-popover-ex">„${escapeHtml(card.example)}“</p>` : ''}
+          `
+        }
+
         <div class="br-popover-actions">
           <button type="button" class="glass-pill-btn" id="br-pop-speak">${SVG.audio} <span>Anhören</span></button>
+          <button type="button" class="glass-pill-btn" id="br-pop-ai-translate" ${loading ? 'disabled' : ''}>${SVG.sparkles} <span>Mit KI übersetzen</span></button>
+          <button type="button" class="glass-pill-btn" id="br-pop-edit">${SVG.edit} <span>Bearbeiten</span></button>
           <button type="button" class="glass-pill-btn" id="br-pop-loop">${SVG.loop} <span>+ Daily Loop</span></button>
           <button type="button" class="glass-pill-btn" id="br-pop-master">${SVG.check} <span>Kann ich</span></button>
         </div>
@@ -744,26 +1305,68 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
     layer.querySelector('#br-pop-close')?.addEventListener('click', closePopover);
     layer.querySelector('#br-pop-speak')?.addEventListener('click', () => {
       speakSegmentWithCascade(card.word, {
-        lang: langTag,
+        lang: langMeta.ttsLang,
         voiceId: getSelectedVoiceId(),
         lessonId: lesson.id,
         blockId: `word_${wordKey}`,
         settings: getSettings?.() || {},
       });
     });
+    layer.querySelector('#br-pop-ai-translate')?.addEventListener('click', () => {
+      const page = lesson.pages?.[store.activePageIdx] || lesson.pages?.[0];
+      if (activePopover?.wordEl && page) {
+        openPopoverForWord(activePopover.wordEl, lesson, page, { forceAi: true });
+      }
+    });
+    layer.querySelector('#br-pop-edit')?.addEventListener('click', () => {
+      if (!activePopover) return;
+      activePopover.editing = !activePopover.editing;
+      renderPopover();
+    });
+    layer.querySelector('#br-pop-edit-cancel')?.addEventListener('click', () => {
+      if (!activePopover) return;
+      activePopover.editing = false;
+      renderPopover();
+    });
+    layer.querySelector('#br-pop-edit-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!activePopover) return;
+      const newTrans = layer.querySelector('#br-pop-edit-trans')?.value?.trim() || '';
+      const newCtx = layer.querySelector('#br-pop-edit-ctx')?.value?.trim() || '';
+      if (!newTrans) return;
+      const updated = {
+        ...activePopover.card,
+        translation: newTrans,
+        contextMeaning: newCtx,
+        provider: 'Eigene Karte',
+      };
+      if (!lesson.cards) lesson.cards = {};
+      lesson.cards[wordKey] = updated;
+      saveStore();
+      activePopover.card = updated;
+      activePopover.editing = false;
+      const sg = cleanShortGloss(newTrans);
+      if (sg && activePopover.wordEl) {
+        activePopover.wordEl.dataset.gloss = sg;
+        layoutInterlinearGlosses(hostEl?.querySelector('#br-text-canvas'));
+      }
+      renderPopover();
+      refreshSavedCardsSection(lesson);
+      showToast?.(`„${updated.word}“ gespeichert`);
+    });
     layer.querySelector('#br-pop-loop')?.addEventListener('click', () => {
-      onAddWordToLoop?.(card);
+      onAddWordToLoop?.(activePopover?.card || card);
       recordLearnedWordOnCalendar({
         id: card.id,
         word: card.word,
-        translation: card.translation,
+        translation: activePopover?.card?.translation || card.translation,
         language: card.language,
         source: 'book_reader',
       });
       closePopover();
     });
     layer.querySelector('#br-pop-master')?.addEventListener('click', () => {
-      onMarkMastered?.(card);
+      onMarkMastered?.(activePopover?.card || card);
       closePopover();
       if (hostEl) render(hostEl);
     });
@@ -772,7 +1375,6 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
   function stopAudio() {
     streamToken += 1;
     isStreamingAudio = false;
-    activeStreamSentenceIdx = -1;
     stopEngineAudio();
     const btn = hostEl?.querySelector('#br-stream-audio-btn');
     if (btn) btn.innerHTML = `${SVG.audio} <span>Seite vorlesen</span>`;
@@ -789,9 +1391,10 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
     const myToken = ++streamToken;
     const btn = hostEl?.querySelector('#br-stream-audio-btn');
     if (btn) btn.innerHTML = `${SVG.stop} <span>Stopp</span>`;
+    const langMeta = getLanguageMeta(lesson.language, lesson.customLanguageName);
 
     await streamTextBySentences(text, {
-      lang: lesson.language === 'fr' ? 'fr-FR' : 'en-GB',
+      lang: langMeta.ttsLang,
       rate: 0.95,
       voiceId: getSelectedVoiceId(),
       lessonId: lesson.id,
@@ -799,9 +1402,8 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
       settings: getSettings?.() || {},
       shouldContinue: () => myToken === streamToken && isStreamingAudio,
       onSentenceStart: (idx, total) => {
-        activeStreamSentenceIdx = idx;
         const statusEl = hostEl?.querySelector('#br-audio-status');
-        if (statusEl) statusEl.textContent = `Satz ${idx + 1}/${total} · Stimme: ${getSelectedVoiceId()}`;
+        if (statusEl) statusEl.textContent = `Satz ${idx + 1}/${total} · ${langMeta.label} (${getSelectedVoiceId()})`;
       },
     });
 
@@ -821,6 +1423,7 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
     const pageIdx = Math.max(0, Math.min((lesson.pages?.length || 1) - 1, store.activePageIdx || 0));
     store.activePageIdx = pageIdx;
     const page = lesson.pages[pageIdx];
+    const langMeta = getLanguageMeta(lesson.language, lesson.customLanguageName);
 
     onContextChanged?.({
       type: 'book_page',
@@ -842,7 +1445,7 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
             <div>
               <h1 style="margin:0;">Buch- &amp; PDF-Reader</h1>
               <p class="muted" style="margin:0.2rem 0 0;">
-                Ultraschlanke Unterstreichung (Lesefluss zuerst) · Klick = Karte · 400 ms Long-Press = Live-Flashcard
+                Alle Sprachen · Klick = Übersetzung · 400 ms Long-Press = Live-Flashcard
               </p>
             </div>
             <div class="btn-row">
@@ -854,18 +1457,31 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
             </div>
           </div>
 
-          <!-- Lesson Selector & Gloss Flow Slider -->
+          <!-- Lesson Selector, Multi-Language Switcher & Gloss Flow Slider -->
           <div class="br-toolbar">
-            <select id="br-lesson-select" class="select-sm" style="max-width:280px;">
+            <select id="br-lesson-select" class="select-sm" style="max-width:240px;">
               ${store.lessons
                 .map(
                   (l) =>
-                    `<option value="${escapeHtml(l.id)}" ${l.id === lesson.id ? 'selected' : ''}>[${l.language.toUpperCase()}] ${escapeHtml(l.title)}</option>`
+                    `<option value="${escapeHtml(l.id)}" ${l.id === lesson.id ? 'selected' : ''}>[${escapeHtml(
+                      getLanguageMeta(l.language, l.customLanguageName).code.toUpperCase()
+                    )}] ${escapeHtml(l.title)}</option>`
                 )
                 .join('')}
             </select>
 
-            <div class="br-slider-wrap" title="Lesefluss-Regler: 0 = Pur, 1 = max. 3–5 Wörter unterstrichen, 2 = Interlinear">
+            <select id="br-active-lang-select" class="select-sm" aria-label="Buchsprache wählen">
+              ${renderLangOptionsHtml(lesson.language, READER_LANGUAGES)}
+            </select>
+            ${
+              lesson.language === 'custom'
+                ? `<input type="text" id="br-active-lang-custom" class="select-sm" value="${escapeHtml(
+                    lesson.customLanguageName || ''
+                  )}" placeholder="Sprachname (z. B. Schwedisch)" style="max-width:170px;" />`
+                : ''
+            }
+
+            <div class="br-slider-wrap" title="Lesefluss-Regler: 0 = Pur, 1 = max. 3–5 Wörter unterstrichen, 2 = Interlinear ohne Verrutschen">
               <span class="clean-word-meta">Lesefluss:</span>
               <input type="range" id="br-gloss-slider" min="0" max="2" step="1" value="${store.glossMode}" style="width:92px;" />
               <span class="clean-word-meta" id="br-gloss-label">${modeLabels[store.glossMode]}</span>
@@ -878,7 +1494,7 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
           </div>
         </div>
 
-        <!-- Optional Add / Upload PDF / LaTeX / Paste Panel -->
+        <!-- Add / Upload PDF / LaTeX / Paste Panel -->
         ${
           showAddPanel
             ? `
@@ -886,13 +1502,13 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
             <h3 style="margin-top:0;">Neue Buchseite, PDF oder LaTeX hinzufügen / bestehende Lektion upgraden</h3>
             <div class="dl-quick-add-form">
               <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-                <input type="text" id="br-new-title" placeholder="Buch- oder Kapiteltitel (z. B. Animal Farm · Kap. 1)" style="flex:1;min-width:200px;" />
+                <input type="text" id="br-new-title" placeholder="Buch- oder Kapiteltitel (z. B. El Principito · Kap. 1)" style="flex:1;min-width:200px;" />
                 <select id="br-new-lang" class="select-sm">
-                  <option value="en">Englisch (EN)</option>
-                  <option value="fr">Französisch (FR)</option>
+                  ${renderLangOptionsHtml(lesson.language, READER_LANGUAGES)}
                 </select>
+                <input type="text" id="br-new-lang-custom" class="select-sm ${lesson.language === 'custom' ? '' : 'hidden'}" placeholder="Eigene Sprache (z. B. Schwedisch)" style="min-width:160px;" />
               </div>
-              <textarea id="br-new-text" rows="5" placeholder="Buchseite hier einfügen (z. B. per Samsung Kamera Live-Text) ODER direkt LaTeX-Code (\\overset{\\text{...}}{...} / \\ruby{...}{...})"></textarea>
+              <textarea id="br-new-text" rows="5" placeholder="Buchseite in beliebiger Sprache hier einfügen ODER direkt LaTeX-Code (\\gloss{wort}{bedeutung} / \\overset{\\text{...}}{...})"></textarea>
               <div class="btn-row" style="flex-wrap:wrap;">
                 <button type="button" class="btn btn-primary btn-sm" id="br-save-new-lesson-btn">Als neue Lektion speichern</button>
                 <button type="button" class="btn btn-secondary btn-sm" id="br-append-page-btn">Als neue Seite anhängen</button>
@@ -906,16 +1522,31 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
             : ''
         }
 
-        <!-- Optional Hybrid AI Prompt & JSON Re-Import Panel -->
+        <!-- Multi-Language Hybrid AI Prompt & JSON Re-Import Panel -->
         ${
           showPromptPanel
             ? `
           <div class="card panel br-panel-drawer">
-            <h3 style="margin-top:0;">Hybrid KI-Prompt (LaTeX-PDF &amp; seltene Buchwörter)</h3>
+            <h3 style="margin-top:0;">Multi-Sprachen KI-Prompt (LaTeX-PDF &amp; seltene Buchwörter)</h3>
             <p class="muted" style="margin:0 0 0.65rem;font-size:0.84rem;">
-              Kopiere den fertigen Prompt inkl. deinem Lernstand-Filter in ChatGPT / Gemini / Claude — oder füge die JSON-Antwort direkt unten wieder ein.
+              Wähle Quell- &amp; Zielsprache für den Prompt (inkl. deinem Lernstand-Filter &amp; Null-Verschiebungs-LaTeX) und füge die JSON-Antwort direkt unten wieder ein.
             </p>
-            <div class="btn-row" style="margin-bottom:0.65rem;flex-wrap:wrap;">
+            <div class="br-lang-inline-row">
+              <label style="font-size:0.8rem;display:flex;align-items:center;gap:0.35rem;">
+                <span>Quellsprache:</span>
+                <select id="br-prompt-source-lang" class="select-sm">
+                  ${renderLangOptionsHtml(lesson.language, READER_LANGUAGES)}
+                </select>
+              </label>
+              <input type="text" id="br-prompt-source-custom" class="select-sm ${lesson.language === 'custom' ? '' : 'hidden'}" value="${escapeHtml(lesson.customLanguageName || '')}" placeholder="z. B. Altgriechisch / Schwedisch" style="max-width:190px;" />
+              <label style="font-size:0.8rem;display:flex;align-items:center;gap:0.35rem;">
+                <span>Zielsprache:</span>
+                <select id="br-prompt-target-lang" class="select-sm">
+                  ${renderLangOptionsHtml(store.promptTargetLang || 'de', PROMPT_TARGET_LANGUAGES)}
+                </select>
+              </label>
+            </div>
+            <div class="btn-row" style="margin:0.65rem 0;flex-wrap:wrap;">
               <button type="button" class="btn btn-primary btn-sm" id="br-copy-latex-prompt-btn">LaTeX Zwischenzeilen-Prompt kopieren</button>
               <button type="button" class="btn btn-secondary btn-sm" id="br-copy-json-prompt-btn">Spezialwörter-JSON-Prompt kopieren</button>
             </div>
@@ -931,12 +1562,15 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
         <!-- Reading Stage -->
         <article class="card panel br-reading-page">
           <div class="br-page-header">
-            <div>
-              <span class="lang-code-tag ${lesson.language === 'fr' ? 'fr' : ''}">${lesson.language.toUpperCase()}</span>
-              <strong style="margin-left:0.4rem;">${escapeHtml(lesson.title)}</strong>
-              <span class="clean-word-meta" style="margin-left:0.45rem;">${escapeHtml(page.label)}</span>
+            <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+              <span class="lang-code-tag ${langMeta.code === 'fr' ? 'fr' : ''}">${escapeHtml(langMeta.code.toUpperCase())}</span>
+              <strong>${escapeHtml(lesson.title)}</strong>
+              <span class="clean-word-meta">${escapeHtml(page.label)}</span>
             </div>
             <div class="btn-row">
+              <button type="button" class="glass-pill-btn" id="br-fill-glosses-btn" title="Alle unterstrichenen Wörter dieser Seite live übersetzen">
+                ${SVG.sparkles} <span>${isManualFillBusy ? 'Übersetze…' : 'Glossen füllen (KI)'}</span>
+              </button>
               <button type="button" class="glass-icon-btn" id="br-prev-page" ${pageIdx <= 0 ? 'disabled' : ''}>‹</button>
               <span class="clean-word-meta">${pageIdx + 1} / ${lesson.pages.length}</span>
               <button type="button" class="glass-icon-btn" id="br-next-page" ${pageIdx >= lesson.pages.length - 1 ? 'disabled' : ''}>›</button>
@@ -954,46 +1588,39 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
           </div>
 
           <div class="br-hint-footer muted">
-            Tipp: Ein <strong>Klick</strong> auf unterstrichene Wörter öffnet die Karte · <strong>400 ms lang drücken</strong> auf jedes beliebige Wort erstellt sofort eine neue Live-Flashcard.
+            Tipp: Ein <strong>Klick</strong> auf unterstrichene Wörter übersetzt &amp; öffnet die Karte · <strong>400 ms lang drücken</strong> auf jedes beliebige Wort erstellt sofort eine Live-Flashcard.
           </div>
         </article>
 
         <!-- Saved Cards in This Lesson -->
         <div class="vocab-col-section">
           <div class="vocab-col-header">
-            <span class="vocab-col-title">Gespeicherte Buch-Karten (${Object.keys(lesson.cards || {}).length})</span>
+            <span class="vocab-col-title" id="br-saved-cards-title">Gespeicherte Buch-Karten (${Object.keys(lesson.cards || {}).length})</span>
             <span class="clean-word-meta">Bleiben bei PDF/LaTeX-Upgrades erhalten</span>
           </div>
-          <div class="clean-vocab-list">
-            ${
-              Object.values(lesson.cards || {}).length === 0
-                ? `<p class="muted" style="font-size:0.84rem;padding:0.4rem 0;">Halte ein beliebiges Wort im Text 400 ms gedrückt, um deine erste Buch-Karte zu erstellen.</p>`
-                : Object.values(lesson.cards || {})
-                    .map(
-                      (c) => `
-                  <div class="clean-word-row" style="padding:0.5rem 0.15rem;">
-                    <div class="clean-word-top">
-                      <div>
-                        <strong>${escapeHtml(c.word)}</strong>
-                        <span class="muted" style="font-size:0.84rem;"> · ${escapeHtml(c.translation)}</span>
-                      </div>
-                      <div class="clean-word-actions">
-                        <button type="button" class="glass-icon-btn br-card-loop-btn" data-key="${escapeHtml(normWord(c.word))}">${SVG.loop}<span>+ Loop</span></button>
-                      </div>
-                    </div>
-                  </div>
-                `
-                    )
-                    .join('')
-            }
-          </div>
+          <div class="clean-vocab-list" id="br-saved-cards-list"></div>
         </div>
 
         <div id="br-popover-layer"></div>
       </div>
     `;
 
-    // Wire toolbar controls
+    refreshSavedCardsSection(lesson);
+
+    // Run collision & edge-guard pass for zero-horizontal-shift interlinear glosses
+    const canvasEl = container.querySelector('#br-text-canvas');
+    if (canvasEl && store.glossMode === 2 && typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => layoutInterlinearGlosses(canvasEl));
+    }
+
+    // Automatically translate missing highlighted glosses in background when entering Interlinear mode
+    const pageKey = `${lesson.id}::${page.id}`;
+    if (store.glossMode === 2 && autoFillInFlightPageKey !== pageKey) {
+      autoFillInFlightPageKey = pageKey;
+      fillMissingGlossesForPage(lesson, page, { manualTrigger: false });
+    }
+
+    // Toolbar events
     container.querySelector('#br-toggle-add-btn')?.addEventListener('click', () => {
       showAddPanel = !showAddPanel;
       if (showAddPanel) showPromptPanel = false;
@@ -1008,18 +1635,34 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
       stopAudio();
       store.activeLessonId = e.target.value;
       store.activePageIdx = 0;
+      autoFillInFlightPageKey = '';
+      saveStore();
+      render(container);
+    });
+    container.querySelector('#br-active-lang-select')?.addEventListener('change', (e) => {
+      lesson.language = e.target.value;
+      saveStore();
+      render(container);
+    });
+    container.querySelector('#br-active-lang-custom')?.addEventListener('change', (e) => {
+      lesson.customLanguageName = e.target.value.trim();
       saveStore();
       render(container);
     });
     container.querySelector('#br-gloss-slider')?.addEventListener('input', (e) => {
       store.glossMode = Number(e.target.value);
+      autoFillInFlightPageKey = '';
       saveStore();
       render(container);
+    });
+    container.querySelector('#br-fill-glosses-btn')?.addEventListener('click', () => {
+      fillMissingGlossesForPage(lesson, page, { manualTrigger: true });
     });
     container.querySelector('#br-prev-page')?.addEventListener('click', () => {
       if (store.activePageIdx > 0) {
         stopAudio();
         store.activePageIdx--;
+        autoFillInFlightPageKey = '';
         saveStore();
         render(container);
       }
@@ -1028,6 +1671,7 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
       if (store.activePageIdx < lesson.pages.length - 1) {
         stopAudio();
         store.activePageIdx++;
+        autoFillInFlightPageKey = '';
         saveStore();
         render(container);
       }
@@ -1049,7 +1693,13 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
       }
     });
 
-    // Add / PDF Upload events
+    // Add / PDF Upload Drawer events
+    const newLangSel = container.querySelector('#br-new-lang');
+    const newLangCustom = container.querySelector('#br-new-lang-custom');
+    newLangSel?.addEventListener('change', () => {
+      newLangCustom?.classList.toggle('hidden', newLangSel.value !== 'custom');
+    });
+
     let pdfUpgradeMode = false;
     const pdfInput = container.querySelector('#br-pdf-file-input');
     container.querySelector('#br-upload-pdf-new-btn')?.addEventListener('click', () => {
@@ -1062,23 +1712,31 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
     });
     pdfInput?.addEventListener('change', async (e) => {
       const f = e.target.files?.[0];
-      if (f) await handlePdfUpload(f, { upgradeActive: pdfUpgradeMode });
+      if (f) {
+        await handlePdfUpload(f, {
+          upgradeActive: pdfUpgradeMode,
+          selectedLang: newLangSel?.value || lesson.language || 'en',
+          customLangName: newLangCustom?.value?.trim() || '',
+        });
+      }
       e.target.value = '';
     });
 
     container.querySelector('#br-save-new-lesson-btn')?.addEventListener('click', () => {
       const title = container.querySelector('#br-new-title')?.value?.trim() || `Buch-Lektion ${store.lessons.length + 1}`;
-      const lang = container.querySelector('#br-new-lang')?.value === 'fr' ? 'fr' : 'en';
+      const lang = newLangSel?.value || 'en';
+      const customName = lang === 'custom' ? newLangCustom?.value?.trim() || '' : '';
       const content = container.querySelector('#br-new-text')?.value?.trim() || '';
       if (!content) {
         showToast?.('Bitte Text oder LaTeX-Code einfügen.');
         return;
       }
-      const isLatex = /\\(overset|ruby|section|textbf|emph)\{/.test(content);
+      const isLatex = /\\(gloss|overset|ruby|section|textbf|emph)\{/.test(content);
       const nl = {
         id: `lesson_${Date.now()}`,
         title,
         language: lang,
+        customLanguageName: customName,
         format: isLatex ? 'latex' : 'text',
         updatedAt: new Date().toISOString(),
         pages: [{ id: `p1_${Date.now()}`, label: 'Seite 1', text: isLatex ? '' : content, latex: isLatex ? content : '' }],
@@ -1090,9 +1748,10 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
       store.activeLessonId = nl.id;
       store.activePageIdx = 0;
       showAddPanel = false;
+      autoFillInFlightPageKey = '';
       saveStore();
       render(container);
-      showToast?.(`Lektion „${title}“ gespeichert`);
+      showToast?.(`Lektion „${title}“ (${getLanguageMeta(lang, customName).label}) gespeichert`);
     });
 
     container.querySelector('#br-append-page-btn')?.addEventListener('click', () => {
@@ -1101,7 +1760,7 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
         showToast?.('Bitte Seiteninhalt einfügen.');
         return;
       }
-      const isLatex = /\\(overset|ruby|section|textbf|emph)\{/.test(content);
+      const isLatex = /\\(gloss|overset|ruby|section|textbf|emph)\{/.test(content);
       const nextNum = lesson.pages.length + 1;
       lesson.pages.push({
         id: `p${nextNum}_${Date.now()}`,
@@ -1111,19 +1770,47 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
       });
       store.activePageIdx = lesson.pages.length - 1;
       showAddPanel = false;
+      autoFillInFlightPageKey = '';
       saveStore();
       render(container);
       showToast?.(`Seite ${nextNum} hinzugefügt`);
     });
 
-    // Prompt & AI JSON re-import events
+    // Multi-Language KI-Prompt Drawer events
+    const pSrcSel = container.querySelector('#br-prompt-source-lang');
+    const pSrcCustom = container.querySelector('#br-prompt-source-custom');
+    const pTgtSel = container.querySelector('#br-prompt-target-lang');
+
+    pSrcSel?.addEventListener('change', () => {
+      lesson.language = pSrcSel.value;
+      pSrcCustom?.classList.toggle('hidden', pSrcSel.value !== 'custom');
+      saveStore();
+      render(container);
+    });
+    pSrcCustom?.addEventListener('change', () => {
+      lesson.customLanguageName = pSrcCustom.value.trim();
+      saveStore();
+    });
+    pTgtSel?.addEventListener('change', () => {
+      store.promptTargetLang = pTgtSel.value;
+      saveStore();
+    });
+
     container.querySelector('#br-copy-latex-prompt-btn')?.addEventListener('click', async () => {
-      const txt = buildAiPrompt('latex');
+      const txt = buildAiPrompt('latex', {
+        sourceLang: pSrcSel?.value || lesson.language,
+        sourceCustomName: pSrcCustom?.value ?? lesson.customLanguageName,
+        targetLang: pTgtSel?.value || store.promptTargetLang || 'de',
+      });
       await navigator.clipboard?.writeText(txt).catch(() => {});
-      showToast?.('LaTeX Zwischenzeilen-Prompt kopiert — einfach in ChatGPT/Gemini einfügen!');
+      showToast?.('Multi-Sprachen LaTeX-Prompt kopiert!');
     });
     container.querySelector('#br-copy-json-prompt-btn')?.addEventListener('click', async () => {
-      const txt = buildAiPrompt('json');
+      const txt = buildAiPrompt('json', {
+        sourceLang: pSrcSel?.value || lesson.language,
+        sourceCustomName: pSrcCustom?.value ?? lesson.customLanguageName,
+        targetLang: pTgtSel?.value || store.promptTargetLang || 'de',
+      });
       await navigator.clipboard?.writeText(txt).catch(() => {});
       showToast?.('Spezialwörter-JSON-Prompt kopiert!');
     });
@@ -1139,16 +1826,8 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
       }
     });
 
-    container.querySelectorAll('.br-card-loop-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const c = lesson.cards?.[btn.dataset.key];
-        if (c) onAddWordToLoop?.(c);
-      });
-    });
-
-    // Wire Click (underlined words) + 400ms Long-Press (ANY word in the text!)
-    const canvas = container.querySelector('#br-text-canvas');
-    if (canvas) {
+    // Click (underlined words) + 400ms Long-Press (ANY word in text!)
+    if (canvasEl) {
       let pressTimer = null;
       let longPressTriggered = false;
       let startX = 0;
@@ -1161,7 +1840,7 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
         }
       };
 
-      canvas.addEventListener('pointerdown', (e) => {
+      canvasEl.addEventListener('pointerdown', (e) => {
         const wordEl = e.target.closest?.('.br-word');
         if (!wordEl) return;
         longPressTriggered = false;
@@ -1169,7 +1848,7 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
         startY = e.clientY;
         cancelLongPress();
 
-        pressTimer = setTimeout(async () => {
+        pressTimer = setTimeout(() => {
           longPressTriggered = true;
           const surface = wordEl.dataset.word;
           const key = wordEl.dataset.key || normWord(surface);
@@ -1179,27 +1858,27 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
             lesson.manualUnderlines[page.id].push(key);
           }
           wordEl.classList.add('underlined');
+          wordEl.dataset.manual = '1';
           saveStore();
-          showToast?.(`Live-Karte wird für „${surface}“ erstellt…`);
-          await generateLiveFlashcard(surface, lesson, page.text || page.latex);
-          openPopoverForWord(wordEl, lesson, page);
+          // Open popover IMMEDIATELY with loading state + translate live with AI!
+          openPopoverForWord(wordEl, lesson, page, { forceAi: false });
         }, 400);
       });
 
-      canvas.addEventListener('pointermove', (e) => {
+      canvasEl.addEventListener('pointermove', (e) => {
         if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) cancelLongPress();
       });
-      canvas.addEventListener('pointerup', cancelLongPress);
-      canvas.addEventListener('pointercancel', cancelLongPress);
+      canvasEl.addEventListener('pointerup', cancelLongPress);
+      canvasEl.addEventListener('pointercancel', cancelLongPress);
 
-      canvas.addEventListener('click', (e) => {
+      canvasEl.addEventListener('click', (e) => {
         if (longPressTriggered) {
           longPressTriggered = false;
           return;
         }
         const wordEl = e.target.closest?.('.br-word.underlined');
         if (wordEl) {
-          openPopoverForWord(wordEl, lesson, page);
+          openPopoverForWord(wordEl, lesson, page, { forceAi: false });
         }
       });
     }
@@ -1217,10 +1896,16 @@ ${textSample || '[Hier dein Buchfoto anhängen oder Text einfügen]'}
     render,
     stop: stopAudio,
     getAllBookCards,
+    buildAiPrompt,
+    lookupWordLocal: (surface, lang = 'en') => lookupLocalDictionary(surface, lang, buildDictionaryIndex(lang)),
+    renderPageHtmlForTest: (text, lessonOverride = null) => {
+      const l = lessonOverride || getActiveLesson();
+      const page = l?.pages?.[0] || { id: 'p_test', text, latex: '' };
+      return renderPlainTextToInteractiveHtml(text, l, page.id);
+    },
     getSnapshot: () => store,
     loadSnapshot: (snap) => {
       if (snap && Array.isArray(snap.lessons) && snap.lessons.length) {
-        // Non-destructive merge by lesson ID
         const existingMap = new Map(store.lessons.map((l) => [l.id, l]));
         for (const inc of snap.lessons) {
           const prev = existingMap.get(inc.id);

@@ -11,7 +11,7 @@
  *    - Lädt die App sauber neu und stellt den Lernstand sofort wieder her!
  */
 
-export const APP_VERSION = 'v2.3.0';
+export const APP_VERSION = 'v2.3.1';
 const AUTO_MIGRATION_KEY = 'vocabeln_pending_update_migration_v1';
 
 function escapeHtml(str) {
