@@ -580,6 +580,22 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) {
             }
         }
+
+        @JavascriptInterface
+        public void syncStreakState(int streakDays, boolean completedToday, int remainingCards) {
+            try {
+                String today = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date());
+                SharedPreferences prefs = getSharedPreferences(StreakWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
+                prefs.edit()
+                        .putInt(StreakWidgetProvider.KEY_STREAK_DAYS, Math.max(0, streakDays))
+                        .putBoolean(StreakWidgetProvider.KEY_COMPLETED_TODAY, completedToday)
+                        .putInt(StreakWidgetProvider.KEY_REMAINING_CARDS, Math.max(0, remainingCards))
+                        .putString(StreakWidgetProvider.KEY_SYNC_DATE, today)
+                        .apply();
+                StreakWidgetProvider.updateAllWidgets(MainActivity.this);
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     /**

@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">Vocabeln V2</string>
     <string name="widget_description">Zeigt deine nächste Daily-Loop-Vokabel, deinen Streak und startet Loop oder Podcast direkt vom Startbildschirm.</string>
+    <string name="streak_widget_description">Kompakte 1×1-Streak-Kachel mit automatischer Tages- &amp; Abend-Erinnerung.</string>
 </resources>

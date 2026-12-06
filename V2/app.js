@@ -1065,6 +1065,17 @@ function renderHeaderStats() {
   if (streakChipEl) {
     streakChipEl.title = `Lernserie: ${streakCount} Tag(e) · Heute ${reviewedToday} bearbeitet (Klick für Statistik)`;
   }
+  if (typeof window !== 'undefined' && window.AndroidWidget && typeof window.AndroidWidget.syncStreakState === 'function') {
+    try {
+      const loopStats = typeof dailyLoopController !== 'undefined' ? dailyLoopController.getStats() : null;
+      const effectiveStreak = Math.max(streakCount, Number(loopStats?.streakCount || 0));
+      const remainingCards = loopPill && !loopPill.classList.contains('hidden') ? Number(loopPill.textContent || 0) || 0 : 0;
+      const completedToday = Boolean(loopStats?.closedToday) || (reviewedToday >= (state.settings.dailyLimit || 10));
+      window.AndroidWidget.syncStreakState(effectiveStreak, completedToday, remainingCards);
+    } catch {
+      // ignore bridge errors
+    }
+  }
 
   // Active 5-tab state + sub-navigation mapping
   const mainTab = resolveMainTab(ui.activeTab, ui.dailyEngineMode);

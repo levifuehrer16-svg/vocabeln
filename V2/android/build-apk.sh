@@ -105,6 +105,7 @@ javac \
   -d "${BUILD_DIR}/classes" \
   "${BUILD_DIR}/gen/com/vocabeln/app/R.java" \
   "${SCRIPT_DIR}/src/com/vocabeln/app/VocabelnWidgetProvider.java" \
+  "${SCRIPT_DIR}/src/com/vocabeln/app/StreakWidgetProvider.java" \
   "${SCRIPT_DIR}/src/com/vocabeln/app/MainActivity.java"
 
 # 6. Convert Java bytecode to Dalvik Executable (classes.dex)

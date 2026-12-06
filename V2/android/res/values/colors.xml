@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="qs_widget_bg">#FAF9F6</color>
+    <color name="qs_widget_text_primary">#18181B</color>
+    <color name="qs_widget_text_muted">#52525B</color>
+    <color name="qs_widget_border">#E4E2DC</color>
+    <color name="qs_widget_green">#1F6F50</color>
+    <color name="qs_widget_amber">#9A5B13</color>
+    <color name="qs_widget_crimson">#A63232</color>
+</resources>
