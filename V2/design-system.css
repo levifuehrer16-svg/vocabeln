@@ -1127,6 +1127,48 @@
       padding-top: 104px;
     }
   }
+
+  .streak-chip.is-secured {
+    border-color: var(--status-success);
+    color: var(--status-success);
+  }
+
+  .streak-status-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .streak-chip.is-secured .streak-status-label {
+    color: var(--status-success);
+  }
+
+  @media (max-width: 480px) {
+    .streak-status-label {
+      display: none;
+    }
+  }
+
+  .dl-streak-banner {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    padding: 4px 10px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .dl-streak-banner.is-secured {
+    border-color: var(--status-success);
+    background: var(--bg-surface);
+    color: var(--status-success);
+  }
 }
 
 @layer overrides {

@@ -24,7 +24,7 @@ import java.util.Locale;
  * Keeps VocabelnWidgetProvider untouched.
  */
 public class StreakWidgetProvider extends AppWidgetProvider {
-    public static final String PREFS_NAME = "vocabeln_streak_widget_prefs";
+    public static final String PREFS_NAME = VocabelnWidgetProvider.PREFS_NAME;
     public static final String KEY_STREAK_DAYS = "streak_days";
     public static final String KEY_COMPLETED_TODAY = "completed_today";
     public static final String KEY_REMAINING_CARDS = "remaining_cards";
@@ -133,9 +133,11 @@ public class StreakWidgetProvider extends AppWidgetProvider {
 
         boolean isNightMode = (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        int normalPrimary = isNightMode ? 0xFFF4F3EF : 0xFF18181B;
-        int normalMuted = isNightMode ? 0xFFB4B4BC : 0xFF52525B;
-        int hairlineColor = isNightMode ? 0xFF2E2E35 : 0xFFE4E2DC;
+        int normalPrimary = isNightMode ? 0xFFFFFFFF : 0xFF18181B;
+        int normalMuted = isNightMode ? 0xFFD4D4DC : 0xFF52525B;
+        int hairlineColor = isNightMode ? 0xFF3A3A42 : 0xFFD6D3CC;
+        int greenAccent = isNightMode ? 0xFF58B98D : 0xFF2E8B57;
+        int amberAccent = isNightMode ? 0xFFD9822B : 0xFF9A5B13;
 
         int bgRes;
         int barColor;
@@ -147,14 +149,15 @@ public class StreakWidgetProvider extends AppWidgetProvider {
 
         if (completedToday) {
             bgRes = R.drawable.streak_bg_done;
-            barColor = 0xFF1F6F50;
+            barColor = 0xFF2E8B57;
             subCode = "✓";
-            subColor = 0xFF1F6F50;
-            expandedText = "Tage · Gesichert";
+            subColor = greenAccent;
+            expColor = greenAccent;
+            expandedText = "Tage · ✓ Gesichert";
         } else if (minutesOfDay >= 21 * 60 + 30) {
             // Spätabend-Alarm (ab 21:30)
             bgRes = R.drawable.streak_bg_crimson;
-            barColor = 0x55FFFFFF;
+            barColor = 0x66FFFFFF;
             numColor = 0xFFFFFFFF;
             subColor = 0xFFFFFFFF;
             expColor = 0xFFFCE8E8;
@@ -163,8 +166,9 @@ public class StreakWidgetProvider extends AppWidgetProvider {
         } else if (minutesOfDay >= 18 * 60) {
             // Abend-FOMO (18:00 - 21:29)
             bgRes = R.drawable.streak_bg_amber;
-            barColor = 0xFF9A5B13;
-            subColor = 0xFF9A5B13;
+            barColor = amberAccent;
+            subColor = amberAccent;
+            expColor = amberAccent;
             subCode = ceilHours + "h";
             expandedText = "Tage · Noch " + remHours + "h " + remMins + "m";
         } else {
@@ -187,7 +191,9 @@ public class StreakWidgetProvider extends AppWidgetProvider {
 
         Bundle opts = mgr.getAppWidgetOptions(appWidgetId);
         int minW = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) : 0;
-        views.setViewVisibility(R.id.streak_expanded_text, minW >= 110 ? View.VISIBLE : View.GONE);
+        boolean isWide = minW >= 110;
+        views.setViewVisibility(R.id.streak_expanded_text, isWide ? View.VISIBLE : View.GONE);
+        views.setViewVisibility(R.id.streak_sub_code, isWide ? View.GONE : View.VISIBLE);
 
         Intent launch = new Intent(context, MainActivity.class);
         launch.setAction("com.vocabeln.app.OPEN_TODAY");

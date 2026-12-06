@@ -15,8 +15,8 @@
         android:layout_weight="1"
         android:gravity="center"
         android:orientation="vertical"
-        android:paddingLeft="4dp"
-        android:paddingRight="4dp"
+        android:paddingLeft="6dp"
+        android:paddingRight="6dp"
         android:paddingTop="2dp">
 
         <LinearLayout
@@ -34,20 +34,21 @@
                 android:maxLines="1"
                 android:text="0"
                 android:textColor="@color/qs_widget_text_primary"
-                android:textSize="22sp"
+                android:textSize="26sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/streak_expanded_text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="8dp"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif"
                 android:maxLines="1"
                 android:text="Tage · Offen"
                 android:textColor="@color/qs_widget_text_muted"
-                android:textSize="12sp"
+                android:textSize="13sp"
+                android:textStyle="bold"
                 android:visibility="gone" />
         </LinearLayout>
 
@@ -55,19 +56,20 @@
             android:id="@+id/streak_sub_code"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
+            android:layout_marginTop="2dp"
             android:fontFamily="monospace"
             android:includeFontPadding="false"
             android:maxLines="1"
             android:text="10"
             android:textColor="@color/qs_widget_text_muted"
-            android:textSize="11sp" />
+            android:textSize="12sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <ImageView
         android:id="@+id/streak_bottom_bar"
         android:layout_width="match_parent"
-        android:layout_height="2dp"
+        android:layout_height="3dp"
         android:contentDescription="@null"
         android:src="@android:color/white" />
 </LinearLayout>

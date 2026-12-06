@@ -585,6 +585,33 @@ function bumpStreak() {
   state.streak = { count, lastActiveDate: today, reviewedToday, todayDate: today };
 }
 
+function getUnifiedStreakSnapshot() {
+  const today = getTodayKey();
+  const appStreak = Number(state.streak?.count || 0);
+  const loopStats = typeof dailyLoopController !== 'undefined' ? dailyLoopController.getStats() : null;
+  const loopStreak = Number(loopStats?.streakCount || 0);
+  const streakDays = Math.max(appStreak, loopStreak);
+  const reviewedToday = state.streak?.todayDate === today ? Number(state.streak?.reviewedToday || 0) : 0;
+  const doneInLoop = Number(loopStats?.doneToday || 0);
+  const completedToday =
+    reviewedToday >= 1 ||
+    doneInLoop >= 1 ||
+    Boolean(loopStats?.closedToday) ||
+    state.streak?.lastActiveDate === today;
+  const loopRemaining = Number(loopStats?.remainingToday || 0);
+  const deckFallback = Array.isArray(state.dailyDeck?.queue) ? state.dailyDeck.queue.length : 0;
+  const remainingCards = loopRemaining > 0 ? loopRemaining : deckFallback;
+  const cardsNeededForStreak = completedToday ? 0 : Math.max(1, remainingCards > 0 ? 1 : 1);
+  return {
+    streakDays,
+    completedToday,
+    remainingCards,
+    cardsNeededForStreak,
+    reviewedToday,
+    doneInLoop,
+  };
+}
+
 let toastTimer = null;
 function showToast(message) {
   const el = document.getElementById('app-toast');
@@ -1057,21 +1084,25 @@ function renderHeaderStats() {
     loopPill.classList.toggle('hidden', dueToday <= 0);
     loopPill.textContent = dueToday > 99 ? '99+' : String(dueToday);
   }
-  const reviewedToday =
-    state.streak.todayDate === getTodayKey() ? state.streak.reviewedToday || 0 : 0;
-  const streakCount = state.streak.count || 0;
+  const unified = getUnifiedStreakSnapshot();
+  const streakCount = unified.streakDays;
   const streakChipEl = document.getElementById('streak-chip');
   document.getElementById('streak-count').textContent = `${streakCount} ${streakCount === 1 ? 'Tag' : 'Tage'}`;
+  const streakStatusEl = document.getElementById('streak-status-label');
+  if (streakStatusEl) {
+    streakStatusEl.textContent = unified.completedToday
+      ? '· Heute gesichert ✓'
+      : `· Noch ${unified.cardsNeededForStreak} ${unified.cardsNeededForStreak === 1 ? 'Karte' : 'Karten'}`;
+  }
   if (streakChipEl) {
-    streakChipEl.title = `Lernserie: ${streakCount} Tag(e) · Heute ${reviewedToday} bearbeitet (Klick für Statistik)`;
+    streakChipEl.classList.toggle('is-secured', unified.completedToday);
+    streakChipEl.title = unified.completedToday
+      ? `Heute gesichert ✓ (${streakCount} ${streakCount === 1 ? 'Tag' : 'Tage'})`
+      : `Noch ${unified.cardsNeededForStreak} ${unified.cardsNeededForStreak === 1 ? 'Karte' : 'Karten'} bis Streak-Sicherung`;
   }
   if (typeof window !== 'undefined' && window.AndroidWidget && typeof window.AndroidWidget.syncStreakState === 'function') {
     try {
-      const loopStats = typeof dailyLoopController !== 'undefined' ? dailyLoopController.getStats() : null;
-      const effectiveStreak = Math.max(streakCount, Number(loopStats?.streakCount || 0));
-      const remainingCards = loopPill && !loopPill.classList.contains('hidden') ? Number(loopPill.textContent || 0) || 0 : 0;
-      const completedToday = Boolean(loopStats?.closedToday) || (reviewedToday >= (state.settings.dailyLimit || 10));
-      window.AndroidWidget.syncStreakState(effectiveStreak, completedToday, remainingCards);
+      window.AndroidWidget.syncStreakState(streakCount, unified.completedToday, unified.remainingCards);
     } catch {
       // ignore bridge errors
     }
@@ -3617,6 +3648,11 @@ const dailyLoopController = createDailyLoopController({
   },
   onAutoSaveBackup: (opts) => backupSyncController.saveLearningState(opts),
   showToast,
+  getUnifiedStreak: getUnifiedStreakSnapshot,
+  onCardReviewed: () => {
+    recordStreakActivity();
+    persistState();
+  },
   onStateChanged: () => renderHeaderStats(),
 });
 

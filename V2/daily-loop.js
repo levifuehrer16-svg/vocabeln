@@ -69,6 +69,8 @@ export function createDailyLoopController({
   onGoToWordList,
   onAutoSaveBackup,
   showToast,
+  getUnifiedStreak,
+  onCardReviewed,
   onStateChanged,
 }) {
   let store = loadStore();
@@ -388,6 +390,7 @@ export function createDailyLoopController({
       }
     }
 
+    onCardReviewed?.();
     saveStore();
     if (hostEl) render(hostEl);
   }
@@ -414,7 +417,8 @@ export function createDailyLoopController({
       }
       saveStore();
       onAutoSaveBackup?.({ silent: true, reason: 'daily_loop_closed' });
-      showToast?.(`Tages-Loop geschlossen · Serie: ${store.loopStreak.count} Tage`);
+      const streakShown = getUnifiedStreak?.()?.streakDays ?? store.loopStreak.count;
+      showToast?.(`Tages-Loop geschlossen · Serie: ${streakShown} ${streakShown === 1 ? 'Tag' : 'Tage'}`);
     }
     if (hostEl) render(hostEl);
   }
@@ -426,7 +430,7 @@ export function createDailyLoopController({
   }
 
   function syncSamsungWidget() {
-    if (typeof window === 'undefined' || !window.AndroidWidget || typeof window.AndroidWidget.updateWidget !== 'function') {
+    if (typeof window === 'undefined' || !window.AndroidWidget) {
       return;
     }
     try {
@@ -436,7 +440,10 @@ export function createDailyLoopController({
       const activeItem = (nextId && map.get(nextId)) || todayItems[0] || (getFrenchVocab?.() || [])[0] || (getAllVocab?.() || [])[0];
       const totalToday = store.session.doneIds.length + store.session.queueIds.length;
       const doneToday = store.session.doneIds.length;
-      const streak = store.loopStreak?.count || 0;
+      const unified = getUnifiedStreak?.();
+      const streak = unified ? unified.streakDays : (store.loopStreak?.count || 0);
+      const completedToday = unified ? unified.completedToday : (doneToday >= 1 || Boolean(store.session.closed));
+      const remainingCards = unified ? unified.remainingCards : store.session.queueIds.length;
 
       const statusText = store.session.closed
         ? `Loop fertig (${doneToday}/${totalToday}) · ${streak}T Serie`
@@ -448,12 +455,17 @@ export function createDailyLoopController({
         .slice(0, 15)
         .map((w) => ({ word: w.word, translation: w.translation }));
 
-      window.AndroidWidget.updateWidget(
-        activeItem ? activeItem.word : 'Vocabeln V2',
-        activeItem ? activeItem.translation : 'Tippe für deinen Daily Loop',
-        statusText,
-        JSON.stringify(widgetQueue)
-      );
+      if (typeof window.AndroidWidget.updateWidget === 'function') {
+        window.AndroidWidget.updateWidget(
+          activeItem ? activeItem.word : 'Vocabeln V2',
+          activeItem ? activeItem.translation : 'Tippe für deinen Daily Loop',
+          statusText,
+          JSON.stringify(widgetQueue)
+        );
+      }
+      if (typeof window.AndroidWidget.syncStreakState === 'function') {
+        window.AndroidWidget.syncStreakState(streak, completedToday, remainingCards);
+      }
     } catch {
       // ignore bridge errors
     }
@@ -483,6 +495,11 @@ export function createDailyLoopController({
     const currentId = store.session.queueIds[0] || null;
     const currentItem = currentId ? map.get(currentId) : null;
 
+    const unified = getUnifiedStreak?.();
+    const displayStreak = unified ? unified.streakDays : (store.loopStreak.count || 0);
+    const securedToday = unified ? unified.completedToday : (doneCount >= 1 || Boolean(store.session.closed));
+    const neededCards = unified ? unified.cardsNeededForStreak : (securedToday ? 0 : 1);
+
     container.innerHTML = `
       <div class="dl-shell">
         <div class="manager-clean-head">
@@ -490,8 +507,15 @@ export function createDailyLoopController({
             <div>
               <h1 style="margin:0;">Tagesrunde</h1>
               <p class="muted" style="margin:0.2rem 0 0;">
-                Deine persönlich ausgewählten Wörter (EN &amp; FR) · ${doneCount}/${totalSession} heute · Serie ${store.loopStreak.count} ${store.loopStreak.count === 1 ? 'Tag' : 'Tage'}
+                Deine persönlich ausgewählten Wörter (EN &amp; FR) · ${doneCount}/${totalSession} heute · Serie ${displayStreak} ${displayStreak === 1 ? 'Tag' : 'Tage'}
               </p>
+              <div id="dl-streak-status-banner" class="dl-streak-banner ${securedToday ? 'is-secured' : ''}">
+                ${
+                  securedToday
+                    ? `Heute gesichert ✓ (${displayStreak} ${displayStreak === 1 ? 'Tag' : 'Tage'})`
+                    : `Noch ${neededCards} ${neededCards === 1 ? 'Karte' : 'Karten'} bis Streak-Sicherung`
+                }
+              </div>
             </div>
             <div class="btn-row">
               <button type="button" class="glass-pill-btn" id="dl-open-wordlist-btn">
