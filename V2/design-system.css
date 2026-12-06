@@ -1169,6 +1169,101 @@
     background: var(--bg-surface);
     color: var(--status-success);
   }
+
+  /* ---- FSRS-6 4-Rating Bar & Leech Banner (Quiet Scholar, zero !important) ---- */
+  .srs-bar {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  @media (max-width: 480px) {
+    .srs-bar {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .srs-btn {
+    min-height: 48px;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    box-shadow: none;
+    padding: 10px 8px;
+  }
+
+  .srs-btn small {
+    color: var(--text-muted);
+  }
+
+  .srs-btn.again {
+    border-color: var(--status-danger);
+  }
+
+  .srs-btn.again strong {
+    color: var(--status-danger);
+  }
+
+  .srs-btn.again:hover {
+    background: var(--bg-subtle);
+    border-color: var(--status-danger);
+  }
+
+  .srs-btn.hard {
+    border-color: var(--status-warning);
+  }
+
+  .srs-btn.hard strong {
+    color: var(--status-warning);
+  }
+
+  .srs-btn.hard:hover {
+    background: var(--bg-subtle);
+    border-color: var(--status-warning);
+  }
+
+  .srs-btn.good {
+    border-color: var(--accent-primary);
+  }
+
+  .srs-btn.good strong {
+    color: var(--accent-primary);
+  }
+
+  .srs-btn.good:hover {
+    background: var(--bg-subtle);
+    border-color: var(--accent-primary);
+  }
+
+  .srs-btn.perfect {
+    background: var(--status-success);
+    border-color: var(--status-success);
+    color: var(--on-accent);
+  }
+
+  .srs-btn.perfect strong,
+  .srs-btn.perfect small {
+    color: var(--on-accent);
+  }
+
+  .srs-btn.perfect kbd {
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    border-color: var(--border-hairline);
+  }
+
+  .leech-warning-banner {
+    margin: 12px 0;
+    padding: 10px 14px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--status-warning);
+    background: var(--bg-subtle);
+    color: var(--status-warning);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
 }
 
 @layer overrides {

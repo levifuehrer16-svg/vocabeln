@@ -62,6 +62,8 @@ WEB_FILES=(
   "folder-tree.js"
   "french-abitur-data.js"
   "french-grammar.js"
+  "fsrs-config.json"
+  "fsrs-scheduler.js"
   "gemini-client.js"
   "manifest.webmanifest"
   "sw.js"
@@ -77,6 +79,9 @@ for f in "${WEB_FILES[@]}"; do
 done
 cp -r "${V2_DIR}/data" "${ASSETS_WWW}/data"
 cp -r "${V2_DIR}/icons" "${ASSETS_WWW}/icons"
+if [[ -d "${V2_DIR}/vendor" ]]; then
+  cp -r "${V2_DIR}/vendor" "${ASSETS_WWW}/vendor"
+fi
 
 # 3. Compile Android resources with aapt2
 echo "[2/7] Compiling Android resources (incl. Samsung Widget layouts)..."

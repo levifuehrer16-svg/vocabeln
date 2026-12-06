@@ -22,6 +22,8 @@ function progressEntryScore(entry) {
   if (!entry || typeof entry !== 'object') return 0;
   const ts = Math.max(
     toTs(entry.lastReviewedAt),
+    toTs(entry.lastReviewed),
+    toTs(entry.fsrs?.last_review),
     toTs(entry.updatedAt),
     toTs(entry.reviewedAt),
     toTs(entry.lastSeenAt)

@@ -1,10 +1,13 @@
-const CACHE_NAME = 'oxford5000-hig-pwa-v12';
+const CACHE_NAME = 'oxford5000-hig-pwa-v13';
 const APP_SHELL = [
   './',
   './index.html',
   './style.css',
   './design-system.css',
   './app.js',
+  './vendor/ts-fsrs.js',
+  './fsrs-scheduler.js',
+  './fsrs-config.json',
   './folder-tree.js',
   './gemini-client.js',
   './ai-router.js',

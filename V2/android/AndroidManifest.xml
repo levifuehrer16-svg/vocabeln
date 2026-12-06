@@ -58,14 +58,13 @@
                 android:resource="@xml/vocabeln_widget_info" />
         </receiver>
 
-        <!-- Separates 1×1 Ultra-Mini Streak-Widget (Quiet Scholar FOMO) -->
+        <!-- Schlichtes Streak-Widget (Gesichert / Abend-FOMO) -->
         <receiver
             android:name=".StreakWidgetProvider"
             android:exported="true"
-            android:label="Vocabeln Streak (1×1)">
+            android:label="@string/streak_widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.vocabeln.app.STREAK_FOMO_TICK" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

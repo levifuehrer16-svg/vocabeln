@@ -577,24 +577,29 @@ public class MainActivity extends Activity {
                         .putInt(VocabelnWidgetProvider.KEY_WORD_INDEX, 0)
                         .apply();
                 VocabelnWidgetProvider.updateAllWidgets(MainActivity.this);
+                StreakWidgetProvider.updateAllWidgets(MainActivity.this);
+            } catch (Exception ignored) {
+            }
+        }
+
+        @JavascriptInterface
+        public void updateStreakWidget(int streak, boolean securedToday, String securedDate) {
+            try {
+                SharedPreferences prefs = getSharedPreferences(VocabelnWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
+                prefs.edit()
+                        .putInt(StreakWidgetProvider.KEY_STREAK_COUNT, Math.max(0, streak))
+                        .putBoolean(StreakWidgetProvider.KEY_STREAK_SECURED, securedToday)
+                        .putString(StreakWidgetProvider.KEY_STREAK_SECURED_DATE, securedDate != null ? securedDate : "")
+                        .apply();
+                StreakWidgetProvider.updateAllWidgets(MainActivity.this);
             } catch (Exception ignored) {
             }
         }
 
         @JavascriptInterface
         public void syncStreakState(int streakDays, boolean completedToday, int remainingCards) {
-            try {
-                String today = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date());
-                SharedPreferences prefs = getSharedPreferences(StreakWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
-                prefs.edit()
-                        .putInt(StreakWidgetProvider.KEY_STREAK_DAYS, Math.max(0, streakDays))
-                        .putBoolean(StreakWidgetProvider.KEY_COMPLETED_TODAY, completedToday)
-                        .putInt(StreakWidgetProvider.KEY_REMAINING_CARDS, Math.max(0, remainingCards))
-                        .putString(StreakWidgetProvider.KEY_SYNC_DATE, today)
-                        .apply();
-                StreakWidgetProvider.updateAllWidgets(MainActivity.this);
-            } catch (Exception ignored) {
-            }
+            String today = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date());
+            updateStreakWidget(streakDays, completedToday, completedToday ? today : "");
         }
     }
 

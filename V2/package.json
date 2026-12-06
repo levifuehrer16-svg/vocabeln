@@ -1,0 +1,10 @@
+{
+  "name": "vocabeln-v2",
+  "version": "2.4.0",
+  "description": "Vocabeln V2 — Quiet Scholar Editorial PWA & Android App with FSRS-6",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "simulate": "node tests/simulate-1000.js"
+  }
+}
