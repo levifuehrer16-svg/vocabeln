@@ -55,5 +55,18 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/vocabeln_widget_info" />
         </receiver>
+
+        <!-- Schlichtes Streak-Widget (Gesichert / Abend-FOMO) -->
+        <receiver
+            android:name=".StreakWidgetProvider"
+            android:exported="true"
+            android:label="@string/streak_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/streak_widget_info" />
+        </receiver>
     </application>
 </manifest>

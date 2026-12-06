@@ -56,6 +56,8 @@ WEB_FILES=(
   "folder-tree.js"
   "french-abitur-data.js"
   "french-grammar.js"
+  "fsrs-config.json"
+  "fsrs-scheduler.js"
   "manifest.webmanifest"
   "sw.js"
   "vocab-podcast.js"
@@ -68,6 +70,9 @@ for f in "${WEB_FILES[@]}"; do
 done
 cp -r "${V2_DIR}/data" "${ASSETS_WWW}/data"
 cp -r "${V2_DIR}/icons" "${ASSETS_WWW}/icons"
+if [[ -d "${V2_DIR}/vendor" ]]; then
+  cp -r "${V2_DIR}/vendor" "${ASSETS_WWW}/vendor"
+fi
 
 # 3. Compile Android resources with aapt2
 echo "[2/7] Compiling Android resources (incl. Samsung Widget layouts)..."
@@ -87,8 +92,8 @@ echo "[3/7] Linking resources and bundling assets..."
   -o "${BUILD_DIR}/unaligned.apk" \
   "${BUILD_DIR}/compiled_res/res.zip"
 
-# 5. Compile Java sources (MainActivity + Samsung Widget Provider)
-echo "[4/7] Compiling MainActivity.java & VocabelnWidgetProvider.java..."
+# 5. Compile Java sources (MainActivity + Samsung Widget Providers)
+echo "[4/7] Compiling MainActivity.java & WidgetProviders..."
 javac \
   --release 11 \
   -Xlint:all \
@@ -96,6 +101,7 @@ javac \
   -d "${BUILD_DIR}/classes" \
   "${BUILD_DIR}/gen/com/vocabeln/app/R.java" \
   "${SCRIPT_DIR}/src/com/vocabeln/app/VocabelnWidgetProvider.java" \
+  "${SCRIPT_DIR}/src/com/vocabeln/app/StreakWidgetProvider.java" \
   "${SCRIPT_DIR}/src/com/vocabeln/app/MainActivity.java"
 
 # 6. Convert Java bytecode to Dalvik Executable (classes.dex)

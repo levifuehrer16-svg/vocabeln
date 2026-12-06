@@ -440,6 +440,12 @@ export function createDailyLoopController({
         statusText,
         JSON.stringify(widgetQueue)
       );
+
+      if (typeof window.AndroidWidget.updateStreakWidget === 'function') {
+        const todayKey = getTodayKey();
+        const securedToday = Boolean(store.session.closed) || store.loopStreak?.lastDate === todayKey;
+        window.AndroidWidget.updateStreakWidget(streak, securedToday, securedToday ? todayKey : '');
+      }
     } catch {
       // ignore bridge errors
     }
