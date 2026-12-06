@@ -341,6 +341,9 @@ function persistState() {
     delete cleanState._legacyFolders;
     delete cleanState.folders;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanState));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('vocabeln:state-changed'));
+    }
   } catch {
     // ignore quota errors gracefully
   }

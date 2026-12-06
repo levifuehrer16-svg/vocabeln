@@ -868,7 +868,7 @@
               </button>
               <input type="file" id="import-progress-file" accept=".json,application/json" class="hidden" />
               <button type="button" class="btn btn-secondary btn-sm" id="quick-share-open-btn">
-                Geräte in der Nähe (Quick-Share)
+                Geräte verknüpfen (Quick-Share)
               </button>
               <button type="button" class="btn btn-secondary btn-sm" id="clear-img-cache-btn">
                 Bild-Cache leeren
@@ -1078,16 +1078,24 @@
 
     <!-- ==================== MODAL: QUICK-SHARE (DIREKT-AUSTAUSCH IM WLAN / HOTSPOT) ==================== -->
     <div class="modal-backdrop hidden" id="quick-share-modal" role="dialog" aria-modal="true" aria-labelledby="quick-share-title">
-      <div class="modal-card" style="max-width:480px;">
+      <div class="modal-card" style="max-width:500px;">
         <div class="modal-header">
           <div>
-            <h2 id="quick-share-title">Direkt-Austausch (Quick-Share)</h2>
+            <h2 id="quick-share-title">Geräte verknüpfen &amp; Abgleich</h2>
             <p class="muted" id="qs-status-line">Suche nach offenen Vocabeln-Geräten im selben WLAN oder Hotspot…</p>
           </div>
           <button type="button" class="icon-btn" id="close-quick-share-btn" aria-label="Schließen">×</button>
         </div>
         <div class="modal-body">
-          <div id="qs-peer-list" class="clean-vocab-list"></div>
+          <div class="settings-section" style="margin-top:0;">
+            <h3>Geräte in der Nähe</h3>
+            <div id="qs-peer-list" class="clean-vocab-list"></div>
+          </div>
+          <div class="settings-section" style="margin-bottom:0;">
+            <h3>Verknüpfte Geräte (automatischer Abgleich)</h3>
+            <p class="muted" style="margin:0 0 8px;">Verknüpfte Geräte gleichen Lernstände automatisch im Hintergrund ab und führen beide zusammen, ohne etwas zu überschreiben.</p>
+            <div id="qs-paired-list" class="clean-vocab-list"></div>
+          </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary btn-sm" id="qs-refresh-btn">Neu suchen</button>
@@ -1098,7 +1106,7 @@
 
     <!-- ==================== MODAL: QUICK-SHARE EMPFANG BESTÄTIGEN ==================== -->
     <div class="modal-backdrop hidden" id="quick-share-receive-modal" role="dialog" aria-modal="true" aria-labelledby="qs-receive-title">
-      <div class="modal-card" style="max-width:440px;">
+      <div class="modal-card" style="max-width:460px;">
         <div class="modal-header">
           <div>
             <h2 id="qs-receive-title">Lernstand empfangen</h2>
@@ -1107,10 +1115,12 @@
         </div>
         <div class="modal-body">
           <p id="qs-incoming-summary" style="margin:0;"></p>
+          <p class="muted" style="margin:10px 0 0;font-size:13px;">Beide Lernstände werden intelligent zusammengeführt — nichts geht verloren.</p>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" id="qs-decline-btn">Ablehnen</button>
-          <button type="button" class="btn btn-primary" id="qs-accept-btn">Übernehmen</button>
+          <button type="button" class="btn btn-secondary" id="qs-accept-btn">Nur einmal übernehmen</button>
+          <button type="button" class="btn btn-primary" id="qs-accept-pair-btn">Übernehmen &amp; verknüpfen</button>
         </div>
       </div>
     </div>
