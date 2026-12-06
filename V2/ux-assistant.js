@@ -498,7 +498,7 @@ Wenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stell
           <div class="clean-word-meta" id="ux-chat-context-badge">Kontext: ${escapeHtml(activeContext.title)}</div>
         </div>
         <div style="display:flex;gap:0.35rem;align-items:center;">
-          <button type="button" class="glass-icon-btn" id="ux-chat-shot-btn" title="Screenshot des aktuellen Inhalts aufnehmen">📸</button>
+          <button type="button" class="glass-icon-btn" id="ux-chat-shot-btn" title="Screenshot des aktuellen Inhalts aufnehmen" aria-label="Screenshot aufnehmen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
           <button type="button" class="glass-icon-btn" id="ux-chat-close-btn">✕</button>
         </div>
       </div>
@@ -541,7 +541,7 @@ Wenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stell
         <button type="button" class="ux-quick-chip" data-q="Nenne die 5 wichtigsten schwierigen Vokabeln aus diesem Bild.">Vokabeln</button>
       </div>
       <form class="ux-chat-form" id="ux-chat-form">
-        <button type="button" class="glass-icon-btn" id="ux-chat-mic-btn" title="Frage einsprechen">🎙️</button>
+        <button type="button" class="glass-icon-btn" id="ux-chat-mic-btn" title="Frage einsprechen" aria-label="Frage einsprechen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg></button>
         <input type="text" id="ux-chat-input" placeholder="Frage zum Bild / zur Stelle…" autocomplete="off" />
         <button type="submit" class="btn btn-primary btn-sm" ${isSending ? 'disabled' : ''}>Senden</button>
       </form>

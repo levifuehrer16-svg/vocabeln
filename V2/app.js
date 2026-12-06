@@ -514,7 +514,7 @@ function speakLanguageText(text, langTag = 'en-GB', rate = 0.95) {
           updateRouterStatus(res.provider, res.usedCloud ? 1 : 3, res.trace || []);
           if (!res.usedCloud && res.fallbackReason && !ui._shownCloudTtsFallbackHint) {
             ui._shownCloudTtsFallbackHint = true;
-            showToast(`⚠️ KI-Stimme Fallback (${res.fallbackReason.slice(0, 65)}) — prüfe Key in ⚙️`);
+            showToast(`KI-Stimme Fallback (${res.fallbackReason.slice(0, 65)}) — prüfe den Key in den Einstellungen`);
           }
         }
       })
@@ -862,8 +862,8 @@ function evaluateSpokenExplanation(transcript, vocab) {
     return {
       ok,
       message: ok
-        ? `✅ Ja! Richtig ausgesprochen: „${transcript}“`
-        : `❌ Knapp daneben — gehört: „${transcript}“ (Gesucht: ${vocab.word})`,
+        ? `Ja! Richtig ausgesprochen: „${transcript}“`
+        : `Knapp daneben — gehört: „${transcript}“ (Gesucht: ${vocab.word})`,
     };
   }
 
@@ -884,8 +884,8 @@ function evaluateSpokenExplanation(transcript, vocab) {
   return {
     ok,
     message: ok
-      ? `✅ Ja! Passt („${transcript}“ → Treffer: ${matched[0]}) — sag „Gut“ oder „Perfekt“ für weiter!`
-      : `❌ Nein / unklar — gehört: „${transcript}“ (Lösung: ${vocab.translation}) — sag „Nochmal“ oder „Gut“.`,
+      ? `Ja! Passt („${transcript}“ → Treffer: ${matched[0]}) — sag „Gut“ oder „Perfekt“ für weiter!`
+      : `Nein / unklar — gehört: „${transcript}“ (Lösung: ${vocab.translation}) — sag „Nochmal“ oder „Gut“.`,
   };
 }
 
@@ -899,7 +899,7 @@ function startMicForActiveCard() {
     ui.micVerdict = {
       ok: false,
       message:
-        '⚠️ Spracherkennung (SpeechRecognition) wird in diesem Browser nicht unterstützt — Chrome/Edge empfohlen.',
+        'Spracherkennung (SpeechRecognition) wird in diesem Browser nicht unterstützt — Chrome/Edge empfohlen.',
     };
     renderDailyStage();
     return;
@@ -929,7 +929,7 @@ function startMicForActiveCard() {
     if (!text) return;
     ui.micTranscript = text;
     const liveEl = document.getElementById('mic-live-text');
-    if (liveEl) liveEl.textContent = `🎙️ Gehört: „${text}“`;
+    if (liveEl) liveEl.textContent = `Gehört: „${text}“`;
 
     if (finalStr.trim()) {
       const curId = state.dailyDeck?.queue?.[0];
@@ -954,7 +954,7 @@ function startMicForActiveCard() {
       persistState();
       stopMicRecognition();
       renderDailyControls();
-      showToast('🎙️ Mikrofon-Berechtigung verweigert — oben am Regler wieder einschaltbar');
+      showToast('Mikrofon-Berechtigung verweigert — oben am Regler wieder einschaltbar');
     }
   };
 
@@ -1122,12 +1122,12 @@ function renderDailyControls() {
 
   const folderSuffix =
     folderId !== 'ALL' && folderId !== rootId
-      ? ` · 📁 ${getFolderPathLabel(folders, folderId)}`
+      ? ` · ${getFolderPathLabel(folders, folderId)}`
       : '';
 
   document.getElementById(
     'deck-subtitle'
-  ).textContent = `Fisher-Yates-Zufall ohne Wiederholung · ${avail} ungelehrte Vokabeln im Filter (${vocab.length} gesamt)${folderSuffix}`;
+  ).textContent = `Zufällige Reihenfolge ohne Wiederholung · ${avail} ungelehrte Vokabeln im Filter (${vocab.length} gesamt)${folderSuffix}`;
 
   const chipsEl = document.getElementById('daily-level-chips');
   chipsEl.innerHTML = CEFR_LEVELS.map((lvl) => {
@@ -1406,8 +1406,8 @@ function renderDailyStage() {
            vocab.imagePrompt || cachedImg?.prompt || promptPreview
          )}</textarea>
          <div class="btn-row end">
-           <button type="button" class="btn btn-secondary btn-sm" id="inspector-save-only-btn">💾 Nur Prompt speichern</button>
-           <button type="button" class="btn btn-primary btn-sm" id="inspector-rerun-btn">🔄 Speichern &amp; neu generieren</button>
+           <button type="button" class="btn btn-secondary btn-sm" id="inspector-save-only-btn">Nur Prompt speichern</button>
+           <button type="button" class="btn btn-primary btn-sm" id="inspector-rerun-btn">Speichern &amp; neu generieren</button>
          </div>
        </div>`
     : '';
@@ -1533,10 +1533,10 @@ function renderDailyStage() {
               isCloze
                 ? 'Satz-Einsetz-Übung'
                 : isReverse
-                  ? 'DE → EN · Active Recall'
+                  ? 'DE → EN'
                   : isListeningHidden
                     ? 'Hör-Modus'
-                    : 'Active Recall'
+                    : 'Abfrage'
             }</span>
           </div>
 
@@ -1609,7 +1609,7 @@ function renderDailyStage() {
                 isReverse || isCloze
                   ? ''
                   : `<span class="mini-provider-badge" id="card-audio-badge">${escapeHtml(
-                      ui.lastAudioBadge || 'Audio bereit (Multi-TTS)'
+                      ui.lastAudioBadge || 'Audio bereit'
                     )}</span>`
               }
             </div>
@@ -1810,8 +1810,8 @@ function renderDailyStage() {
     renderDailyStage();
     showToast(
       nextScope === 'active'
-        ? `🎯 „${vocab.word}“ auf Aktiv-Wortschatz umgestellt!`
-        : `👁️ „${vocab.word}“ auf Passiv-Wortschatz gesetzt`
+        ? `„${vocab.word}“ auf Aktiv-Wortschatz umgestellt!`
+        : `„${vocab.word}“ auf Passiv-Wortschatz gesetzt`
     );
   });
 
@@ -1833,10 +1833,10 @@ function renderDailyStage() {
     persistState();
     const updated = getVocabById(vocab.id);
     if (andRegen && updated) {
-      showToast('🔄 Neuer imagePrompt gespeichert — Bild wird neu generiert…');
+      showToast('Neuer imagePrompt gespeichert — Bild wird neu generiert…');
       handleLoadVisual(updated, true);
     } else {
-      showToast('💾 imagePrompt gespeichert');
+      showToast('imagePrompt gespeichert');
       renderDailyStage();
     }
   };
@@ -1896,7 +1896,7 @@ function renderDailyStage() {
     if (!state.customMnemonics) state.customMnemonics = {};
     if (val) {
       state.customMnemonics[vocab.id] = val;
-      showToast('💡 Eigene Eselsbrücke gespeichert');
+      showToast('Eigene Eselsbrücke gespeichert');
     } else {
       delete state.customMnemonics[vocab.id];
     }
@@ -2849,7 +2849,7 @@ async function runFallbackDiagnostics() {
   ]);
 
   out.textContent = [
-    `✅ Fallback-Test für "${sampleWord.word}" (Modus: ${simSettings.simulateFailure})`,
+    `Fallback-Test für "${sampleWord.word}" (Modus: ${simSettings.simulateFailure})`,
     '',
     `[Bild-Kette] → ${imgRes.badge} (Stufe ${imgRes.stage})`,
     ...imgRes.trace.map((t) => `   • ${t}`),
@@ -3040,7 +3040,7 @@ function openStatsModal() {
     </div>
 
     <p class="muted" style="font-size:0.76rem;margin:0;">
-      💾 Lokal gespeichert: ${cachedImgs} Merkbilder im Cache · ${customMnCount} eigene Eselsbrücken · ${state.customWords.length} eigene Vokabeln
+      Lokal gespeichert: ${cachedImgs} Merkbilder im Cache · ${customMnCount} eigene Eselsbrücken · ${state.customWords.length} eigene Vokabeln
     </p>
   `;
 
@@ -3214,7 +3214,7 @@ function renderFolders() {
         if (state.settings.dailyFolderId === folderId) state.settings.dailyFolderId = 'ALL';
         persistState();
         renderAll();
-        showToast(`🗑️ Ordner „${target.name}“ gelöscht (Inhalte nach oben verschoben)`);
+        showToast(`Ordner „${target.name}“ gelöscht (Inhalte nach oben verschoben)`);
       },
       onSpeakWord: (word) => handleSpeak(word),
       onEditWord: (wordId) => openVocabEditor(wordId),
@@ -3228,7 +3228,7 @@ function renderFolders() {
         const f = getFolderById(getAllFolders(), targetFolderId);
         persistState();
         renderFolders();
-        showToast(`📁 „${w?.word || wordId}“ verschoben nach „${f?.name || targetFolderId}“`);
+        showToast(`„${w?.word || wordId}“ verschoben nach „${f?.name || targetFolderId}“`);
       },
     },
   });
@@ -3251,7 +3251,7 @@ function openFolderActionModal(mode, targetId) {
   document.getElementById('fm-target-id').value = targetId;
 
   if (mode === 'create') {
-    titleEl.textContent = '📁 Neuen Unterordner erstellen';
+    titleEl.textContent = 'Neuen Unterordner erstellen';
     subEl.textContent = `Wird angelegt unter: ${getFolderPathLabel(folders, targetId)}`;
     nameWrap.classList.remove('hidden');
     iconWrap.classList.remove('hidden');
@@ -3259,7 +3259,7 @@ function openFolderActionModal(mode, targetId) {
     nameInp.value = '';
     iconInp.value = '📁';
   } else if (mode === 'rename') {
-    titleEl.textContent = '✏️ Ordner umbenennen';
+    titleEl.textContent = 'Ordner umbenennen';
     subEl.textContent = getFolderPathLabel(folders, targetId);
     nameWrap.classList.remove('hidden');
     iconWrap.classList.remove('hidden');
@@ -3296,8 +3296,8 @@ function openVocabEditor(wordId = null, presetFolderId = null) {
   const folders = getAllFolders();
 
   document.getElementById('vocab-editor-title').textContent = existing
-    ? `✏️ Vokabel bearbeiten: ${existing.word}`
-    : '➕ Neue Vokabel anlegen (Manuell & KI-Co-Pilot)';
+    ? `Vokabel bearbeiten: ${existing.word}`
+    : 'Neue Vokabel anlegen (Manuell & KI-Co-Pilot)';
   document.getElementById('ed-word-id').value = existing?.id || '';
   document.getElementById('ed-word').value = existing?.word || '';
   document.getElementById('ed-phonetic').value = existing?.phonetic || '';
@@ -3339,12 +3339,12 @@ function openVocabEditor(wordId = null, presetFolderId = null) {
   const logs = Array.isArray(entry?.reviewLog) ? entry.reviewLog : [];
   if (logs.length > 0) {
     logBox.classList.remove('hidden');
-    logBox.innerHTML = `<strong>📅 Spaced-Repetition-Verlauf (${logs.length} Abfragen):</strong><br />${logs
+    logBox.innerHTML = `<strong>Spaced-Repetition-Verlauf (${logs.length} Abfragen):</strong><br />${logs
       .slice(-6)
       .reverse()
       .map(
         (r) =>
-          `${r.outcome === 'fail' ? '❌ Nochmal' : r.outcome === 'perfect' ? '🏆 Abgehakt' : '✅ OK'} · ${formatShortTimestamp(
+          `${r.outcome === 'fail' ? 'Nochmal' : r.outcome === 'perfect' ? 'Abgehakt' : 'OK'} · ${formatShortTimestamp(
             r.at
           )} (${escapeHtml(r.mode || 'card')})`
       )
@@ -3437,7 +3437,7 @@ const abiturController = createAbiturController({
     persistState();
     renderAll();
     showToast(
-      `🔥 Lernplan aktiv: ${state.settings.dailyLimit} Vokabeln/Tag (${state.settings.selectedLevels.join('/')})`
+      `Lernplan aktiv: ${state.settings.dailyLimit} Vokabeln/Tag (${state.settings.selectedLevels.join('/')})`
     );
   },
   getVocabLookup: () => {
@@ -3465,7 +3465,7 @@ const abiturController = createAbiturController({
     }
     persistState();
     renderHeaderStats();
-    showToast(`📌 „${vocabWord.word}“ (${vocabWord.level}) ins Tages-Deck aufgenommen!`);
+    showToast(`„${vocabWord.word}“ (${vocabWord.level}) ins Tages-Deck aufgenommen!`);
   },
   updateRouterStatus,
   showToast,
@@ -3861,7 +3861,7 @@ function wireStaticEvents() {
     }
     timerSeconds = 0;
     renderTimer();
-    showToast('⏱ Fokus-Timer zurückgesetzt');
+    showToast('Fokus-Timer zurückgesetzt');
   });
 
   // Router Trace Toggle & Live JSON Editor
@@ -3879,11 +3879,11 @@ function wireStaticEvents() {
     renderDailyControls();
     renderDailyStage();
     if (state.settings.micMode) {
-      showToast('🎙️ Mikrofon-Modus AN — sprich die Erklärung laut aus!');
+      showToast('Mikrofon-Modus AN — sprich die Erklärung laut aus!');
       startMicForActiveCard();
     } else {
       stopMicRecognition();
-      showToast('🎙️ Mikrofon-Modus AUS');
+      showToast('Mikrofon-Modus AUS');
     }
   });
 
@@ -3910,7 +3910,7 @@ function wireStaticEvents() {
     ui.isFlipped = false;
     persistState();
     renderAll();
-    showToast(`⏰ ${dueIds.length} heute fällige SM-2 Vokabel(n) gestartet`);
+    showToast(`${dueIds.length} heute fällige SM-2 Vokabel(n) gestartet`);
   });
 
   // Gezielt Aktiv-Wortschatz im Einsetz-Modus üben
@@ -3937,7 +3937,7 @@ function wireStaticEvents() {
     ui.clozeVerdict = null;
     persistState();
     renderAll();
-    showToast(`🎯 Aktiv-Wortschatz-Übung (${activeIds.length} Wörter im Einsetz-Modus) gestartet`);
+    showToast(`Aktiv-Wortschatz-Übung (${activeIds.length} Wörter im Einsetz-Modus) gestartet`);
   });
 
   // Daily Deck Controls
@@ -3966,7 +3966,7 @@ function wireStaticEvents() {
     persistState();
     renderAll();
     showToast(
-      `🎯 Fokus-Runde mit ${
+      `Fokus-Runde mit ${
         hardIds.length === 1 ? '1 schwierigen Vokabel' : `${hardIds.length} schwierigen Vokabeln`
       } gestartet`
     );
@@ -3985,8 +3985,8 @@ function wireStaticEvents() {
     renderDailyStage();
     showToast(
       state.settings.clozeMode
-        ? '✍️ Satz-Einsetz-Modus aktiv — englisches Wort aktiv eintippen!'
-        : '✍️ Satz-Einsetz-Modus deaktiviert'
+        ? 'Satz-Einsetz-Modus aktiv — englisches Wort aktiv eintippen!'
+        : 'Satz-Einsetz-Modus deaktiviert'
     );
   };
   document.getElementById('quick-cloze-btn')?.addEventListener('click', toggleClozeMode);
@@ -4005,8 +4005,8 @@ function wireStaticEvents() {
     renderDailyStage();
     showToast(
       state.settings.reverseDirection
-        ? '🔄 Richtung: DE → EN (Englisch aktiv abrufen)'
-        : '🔄 Richtung: EN → DE (Standard)'
+        ? 'Richtung: DE → EN (Englisch aktiv abrufen)'
+        : 'Richtung: EN → DE (Standard)'
     );
   };
   document.getElementById('quick-direction-btn')?.addEventListener('click', toggleDirectionMode);
@@ -4023,8 +4023,8 @@ function wireStaticEvents() {
     renderDailyStage();
     showToast(
       state.settings.listeningMode
-        ? '🎧 Hör-Modus aktiviert — erst hören, dann aufdecken'
-        : '🎧 Hör-Modus deaktiviert'
+        ? 'Hör-Modus aktiviert — erst hören, dann aufdecken'
+        : 'Hör-Modus deaktiviert'
     );
     if (state.settings.listeningMode && !ui.isFlipped && state.dailyDeck?.queue?.[0]) {
       const cur = getVocabById(state.dailyDeck.queue[0]);
@@ -4048,7 +4048,7 @@ function wireStaticEvents() {
     state.settings.selectedLevels = ['B2', 'C1'];
     ensureDailyDeck(true);
     renderAll();
-    showToast('🎓 Abitur-Fokus aktiv: nur B2 & C1');
+    showToast('Abitur-Fokus aktiv: nur B2 & C1');
   });
   document.getElementById('preset-b1b2').addEventListener('click', () => {
     state.settings.selectedLevels = ['B1', 'B2'];
@@ -4105,7 +4105,7 @@ function wireStaticEvents() {
     const deep = findDeepestFolderId(folders) || getRootFolderId(folders);
     ui.activeFolderId = deep;
     renderFolders();
-    showToast(`🔎 Tiefster Beispielpfad geöffnet (${getFolderPathLabel(folders, deep)})`);
+    showToast(`Tiefster Beispielpfad geöffnet (${getFolderPathLabel(folders, deep)})`);
   });
   document.getElementById('folders-ai-sort-btn')?.addEventListener('click', async () => {
     const folders = getAllFolders();
@@ -4117,7 +4117,7 @@ function wireStaticEvents() {
       .filter((w) => w.folderId === rootId || w.id.startsWith('custom-'))
       .slice(0, 12);
     if (candidates.length === 0) {
-      showToast('🤖 Alle Vokabeln sind bereits sauber in Themen-Unterordnern einsortiert!');
+      showToast('Alle Vokabeln sind bereits sauber in Themen-Unterordnern einsortiert!');
       return;
     }
     let moved = 0;
@@ -4133,7 +4133,7 @@ function wireStaticEvents() {
     }
     persistState();
     renderAll();
-    showToast(`🤖 KI-Auto-Sortieren: ${moved} Vokabel(n) in passende Themen-Ordner einsortiert`);
+    showToast(`KI-Auto-Sortieren: ${moved} Vokabel(n) in passende Themen-Ordner einsortiert`);
   });
 
   // Triage Controls
@@ -4209,7 +4209,7 @@ function wireStaticEvents() {
     document.getElementById('manager-level-select').value = 'ALL';
     document.getElementById('manager-pos-select').value = 'ALL';
     renderManager();
-    showToast(`🎲 Zufallswort: ${pick.word} (${pick.level})`);
+    showToast(`Zufallswort: ${pick.word} (${pick.level})`);
   });
   document.getElementById('train-filtered-btn')?.addEventListener('click', () => {
     const ids = fisherYatesShuffle(ui.lastFilteredIds || []);
@@ -4252,7 +4252,7 @@ function wireStaticEvents() {
     if (changed === 0) return;
     persistState();
     renderAll();
-    showToast(`🎯 ${changed} gefilterte Vokabel(n) in deinen Aktiv-Wortschatz übernommen!`);
+    showToast(`${changed} gefilterte Vokabel(n) in deinen Aktiv-Wortschatz übernommen!`);
   });
   document.getElementById('manager-level-select').addEventListener('change', (e) => {
     ui.managerLevel = e.target.value;
@@ -4342,7 +4342,7 @@ function wireStaticEvents() {
     a.download = `oxford5000-export-${rows.length}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast(`📄 ${rows.length} Vokabeln als Anki/Excel-CSV exportiert`);
+    showToast(`${rows.length} Vokabeln als Anki/Excel-CSV exportiert`);
   });
   const importFileInput = document.getElementById('import-json-file');
   document.getElementById('import-json-btn').addEventListener('click', () => {
@@ -4452,7 +4452,7 @@ function wireStaticEvents() {
         reader.onload = () => {
           document.getElementById('ed-custom-img-url').value = String(reader.result || '');
           setEditorImagePreview(String(reader.result || ''));
-          showToast('📋 Bild aus Zwischenablage übernommen!');
+          showToast('Bild aus Zwischenablage übernommen!');
         };
         reader.readAsDataURL(blob);
         break;
@@ -4466,7 +4466,7 @@ function wireStaticEvents() {
     reader.onload = () => {
       document.getElementById('ed-custom-img-url').value = String(reader.result || '');
       setEditorImagePreview(String(reader.result || ''));
-      showToast(`🖼️ Datei „${file.name}“ geladen`);
+      showToast(`Datei „${file.name}“ geladen`);
     };
     reader.readAsDataURL(file);
   });
@@ -4492,7 +4492,7 @@ function wireStaticEvents() {
     const res = await routeMnemonicExplanation(draftVocab, state.settings);
     document.getElementById('ed-mnemonic').value = res.text;
     updateRouterStatus(res.badge, res.stage, res.trace);
-    showToast(`✨ ${res.badge} in das Feld eingefügt`);
+    showToast(`${res.badge} in das Feld eingefügt`);
   });
 
   document.getElementById('ed-ai-folder-btn')?.addEventListener('click', async () => {
@@ -4509,7 +4509,7 @@ function wireStaticEvents() {
     if (res.folderId) {
       document.getElementById('ed-folder').value = res.folderId;
       updateRouterStatus(res.badge, res.stage, res.trace);
-      showToast(`📁 Vorschlag: ${getFolderPathLabel(folders, res.folderId)}`);
+      showToast(`Vorschlag: ${getFolderPathLabel(folders, res.folderId)}`);
     }
   });
 
@@ -4521,13 +4521,13 @@ function wireStaticEvents() {
       mnemonic: document.getElementById('ed-mnemonic').value.trim(),
       imagePrompt: document.getElementById('ed-image-prompt').value.trim(),
     };
-    showToast('🎨 KI-Merkbild wird generiert…');
+    showToast('KI-Merkbild wird generiert…');
     const res = await routeImage(draftVocab, state.settings);
     document.getElementById('ed-image-prompt').value = res.prompt;
     document.getElementById('ed-custom-img-url').value = res.url;
     setEditorImagePreview(res.url);
     updateRouterStatus(res.badge, res.stage, res.trace);
-    showToast(`🎨 ${res.badge}`);
+    showToast(`${res.badge}`);
   });
 
   document.getElementById('ed-delete-word-btn')?.addEventListener('click', () => {
@@ -4540,7 +4540,7 @@ function wireStaticEvents() {
     persistState();
     closeVocabEditor();
     renderAll();
-    showToast('🗑️ Vokabel gelöscht');
+    showToast('Vokabel gelöscht');
   });
 
   document.getElementById('vocab-editor-form')?.addEventListener('submit', (e) => {
@@ -4599,7 +4599,7 @@ function wireStaticEvents() {
     persistState();
     closeVocabEditor();
     renderAll();
-    showToast(`💾 „${payload.word}“ gespeichert`);
+    showToast(`„${payload.word}“ gespeichert`);
   });
 
   // Live JSON Editor Modal Events
@@ -4622,9 +4622,9 @@ function wireStaticEvents() {
   document.getElementById('json-copy-btn')?.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(document.getElementById('json-editor-textarea').value);
-      showToast('📋 JSON in Zwischenablage kopiert');
+      showToast('JSON in Zwischenablage kopiert');
     } catch {
-      showToast('⚠️ Kopieren im Browser blockiert');
+      showToast('Kopieren im Browser blockiert');
     }
   });
   document.getElementById('json-download-btn')?.addEventListener('click', () => {
@@ -4701,7 +4701,7 @@ function wireStaticEvents() {
       if (!Array.isArray(state.customFolders)) state.customFolders = [];
       state.customFolders.push({ id: newId, name, parentId: targetId || rootId, icon });
       ui.activeFolderId = newId;
-      showToast(`📁 Unterordner „${name}“ erstellt`);
+      showToast(`Unterordner „${name}“ erstellt`);
     } else if (mode === 'rename') {
       if (!name) return;
       const customTarget = (state.customFolders || []).find((cf) => cf.id === targetId);
@@ -4716,7 +4716,7 @@ function wireStaticEvents() {
           icon,
         };
       }
-      showToast(`✏️ Ordner umbenannt in „${name}“`);
+      showToast(`Ordner umbenannt in „${name}“`);
     } else if (mode === 'move') {
       const newParent = document.getElementById('fm-parent-select').value;
       const f = getFolderById(folders, targetId);
@@ -4786,7 +4786,7 @@ function wireStaticEvents() {
       tempSettings
     );
     updateRouterStatus(res.badge, res.stage, res.trace);
-    showToast(`🔊 ${res.badge}`);
+    showToast(`${res.badge}`);
   });
   abiturController.init();
   document.getElementById('save-settings-btn').addEventListener('click', () => {
@@ -4844,7 +4844,7 @@ function wireStaticEvents() {
           1,
           [summary]
         );
-        showToast(res.ttsOk ? `🔊 ${res.ttsVoice} (${res.ttsModel}) läuft!` : `✓ Text OK · TTS-Hinweis: ${res.ttsError?.slice(0, 60)}`);
+        showToast(res.ttsOk ? `${res.ttsVoice} (${res.ttsModel}) läuft!` : `✓ Text OK · TTS-Hinweis: ${res.ttsError?.slice(0, 60)}`);
       } else {
         const errTxt = `✗ Verbindung fehlgeschlagen (HTTP ${res.status || 0}): ${res.error || 'Key prüfen'}`;
         if (statusEl) statusEl.textContent = errTxt;
@@ -4893,7 +4893,7 @@ function wireStaticEvents() {
     try {
       const parsed = JSON.parse(await file.text());
       applyUnifiedBackupSnapshot(parsed, file.name);
-      showToast('📂 Backup inkl. Daily Loop & Abitur-Katalog wiederhergestellt');
+      showToast('Backup inkl. Daily Loop & Abitur-Katalog wiederhergestellt');
     } catch (err) {
       updateRouterStatus(`Backup-Fehler: ${err.message}`, 3, [err.message]);
     } finally {
@@ -5127,8 +5127,8 @@ async function triggerPwaInstall() {
   const isApple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   showToast(
     isApple
-      ? '🍎 Safari: Unten auf Teilen (⬆️) → „Zum Home-Bildschirm“ tippen!'
-      : '📲 Browser-Menü (⋮) → „App installieren“ / „Zum Startbildschirm hinzufügen“ wählen!'
+      ? 'Safari: Unten auf Teilen → „Zum Home-Bildschirm“ tippen!'
+      : 'Browser-Menü (⋮) → „App installieren“ / „Zum Startbildschirm hinzufügen“ wählen!'
   );
 }
 
@@ -5146,7 +5146,7 @@ function initPwa() {
   window.addEventListener('appinstalled', () => {
     deferredInstallPrompt = null;
     updatePwaInstallUi();
-    showToast('🎉 Oxford 5000 erfolgreich als App installiert!');
+    showToast('Oxford 5000 erfolgreich als App installiert!');
   });
   document.getElementById('pwa-install-btn')?.addEventListener('click', triggerPwaInstall);
   document.getElementById('settings-pwa-install-btn')?.addEventListener('click', triggerPwaInstall);

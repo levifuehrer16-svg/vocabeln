@@ -1008,6 +1008,125 @@
     color: var(--text-muted);
     margin-right: auto;
   }
+
+  /* ---- v2.4.0 Review-Polish ---------------------------------------------- */
+
+  /* Vokabel-Kopfzeile: the base h2 (20px) flattened the legacy display size. */
+  .word-display {
+    font-family: var(--font-serif);
+    font-size: 32px;
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
+  /* Small text inside buttons keeps the button's own (contrast-safe) colour. */
+  button small,
+  .btn small {
+    color: inherit;
+  }
+
+  /* CEFR level chips: calm segment chips instead of rainbow fills (A1–C1). */
+  .cefr-chip {
+    border-radius: var(--radius-control);
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-hairline);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    min-width: 48px;
+    min-height: 40px;
+    padding: 8px 12px;
+    box-shadow: none;
+  }
+
+  .cefr-chip:hover {
+    border-color: var(--accent-primary);
+  }
+
+  .cefr-chip.active {
+    background: var(--accent-primary);
+    border-color: var(--accent-primary);
+    color: var(--on-accent);
+  }
+
+  /* Triage actions: hairline outline + one quiet success fill, no glow. */
+  .triage-action {
+    border-radius: var(--radius-card);
+    box-shadow: none;
+    padding: 12px 16px;
+  }
+
+  .triage-action.learn {
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+  }
+
+  .triage-action.learn:hover {
+    background: var(--bg-subtle);
+    border-color: var(--status-warning);
+  }
+
+  .triage-action.known {
+    border: 1px solid var(--status-success);
+    background: var(--status-success);
+    color: var(--on-accent);
+    box-shadow: none;
+  }
+
+  .triage-action strong {
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .triage-action small {
+    font-size: 12px;
+    font-weight: 500;
+    opacity: 1;
+  }
+
+  /* Settings section titles: quiet overline instead of a loud 16px h3. */
+  .settings-section h3 {
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin: 0 0 12px;
+  }
+
+  /* Abitur / Grammatik topic badges: accent-soft instead of bright blue. */
+  .ash-fr-badge,
+  .ash-topic-pill {
+    background: var(--accent-soft);
+    color: var(--accent-primary);
+    border: 1px solid transparent;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    font-size: 12px;
+    line-height: 1.4;
+    padding: 4px 8px;
+    border-radius: var(--radius-control);
+  }
+
+  /* Feed (always dark media surface): neutral glass pills, no purple/pink. */
+  .df-top-pill.accent,
+  .df-ai-pill {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.4);
+    color: #FFFFFF;
+  }
+
+  @media (max-width: 520px) {
+    /* The top bar wraps to two rows on phones; keep the card meta below it. */
+    .df-card-overlay {
+      padding-top: 104px;
+    }
+  }
 }
 
 @layer overrides {

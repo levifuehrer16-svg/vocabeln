@@ -2471,7 +2471,7 @@ export function createBookReaderController({
         <div class="vocab-col-section">
           <div class="vocab-col-header">
             <span class="vocab-col-title" id="br-saved-cards-title">Gespeicherte Buch-Karten (${Object.keys(lesson.cards || {}).length})</span>
-            <span class="clean-word-meta">Bleiben bei PDF/LaTeX-Upgrades erhalten</span>
+            <span class="clean-word-meta">Bleiben beim Neuimport erhalten</span>
           </div>
           <div class="clean-vocab-list" id="br-saved-cards-list"></div>
         </div>

@@ -871,10 +871,10 @@ export function createDopamineFeedController({
       renderFeedShell();
       scrollToCard(insertAt);
       showToast?.(
-        `✨ Neuer KI-Clip von ${normalized.speaker.name} (${json.ttsProvider}) für deine Wackel-Wörter bereit!`
+        `Neuer KI-Clip von ${normalized.speaker.name} (${json.ttsProvider}) für deine Wackel-Wörter bereit!`
       );
     } catch (err) {
-      showToast?.(`⚠️ KI-Clip-Generator fehlgeschlagen: ${err.message}`);
+      showToast?.(`KI-Clip-Generator fehlgeschlagen: ${err.message}`);
     } finally {
       isGeneratingClip = false;
       updateGenerateBtnState();
@@ -885,7 +885,7 @@ export function createDopamineFeedController({
     const btn = hostEl?.querySelector('#df-generate-ai-btn');
     if (btn) {
       btn.disabled = isGeneratingClip;
-      btn.innerHTML = isGeneratingClip ? '⏳<small>KI…</small>' : '✨<small>KI-Clip</small>';
+      btn.innerHTML = isGeneratingClip ? '<small>KI…</small>' : '<small>KI-Clip</small>';
     }
   }
 
@@ -912,12 +912,12 @@ export function createDopamineFeedController({
     const meta = clip._meta || {};
     const slotPill =
       meta.slotType === 'confidence_booster'
-        ? '⚡ Confidence-Booster (95%+)'
+        ? 'Confidence-Booster (95%+)'
         : meta.slotType === 'stretch'
-          ? '🚀 Stretch i+1'
+          ? 'Stretch i+1'
           : meta.matchedSrsWords?.length
-            ? `🔁 Kontext-Echo · ${meta.comprehensionPct || 80}%`
-            : `🎯 Flow-Zone · ${meta.comprehensionPct || 80}%`;
+            ? `Kontext-Echo · ${meta.comprehensionPct || 80}%`
+            : `Flow-Zone · ${meta.comprehensionPct || 80}%`;
 
     const segmentsHtml = (clip.segments || [])
       .map((seg, segIdx) => {
@@ -1058,14 +1058,14 @@ export function createDopamineFeedController({
             <span class="df-cefr-tag">${escapeHtml(p.cefr || 'B1')}</span>
           </div>
           <div class="btn-row">
-            <button type="button" class="df-pop-btn" id="df-pop-speak-btn" title="Wort anhören">🔊</button>
+            <button type="button" class="df-pop-btn" id="df-pop-speak-btn" title="Wort anhören" aria-label="Wort anhören"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></button>
             <button type="button" class="df-pop-btn primary" id="df-pop-resume-btn">▶ Weiter</button>
           </div>
         </div>
         <p class="df-pop-translation">${escapeHtml(p.translationDe)}</p>
         <div style="margin-bottom:0.35rem;">${renderCrossMiniBadgeHtml(p.surface, p.language === 'fr' ? 'fr' : 'en', { compact: true })}</div>
         ${p.contextNote ? `<p class="df-pop-context">${escapeHtml(p.contextNote)}</p>` : ''}
-        <p class="df-pop-saved">📌 Gespeichert als <strong>Interessant / Unbekannt</strong> — taucht bald unsichtbar bei einem anderen Sprecher wieder auf.</p>
+        <p class="df-pop-saved">Gespeichert als <strong>Interessant / Unbekannt</strong> — taucht bald unsichtbar bei einem anderen Sprecher wieder auf.</p>
       </div>
     `;
     hydrateCrossTranslations(slot, { settings: getSettings?.() || {} });
@@ -1094,13 +1094,13 @@ export function createDopamineFeedController({
     slot.innerHTML = `
       <div class="df-hud-card">
         <div class="df-hud-header">
-          <strong>🧠 Dopamin-Algorithmus &amp; Sucht-Sensor (Live)</strong>
+          <strong>Dopamin-Algorithmus &amp; Sucht-Sensor (Live)</strong>
           <button type="button" class="df-top-pill" id="df-close-hud-btn">✕</button>
         </div>
         <div class="df-hud-grid">
           <div>
             <small>70 / 20 / 10 Flow-Batch</small>
-            <div>🎯 Flow: <b>${lastDistribution.flow}</b> · ⚡ Booster: <b>${lastDistribution.booster}</b> · 🚀 Stretch: <b>${lastDistribution.stretch}</b> · 🔁 Invisible SRS: <b>${lastDistribution.invisibleSrs}</b></div>
+            <div>Flow: <b>${lastDistribution.flow}</b> · Booster: <b>${lastDistribution.booster}</b> · Stretch: <b>${lastDistribution.stretch}</b> · Invisible SRS: <b>${lastDistribution.invisibleSrs}</b></div>
           </div>
           <div>
             <small>Themen-Sog (Topic Gravity)</small>
@@ -1173,7 +1173,7 @@ export function createDopamineFeedController({
             if (activeSession && activeSession.clip.id === clip.id) {
               activeSession.longPressTranslations += 1;
             }
-            showToast?.('💬 Ganzer Satz übersetzt (Long-Press)');
+            showToast?.('Ganzer Satz übersetzt (Long-Press)');
           }
         }, 420);
       };
@@ -1379,7 +1379,7 @@ export function createDopamineFeedController({
       store.muted = !store.muted;
       saveStore();
       const btn = document.getElementById('df-mute-btn');
-      if (btn) btn.textContent = store.muted ? '🔇' : '🔊';
+      if (btn) btn.innerHTML = store.muted ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>' : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>';
       if (store.muted) stopPlaybackAudio();
       else if (activeSession && !isPaused) startPlaybackLoop(activeSession.clip, { resetTime: false });
     });
@@ -1399,7 +1399,7 @@ export function createDopamineFeedController({
       const shell = document.getElementById('df-shell');
       shell?.classList.toggle('df-fullscreen', store.isFullscreen);
       const btn = document.getElementById('df-fullscreen-btn');
-      if (btn) btn.textContent = store.isFullscreen ? '✕' : '⛶';
+      if (btn) btn.innerHTML = store.isFullscreen ? '✕' : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
     });
 
     // Observe vertical scroll-snap viewport to auto-play active card & flush telemetry

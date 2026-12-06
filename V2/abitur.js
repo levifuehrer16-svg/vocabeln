@@ -257,7 +257,7 @@ export function createAbiturController({
     const used = st.playsUsed[task.id] || 0;
     const maxPlays = task.maxPlays || 2;
     if (st.examStrict && used >= maxPlays) {
-      showToast('🔒 Abitur-Prüfungsmodus: Beide Durchläufe (2/2) wurden bereits abgespielt.');
+      showToast('Abitur-Prüfungsmodus: Beide Durchläufe (2/2) wurden bereits abgespielt.');
       return;
     }
     stopListeningPlayback();
@@ -314,12 +314,12 @@ export function createAbiturController({
     preReadTimer = setInterval(() => {
       st.preReadRemaining--;
       const el = document.getElementById('abi-preread-badge');
-      if (el) el.textContent = `⏱ Einlesezeit: ${st.preReadRemaining}s`;
+      if (el) el.textContent = `Einlesezeit: ${st.preReadRemaining}s`;
       if (st.preReadRemaining <= 0) {
         clearInterval(preReadTimer);
         preReadTimer = null;
         render();
-        showToast('⏱ Einlesezeit beendet — starte jetzt Durchlauf 1/2!');
+        showToast('Einlesezeit beendet — starte jetzt Durchlauf 1/2!');
       }
     }, 1000);
   }
@@ -730,12 +730,12 @@ export function createAbiturController({
             <div class="btn-row">
               ${
                 used === 0 && !st.isPlaying && st.preReadRemaining === 0
-                  ? `<button type="button" class="btn btn-secondary btn-sm" id="abi-preread-btn">⏱ ${task.preReadSeconds}s Einlesezeit</button>`
+                  ? `<button type="button" class="btn btn-secondary btn-sm" id="abi-preread-btn">${task.preReadSeconds}s Einlesezeit</button>`
                   : ''
               }
               ${
                 st.isPlaying
-                  ? `<button type="button" class="btn btn-danger-soft btn-sm" id="abi-stop-audio-btn">⏹ Stoppen</button>`
+                  ? `<button type="button" class="btn btn-danger-soft btn-sm" id="abi-stop-audio-btn">Stoppen</button>`
                   : `<button type="button" class="btn btn-primary btn-sm" id="abi-play-btn" ${
                       locked ? 'disabled' : ''
                     }>${used === 0 ? '▶ 1. Durchlauf starten' : `▶ ${used + 1}. Durchlauf starten`}</button>`
@@ -930,7 +930,7 @@ export function createAbiturController({
               .join('')}
 
             <div class="abi-phrases-box">
-              <p class="box-label">💬 Hilfreiche Redemittel (Useful Mediation Phrases)</p>
+              <p class="box-label">Hilfreiche Redemittel (Useful Mediation Phrases)</p>
               <ul>
                 ${task.usefulPhrases.map((ph) => `<li>${escapeHtml(ph)}</li>`).join('')}
               </ul>
