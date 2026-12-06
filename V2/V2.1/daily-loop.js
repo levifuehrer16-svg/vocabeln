@@ -12,6 +12,7 @@
  */
 
 import { FRENCH_ABITUR_SEED_CARDS } from './french-abitur-data.js';
+import { defaultSchedulerService } from './fsrs-scheduler.js';
 
 export const DAILY_LOOP_STORAGE_KEY = 'oxford5000_daily_loop_v1';
 
@@ -320,7 +321,27 @@ export function createDailyLoopController({
       reps: 0,
       dueAtMs: 0,
       lapses: 0,
+      reviewLog: [],
     };
+    const isAbiturCard = String(currentId).startsWith('fr_abi_') || String(currentId).startsWith('abi_');
+    const deckId = isAbiturCard ? 'abitur' : 'oxford5000';
+    const fsrsRating = outcome === 'again' ? 'Again' : outcome === 'easy' ? 'Easy' : 'Good';
+    const prevFsrsCard =
+      prevSrs.fsrs ||
+      defaultSchedulerService.createCard({
+        word_type: 'noun',
+        deck_id: deckId,
+        now: new Date(),
+      });
+
+    const { card: nextFsrsCard, log: fsrsLog } = defaultSchedulerService.reviewCard(
+      prevFsrsCard,
+      fsrsRating,
+      {
+        now: new Date(),
+        deck_id: deckId,
+      }
+    );
 
     if (outcome === 'again') {
       // CLOSED-LOOP GUARANTEE: Weak words stay in today's loop until mastered!
@@ -329,23 +350,21 @@ export function createDailyLoopController({
       store.session.missedCounts[currentId] = (store.session.missedCounts[currentId] || 0) + 1;
       store.srsById[currentId] = {
         ...prevSrs,
-        lapses: (prevSrs.lapses || 0) + 1,
+        lapses: nextFsrsCard.lapses,
         lastOutcome: 'again',
+        fsrs: nextFsrsCard,
+        reviewLog: [...(prevSrs.reviewLog || []), fsrsLog].slice(-50),
       };
       showToast?.('🔁 Kommt in dieser Runde gleich nochmal — bis es sitzt!');
     } else {
-      // Good / Easy -> advance SM-2 interval and mark done for today
-      const missedBefore = (store.session.missedCounts[currentId] || 0) > 0;
-      const intervals = [1, 3, 7, 14, 30];
-      const nextReps = missedBefore ? 1 : (prevSrs.reps || 0) + 1;
-      const baseDays = intervals[Math.min(nextReps - 1, intervals.length - 1)] || 1;
-      const nextDays = outcome === 'easy' && !missedBefore ? Math.round(baseDays * 1.5) : baseDays;
       store.srsById[currentId] = {
-        intervalDays: nextDays,
-        reps: nextReps,
-        dueAtMs: Date.now() + nextDays * 24 * 60 * 60 * 1000,
-        lapses: prevSrs.lapses || 0,
+        intervalDays: Math.max(1, nextFsrsCard.scheduled_days || 1),
+        reps: nextFsrsCard.reps,
+        dueAtMs: new Date(nextFsrsCard.due).getTime(),
+        lapses: nextFsrsCard.lapses,
         lastOutcome: outcome,
+        fsrs: nextFsrsCard,
+        reviewLog: [...(prevSrs.reviewLog || []), fsrsLog].slice(-50),
       };
       if (!store.session.doneIds.includes(currentId)) {
         store.session.doneIds.push(currentId);

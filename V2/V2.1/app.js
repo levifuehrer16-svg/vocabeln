@@ -14,6 +14,7 @@ import { createDailyLoopController } from './daily-loop.js';
 import { createVocabPodcastController } from './vocab-podcast.js';
 import { createBackupSyncController } from './backup-sync.js';
 import { initFirebaseApp } from './firebase-config.js';
+import { defaultSchedulerService } from './fsrs-scheduler.js';
 import {
   getRootFolderId,
   findDeepestFolderId,
@@ -559,17 +560,69 @@ function ensureDailyDeck(forceRebuild = false) {
   persistState();
 }
 
+function inferWordType(vocab) {
+  if (!vocab) return 'noun';
+  if (vocab.word_type) return vocab.word_type;
+  if (vocab.falseFriend) return 'false_friend';
+  const pos = String(vocab.pos || '').toLowerCase();
+  if (vocab.irregular || pos.includes('irregular')) return 'irregular';
+  if (pos.includes('verb')) return 'verb';
+  if (pos.includes('phrase') || pos.includes('idiom') || String(vocab.word || '').trim().includes(' ')) {
+    return 'phrase';
+  }
+  return 'noun';
+}
+
+function getDeckIdForVocab(vocab) {
+  if (vocab?.deck_id) return vocab.deck_id;
+  return 'oxford5000';
+}
+
+function getFsrsCardFromProgress(prev, vocab) {
+  const wordType = inferWordType(vocab);
+  const deckId = getDeckIdForVocab(vocab);
+  if (prev?.fsrs && prev.fsrs.due) {
+    return {
+      ...prev.fsrs,
+      word_type: prev.fsrs.word_type || wordType,
+      deck_id: prev.fsrs.deck_id || deckId,
+    };
+  }
+  return defaultSchedulerService.createCard({
+    word_type: wordType,
+    deck_id: deckId,
+    now: new Date(),
+  });
+}
+
+function mapUiRatingToFsrs(rating) {
+  switch (String(rating || '').toLowerCase()) {
+    case 'again':
+      return 'Again';
+    case 'hard':
+      return 'Hard';
+    case 'good':
+      return 'Good';
+    case 'easy':
+    case 'perfect':
+      return 'Easy';
+    default:
+      return 'Good';
+  }
+}
+
 function rateDailyCard(wordId, rating, sourceMode = null) {
+  const vocab = getVocabById(wordId);
   const prev = state.progress[wordId] || {
     status: 'new',
     repetitions: 0,
     interval: 0,
-    easeFactor: 2.5,
     timesSeen: 0,
     reviewLog: [],
     vocabScope: 'passive',
   };
-  const now = new Date().toISOString();
+  const nowDate = new Date();
+  const now = nowDate.toISOString();
   const mode =
     sourceMode ||
     (state.settings.clozeMode
@@ -582,54 +635,60 @@ function rateDailyCard(wordId, rating, sourceMode = null) {
 
   const prevLog = Array.isArray(prev.reviewLog) ? prev.reviewLog : [];
   const promoteToActive =
-    (rating === 'good' || rating === 'perfect') &&
+    (rating === 'good' || rating === 'easy' || rating === 'perfect') &&
     (mode === 'cloze' || mode === 'de-en' || prev.vocabScope === 'active');
   const nextScope = promoteToActive ? 'active' : prev.vocabScope || 'passive';
 
-  if (rating === 'again') {
-    const nextDueAt = getTodayKey();
-    state.progress[wordId] = {
-      ...prev,
-      status: 'learning',
-      repetitions: 0,
-      interval: 0,
-      nextDueAt,
-      easeFactor: Math.max(1.3, (prev.easeFactor || 2.5) - 0.2),
-      lastReviewed: now,
-      timesSeen: (prev.timesSeen || 0) + 1,
-      timesAgain: (prev.timesAgain || 0) + 1,
-      vocabScope: prev.vocabScope || 'passive',
-      reviewLog: [...prevLog, { at: now, outcome: 'fail', mode, nextDueAt }].slice(-15),
-    };
-  } else if (rating === 'good') {
-    const reps = (prev.repetitions || 0) + 1;
-    const interval = reps === 1 ? 1 : reps === 2 ? 3 : Math.round((prev.interval || 3) * 2.2);
-    const nextDueAt = addDaysToToday(interval);
-    state.progress[wordId] = {
-      ...prev,
-      status: 'learning',
-      repetitions: reps,
-      interval,
-      nextDueAt,
-      lastReviewed: now,
-      timesSeen: (prev.timesSeen || 0) + 1,
-      vocabScope: nextScope,
-      reviewLog: [...prevLog, { at: now, outcome: 'ok', mode, nextDueAt }].slice(-15),
-    };
-  } else if (rating === 'perfect') {
-    const nextDueAt = addDaysToToday(30);
-    state.progress[wordId] = {
-      ...prev,
-      status: 'mastered',
-      repetitions: Math.max(3, (prev.repetitions || 0) + 1),
-      interval: 30,
-      nextDueAt,
-      lastReviewed: now,
-      timesSeen: (prev.timesSeen || 0) + 1,
-      vocabScope: nextScope,
-      reviewLog: [...prevLog, { at: now, outcome: 'perfect', mode, nextDueAt }].slice(-15),
-    };
-  }
+  const fsrsRating = mapUiRatingToFsrs(rating);
+  const prevFsrsCard = getFsrsCardFromProgress(prev, vocab);
+  const durationMs = ui.cardShownAtMs ? Math.max(0, Date.now() - ui.cardShownAtMs) : 0;
+
+  const { card: nextFsrsCard, log: fsrsLog } = defaultSchedulerService.reviewCard(
+    prevFsrsCard,
+    fsrsRating,
+    {
+      now: nowDate,
+      duration_ms: durationMs,
+      deck_id: getDeckIdForVocab(vocab),
+    }
+  );
+
+  const nextDueAt = nextFsrsCard.due.slice(0, 10);
+  const isMastered =
+    rating === 'perfect' ||
+    (rating === 'easy' && nextFsrsCard.state === 'Review' && nextFsrsCard.scheduled_days >= 21);
+  const outcome =
+    rating === 'again'
+      ? 'fail'
+      : rating === 'hard'
+        ? 'hard'
+        : rating === 'good'
+          ? 'ok'
+          : 'perfect';
+
+  state.progress[wordId] = {
+    ...prev,
+    status: rating === 'again' ? 'learning' : isMastered ? 'mastered' : 'learning',
+    repetitions: nextFsrsCard.reps,
+    interval: nextFsrsCard.scheduled_days,
+    lapses: nextFsrsCard.lapses,
+    nextDueAt,
+    lastReviewed: nextFsrsCard.last_review || now,
+    timesSeen: (prev.timesSeen || 0) + 1,
+    timesAgain: rating === 'again' ? (prev.timesAgain || 0) + 1 : prev.timesAgain || 0,
+    vocabScope: rating === 'again' ? prev.vocabScope || 'passive' : nextScope,
+    fsrs: nextFsrsCard,
+    reviewLog: [
+      ...prevLog,
+      {
+        ...fsrsLog,
+        at: now,
+        outcome,
+        mode,
+        nextDueAt,
+      },
+    ].slice(-50),
+  };
 
   const deck = state.dailyDeck;
   if (deck && deck.queue[0] === wordId) {
@@ -1313,16 +1372,30 @@ function renderDailyStage() {
     `;
   }
 
+  if (!ui.isFlipped || ui.cardShownForId !== vocab.id) {
+    ui.cardShownForId = vocab.id;
+    ui.cardShownAtMs = Date.now();
+  }
   const prevProg = state.progress[vocab.id];
-  const nextGoodReps = (prevProg?.repetitions || 0) + 1;
-  const nextGoodDays =
-    nextGoodReps === 1
-      ? 1
-      : nextGoodReps === 2
-        ? 3
-        : Math.round((prevProg?.interval || 3) * 2.2);
-  const nextGoodHint =
-    nextGoodDays === 1 ? 'Morgen wieder' : `In ${nextGoodDays} Tagen`;
+  const prevFsrsCard = getFsrsCardFromProgress(prevProg, vocab);
+  const fsrsPreview = defaultSchedulerService.previewCard(prevFsrsCard, {
+    deck_id: getDeckIdForVocab(vocab),
+  });
+  const fmtFsrsInterval = (item) => {
+    const mins = Math.round(item.intervalMs / 60000);
+    if (mins < 60) return `${Math.max(1, mins)} Min.`;
+    const hours = Math.round(mins / 60);
+    if (hours < 24) return `${hours} Std.`;
+    const days = Math.max(1, Math.round(item.intervalDays));
+    return days === 1 ? 'Morgen wieder' : `In ${days} Tagen`;
+  };
+  const nextAgainHint = fmtFsrsInterval(fsrsPreview.Again);
+  const nextHardHint = fmtFsrsInterval(fsrsPreview.Hard);
+  const nextGoodHint = fmtFsrsInterval(fsrsPreview.Good);
+  const nextEasyHint = fmtFsrsInterval(fsrsPreview.Easy);
+  const isLeechCard = Boolean(prevFsrsCard.leech);
+  const leechHintText =
+    prevFsrsCard.leech_hint || defaultSchedulerService.config.leech?.hint || '';
 
   const isReQueuedCard = (deck?.reQueuedIds || []).includes(vocab.id);
   const isCloze = !!state.settings.clozeMode;
@@ -1558,21 +1631,33 @@ function renderDailyStage() {
       </div>
     </div>
 
-    <!-- Spaced Repetition Buttons -->
+    ${
+      isLeechCard
+        ? `<div class="leech-warning-banner" style="margin:0.65rem 0;padding:0.6rem 0.85rem;border-radius:12px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.45);color:#b45309;font-size:0.84rem;font-weight:600;">
+             ⚠️ ${escapeHtml(leechHintText)} (Lapses: ${prevFsrsCard.lapses} · Max. Intervall 3 Tage)
+           </div>`
+        : ''
+    }
+
+    <!-- Spaced Repetition Buttons (FSRS-6) -->
     <div class="srs-bar ${ui.isFlipped ? '' : 'locked'}">
       <button type="button" class="srs-btn again" id="rate-again" ${ui.isFlipped ? '' : 'disabled'}>
-        <strong>↩ Nochmal</strong>
-        <small>Ende der Runde · <kbd>1</kbd></small>
+        <strong>↩ Again</strong>
+        <small>${nextAgainHint} · <kbd>1</kbd></small>
+      </button>
+      <button type="button" class="srs-btn hard" id="rate-hard" ${ui.isFlipped ? '' : 'disabled'}>
+        <strong>🟠 Hard</strong>
+        <small>${nextHardHint}</small>
       </button>
       <button type="button" class="srs-btn good" id="rate-good" ${ui.isFlipped ? '' : 'disabled'}>
-        <strong>👍 Gut</strong>
+        <strong>👍 Good</strong>
         <small>${nextGoodHint} · <kbd>2</kbd></small>
       </button>
       <button type="button" class="srs-btn perfect" id="rate-perfect" ${
         ui.isFlipped ? '' : 'disabled'
       }>
-        <strong>✓ Kann ich (Abhaken)</strong>
-        <small>Als Mastered · <kbd>3</kbd></small>
+        <strong>⚡ Easy</strong>
+        <small>${nextEasyHint} · <kbd>3</kbd></small>
       </button>
     </div>
   `;
@@ -1759,6 +1844,7 @@ function renderDailyStage() {
   });
 
   document.getElementById('rate-again')?.addEventListener('click', () => rateDailyCard(vocab.id, 'again'));
+  document.getElementById('rate-hard')?.addEventListener('click', () => rateDailyCard(vocab.id, 'hard'));
   document.getElementById('rate-good')?.addEventListener('click', () => rateDailyCard(vocab.id, 'good'));
   document
     .getElementById('rate-perfect')
@@ -2746,7 +2832,7 @@ function openStatsModal() {
     </div>
 
     <div class="settings-section">
-      <h3>📅 7-Tage SM-2 Wiederholungs-Vorschau</h3>
+      <h3>📅 7-Tage FSRS-6 Wiederholungs-Vorschau</h3>
       <div class="sm2-forecast-grid" id="sm2-forecast-grid">
         ${forecast
           .map((f) => {
