@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Vocabeln V2</string>
+    <string name="widget_description">Zeigt deine nächste Daily-Loop-Vokabel, deinen Streak und startet Loop oder Podcast direkt vom Startbildschirm.</string>
+    <string name="streak_widget_name">Vocabeln Streak</string>
+    <string name="streak_widget_description">Schlichtes Streak-Widget mit Statuspunkt (Gesichert) und Abend-FOMO-Countdown ab 18:00 Uhr.</string>
+</resources>
