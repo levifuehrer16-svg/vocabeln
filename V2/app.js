@@ -13,6 +13,7 @@ import { createDopamineFeedController } from './dopamine-feed.js';
 import { createDailyLoopController } from './daily-loop.js';
 import { createVocabPodcastController } from './vocab-podcast.js';
 import { createBackupSyncController } from './backup-sync.js';
+import { initQuickShareController } from './quick-share.js';
 import { createBookReaderController } from './book-reader.js';
 import { createVocabCalendarController, recordLearnedWordOnCalendar, formatGermanDate } from './vocab-calendar.js';
 import { createUxAssistantController, APP_VERSION } from './ux-assistant.js';
@@ -3570,6 +3571,12 @@ const backupSyncController = createBackupSyncController({
   },
   showToast,
   updateRouterStatus,
+});
+
+initQuickShareController({
+  buildFullSnapshot: collectUnifiedBackupSnapshot,
+  applyFullSnapshot: applyUnifiedBackupSnapshot,
+  showToast,
 });
 
 const uxAssistantController = createUxAssistantController({

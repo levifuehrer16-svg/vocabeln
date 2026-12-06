@@ -19,6 +19,9 @@ import android.graphics.Insets;
 import android.graphics.Rect;
 import android.graphics.pdf.PdfRenderer;
 import android.net.Uri;
+import android.net.nsd.NsdManager;
+import android.net.nsd.NsdServiceInfo;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
@@ -54,11 +57,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URI;
+import java.net.URL;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -66,7 +71,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -81,6 +88,7 @@ public class MainActivity extends Activity {
 
     private WebView webView;
     private LocalAssetServer localServer;
+    private QuickShareManager quickShareManager;
     private TextToSpeech textToSpeech;
     private volatile boolean ttsReady = false;
     private PermissionRequest pendingWebPermissionRequest = null;
@@ -173,6 +181,8 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new AndroidBackupBridge(), "AndroidBackup");
         webView.addJavascriptInterface(new AndroidWidgetBridge(), "AndroidWidget");
         webView.addJavascriptInterface(new AndroidScreenBridge(), "AndroidScreen");
+        quickShareManager = new QuickShareManager();
+        webView.addJavascriptInterface(new AndroidQuickShareBridge(), "AndroidQuickShare");
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -398,8 +408,19 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (quickShareManager != null) {
+            quickShareManager.onHostResume();
+        }
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
+        if (quickShareManager != null) {
+            quickShareManager.onHostPause();
+        }
         if (textToSpeech != null) {
             try {
                 textToSpeech.stop();
@@ -410,6 +431,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (quickShareManager != null) {
+            quickShareManager.shutdown();
+            quickShareManager = null;
+        }
         if (textToSpeech != null) {
             try {
                 textToSpeech.stop();
@@ -1301,6 +1326,468 @@ public class MainActivity extends Activity {
             if (lower.endsWith(".wav")) return "audio/wav";
             if (lower.endsWith(".woff2")) return "font/woff2";
             return "application/octet-stream";
+        }
+    }
+
+    /**
+     * Native Quick-Share bridge exposed as `window.AndroidQuickShare`.
+     * Uses Android NsdManager (mDNS `_vocabeln._tcp.`) + a lightweight local HTTP push endpoint
+     * so two open Vocabeln apps on the same Wi-Fi or mobile hotspot discover and sync directly.
+     */
+    private class AndroidQuickShareBridge {
+        @JavascriptInterface
+        public String getDeviceName() {
+            String model = Build.MODEL != null ? Build.MODEL.trim() : "Android";
+            String mfg = Build.MANUFACTURER != null ? Build.MANUFACTURER.trim() : "";
+            if (!mfg.isEmpty() && !model.toLowerCase(Locale.ROOT).startsWith(mfg.toLowerCase(Locale.ROOT))) {
+                return mfg + " " + model;
+            }
+            return model;
+        }
+
+        @JavascriptInterface
+        public void startDiscovery(final String customName) {
+            if (quickShareManager != null) {
+                quickShareManager.start(customName != null && !customName.trim().isEmpty() ? customName.trim() : getDeviceName());
+            }
+        }
+
+        @JavascriptInterface
+        public void stopDiscovery() {
+            if (quickShareManager != null) {
+                quickShareManager.stop();
+            }
+        }
+
+        @JavascriptInterface
+        public String getPeersJson() {
+            return quickShareManager != null ? quickShareManager.getPeersJson() : "[]";
+        }
+
+        @JavascriptInterface
+        public void sendSnapshot(final String host, final int port, final String senderName, final String snapshotJson) {
+            if (quickShareManager != null) {
+                quickShareManager.sendSnapshot(host, port, senderName, snapshotJson);
+            }
+        }
+    }
+
+    private class QuickShareManager {
+        private static final String SERVICE_TYPE = "_vocabeln._tcp.";
+        private final NsdManager nsdManager = (NsdManager) getSystemService(Context.NSD_SERVICE);
+        private final Map<String, PeerInfo> peers = new ConcurrentHashMap<>();
+        private final ExecutorService serverPool = Executors.newCachedThreadPool();
+        private final ExecutorService resolveQueue = Executors.newSingleThreadExecutor();
+        private volatile boolean desiredActive = false;
+        private volatile boolean running = false;
+        private ServerSocket syncSocket;
+        private WifiManager.MulticastLock multicastLock;
+        private NsdManager.RegistrationListener regListener;
+        private NsdManager.DiscoveryListener discListener;
+        private String ownServiceName = "";
+        private String displayName = "Vocabeln";
+
+        private class PeerInfo {
+            String serviceName;
+            String label;
+            String host;
+            int port;
+            long lastSeen;
+        }
+
+        synchronized void start(String name) {
+            this.displayName = name;
+            this.desiredActive = true;
+            if (running) {
+                notifyPeersJs();
+                return;
+            }
+            startInternal();
+        }
+
+        synchronized void stop() {
+            this.desiredActive = false;
+            stopInternal();
+        }
+
+        synchronized void onHostResume() {
+            if (desiredActive && !running) {
+                startInternal();
+            }
+        }
+
+        synchronized void onHostPause() {
+            if (running) {
+                stopInternal();
+            }
+        }
+
+        synchronized void shutdown() {
+            desiredActive = false;
+            stopInternal();
+            serverPool.shutdownNow();
+            resolveQueue.shutdownNow();
+        }
+
+        private void startInternal() {
+            if (nsdManager == null) return;
+            try {
+                WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                if (wm != null) {
+                    multicastLock = wm.createMulticastLock("VocabelnQuickShare");
+                    multicastLock.setReferenceCounted(false);
+                    multicastLock.acquire();
+                }
+            } catch (Exception ignored) {
+            }
+
+            int listenPort = startSyncServer();
+            if (listenPort <= 0) return;
+            running = true;
+
+            String shortTag = Integer.toHexString((int) (System.currentTimeMillis() & 0xFFFF));
+            String safeLabel = displayName.replaceAll("[^A-Za-z0-9 _-]", "").trim();
+            if (safeLabel.isEmpty()) safeLabel = "Vocabeln";
+            if (safeLabel.length() > 28) safeLabel = safeLabel.substring(0, 28).trim();
+            ownServiceName = "Vocabeln-" + safeLabel + "-" + shortTag;
+
+            NsdServiceInfo info = new NsdServiceInfo();
+            info.setServiceName(ownServiceName);
+            info.setServiceType(SERVICE_TYPE);
+            info.setPort(listenPort);
+
+            regListener = new NsdManager.RegistrationListener() {
+                @Override
+                public void onServiceRegistered(NsdServiceInfo serviceInfo) {
+                    ownServiceName = serviceInfo.getServiceName();
+                }
+
+                @Override
+                public void onRegistrationFailed(NsdServiceInfo serviceInfo, int errorCode) {
+                }
+
+                @Override
+                public void onServiceUnregistered(NsdServiceInfo serviceInfo) {
+                }
+
+                @Override
+                public void onUnregistrationFailed(NsdServiceInfo serviceInfo, int errorCode) {
+                }
+            };
+
+            discListener = new NsdManager.DiscoveryListener() {
+                @Override
+                public void onDiscoveryStarted(String regType) {
+                }
+
+                @Override
+                public void onServiceFound(NsdServiceInfo service) {
+                    if (!running) return;
+                    String sName = service.getServiceName();
+                    if (sName == null || sName.equals(ownServiceName)) return;
+                    if (!sName.startsWith("Vocabeln-")) return;
+                    enqueueResolve(service);
+                }
+
+                @Override
+                public void onServiceLost(NsdServiceInfo service) {
+                    if (service.getServiceName() != null) {
+                        peers.remove(service.getServiceName());
+                        notifyPeersJs();
+                    }
+                }
+
+                @Override
+                public void onDiscoveryStopped(String serviceType) {
+                }
+
+                @Override
+                public void onStartDiscoveryFailed(String serviceType, int errorCode) {
+                }
+
+                @Override
+                public void onStopDiscoveryFailed(String serviceType, int errorCode) {
+                }
+            };
+
+            try {
+                nsdManager.registerService(info, NsdManager.PROTOCOL_DNS_SD, regListener);
+                nsdManager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discListener);
+            } catch (Exception ignored) {
+            }
+        }
+
+        private void stopInternal() {
+            running = false;
+            peers.clear();
+            if (nsdManager != null) {
+                if (discListener != null) {
+                    try {
+                        nsdManager.stopServiceDiscovery(discListener);
+                    } catch (Exception ignored) {
+                    }
+                    discListener = null;
+                }
+                if (regListener != null) {
+                    try {
+                        nsdManager.unregisterService(regListener);
+                    } catch (Exception ignored) {
+                    }
+                    regListener = null;
+                }
+            }
+            if (syncSocket != null) {
+                try {
+                    syncSocket.close();
+                } catch (IOException ignored) {
+                }
+                syncSocket = null;
+            }
+            if (multicastLock != null) {
+                try {
+                    if (multicastLock.isHeld()) multicastLock.release();
+                } catch (Exception ignored) {
+                }
+                multicastLock = null;
+            }
+            notifyPeersJs();
+        }
+
+        @SuppressWarnings("deprecation")
+        private void enqueueResolve(final NsdServiceInfo service) {
+            resolveQueue.execute(() -> {
+                if (!running || nsdManager == null) return;
+                final CountDownLatch latch = new CountDownLatch(1);
+                try {
+                    nsdManager.resolveService(service, new NsdManager.ResolveListener() {
+                        @Override
+                        public void onResolveFailed(NsdServiceInfo serviceInfo, int errorCode) {
+                            latch.countDown();
+                        }
+
+                        @Override
+                        public void onServiceResolved(NsdServiceInfo resolved) {
+                            try {
+                                InetAddress host = resolved.getHost();
+                                int port = resolved.getPort();
+                                String sName = resolved.getServiceName();
+                                if (host != null && port > 0 && sName != null && !sName.equals(ownServiceName)) {
+                                    String addr = host.getHostAddress();
+                                    if (addr != null) {
+                                        int pct = addr.indexOf('%');
+                                        if (pct > 0) addr = addr.substring(0, pct);
+                                        PeerInfo p = new PeerInfo();
+                                        p.serviceName = sName;
+                                        p.label = formatPeerLabel(sName);
+                                        p.host = addr;
+                                        p.port = port;
+                                        p.lastSeen = System.currentTimeMillis();
+                                        peers.put(sName, p);
+                                        notifyPeersJs();
+                                    }
+                                }
+                            } finally {
+                                latch.countDown();
+                            }
+                        }
+                    });
+                    latch.await(2500, TimeUnit.MILLISECONDS);
+                } catch (Exception ignored) {
+                    latch.countDown();
+                }
+            });
+        }
+
+        private String formatPeerLabel(String serviceName) {
+            String s = serviceName;
+            if (s.startsWith("Vocabeln-")) s = s.substring("Vocabeln-".length());
+            int lastDash = s.lastIndexOf('-');
+            if (lastDash > 0) s = s.substring(0, lastDash);
+            return s.isEmpty() ? "Vocabeln-Gerät" : s;
+        }
+
+        String getPeersJson() {
+            JSONArray arr = new JSONArray();
+            for (PeerInfo p : peers.values()) {
+                try {
+                    JSONObject obj = new JSONObject();
+                    obj.put("id", p.serviceName);
+                    obj.put("name", p.label);
+                    obj.put("host", p.host);
+                    obj.put("port", p.port);
+                    arr.put(obj);
+                } catch (Exception ignored) {
+                }
+            }
+            return arr.toString();
+        }
+
+        private void notifyPeersJs() {
+            final String json = getPeersJson();
+            runOnUiThread(() -> {
+                if (webView != null) {
+                    webView.evaluateJavascript(
+                            "window.__onQuickSharePeers && window.__onQuickSharePeers(" + JSONObject.quote(json) + ");",
+                            null
+                    );
+                }
+            });
+        }
+
+        private int startSyncServer() {
+            try {
+                syncSocket = new ServerSocket();
+                syncSocket.setReuseAddress(true);
+                syncSocket.bind(new InetSocketAddress("0.0.0.0", 0));
+                final int port = syncSocket.getLocalPort();
+                serverPool.execute(() -> {
+                    while (running && syncSocket != null && !syncSocket.isClosed()) {
+                        try {
+                            Socket client = syncSocket.accept();
+                            serverPool.execute(() -> handleSyncClient(client));
+                        } catch (IOException ignored) {
+                            break;
+                        }
+                    }
+                });
+                return port;
+            } catch (IOException e) {
+                return -1;
+            }
+        }
+
+        private void handleSyncClient(Socket client) {
+            try (Socket s = client) {
+                s.setSoTimeout(8000);
+                InputStream in = s.getInputStream();
+                OutputStream out = s.getOutputStream();
+
+                ByteArrayOutputStream headerBuf = new ByteArrayOutputStream();
+                int b;
+                int match = 0;
+                while ((b = in.read()) != -1) {
+                    headerBuf.write(b);
+                    if (headerBuf.size() > 16384) return;
+                    if ((match == 0 || match == 2) && b == '\r') match++;
+                    else if ((match == 1 || match == 3) && b == '\n') {
+                        match++;
+                        if (match == 4) break;
+                    } else {
+                        match = (b == '\r') ? 1 : 0;
+                    }
+                }
+                String headerText = new String(headerBuf.toByteArray(), StandardCharsets.UTF_8);
+                String[] lines = headerText.split("\r\n");
+                if (lines.length == 0) return;
+                String[] reqParts = lines[0].split(" ");
+                String method = reqParts.length > 0 ? reqParts[0] : "GET";
+                String reqPath = reqParts.length > 1 ? reqParts[1] : "/";
+
+                int contentLength = 0;
+                for (int i = 1; i < lines.length; i++) {
+                    int col = lines[i].indexOf(':');
+                    if (col > 0) {
+                        String k = lines[i].substring(0, col).trim().toLowerCase(Locale.ROOT);
+                        String v = lines[i].substring(col + 1).trim();
+                        if ("content-length".equals(k)) {
+                            try {
+                                contentLength = Integer.parseInt(v);
+                            } catch (NumberFormatException ignored) {
+                            }
+                        }
+                    }
+                }
+
+                if ("GET".equals(method) && "/ping".equals(reqPath)) {
+                    byte[] ok = ("{\"ok\":true,\"name\":" + JSONObject.quote(displayName) + "}").getBytes(StandardCharsets.UTF_8);
+                    sendSimpleHttp(out, 200, "OK", ok);
+                    return;
+                }
+
+                if ("POST".equals(method) && "/push".equals(reqPath) && contentLength > 0 && contentLength <= 6 * 1024 * 1024) {
+                    byte[] bodyBytes = new byte[contentLength];
+                    int read = 0;
+                    while (read < contentLength) {
+                        int n = in.read(bodyBytes, read, contentLength - read);
+                        if (n == -1) break;
+                        read += n;
+                    }
+                    String bodyStr = new String(bodyBytes, 0, read, StandardCharsets.UTF_8);
+                    JSONObject envelope = new JSONObject(bodyStr);
+                    final String fromName = envelope.optString("fromName", "Anderes Gerät");
+                    final String snapshotJson = envelope.optString("snapshot", "");
+                    if (snapshotJson.trim().startsWith("{")) {
+                        runOnUiThread(() -> {
+                            if (webView != null) {
+                                webView.evaluateJavascript(
+                                        "window.__onQuickShareReceived && window.__onQuickShareReceived("
+                                                + JSONObject.quote(fromName) + ", " + JSONObject.quote(snapshotJson) + ");",
+                                        null
+                                );
+                            }
+                        });
+                        sendSimpleHttp(out, 200, "OK", "{\"ok\":true}".getBytes(StandardCharsets.UTF_8));
+                    } else {
+                        sendSimpleHttp(out, 400, "Bad Request", "{\"ok\":false}".getBytes(StandardCharsets.UTF_8));
+                    }
+                    return;
+                }
+                sendSimpleHttp(out, 404, "Not Found", "{\"ok\":false}".getBytes(StandardCharsets.UTF_8));
+            } catch (Exception ignored) {
+            }
+        }
+
+        private void sendSimpleHttp(OutputStream out, int code, String reason, byte[] body) throws IOException {
+            String h = "HTTP/1.1 " + code + " " + reason + "\r\n"
+                    + "Content-Type: application/json; charset=utf-8\r\n"
+                    + "Content-Length: " + body.length + "\r\n"
+                    + "Connection: close\r\n\r\n";
+            out.write(h.getBytes(StandardCharsets.UTF_8));
+            out.write(body);
+            out.flush();
+        }
+
+        void sendSnapshot(final String host, final int port, final String senderName, final String snapshotJson) {
+            serverPool.execute(() -> {
+                boolean ok = false;
+                String msg = "";
+                try {
+                    String hostPart = host.contains(":") ? "[" + host + "]" : host;
+                    URL url = new URL("http://" + hostPart + ":" + port + "/push");
+                    HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                    conn.setConnectTimeout(4500);
+                    conn.setReadTimeout(8000);
+                    conn.setRequestMethod("POST");
+                    conn.setDoOutput(true);
+                    conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+
+                    JSONObject envelope = new JSONObject();
+                    envelope.put("fromName", senderName != null ? senderName : displayName);
+                    envelope.put("snapshot", snapshotJson);
+                    byte[] payload = envelope.toString().getBytes(StandardCharsets.UTF_8);
+                    conn.setFixedLengthStreamingMode(payload.length);
+                    try (OutputStream os = conn.getOutputStream()) {
+                        os.write(payload);
+                    }
+                    int status = conn.getResponseCode();
+                    ok = (status >= 200 && status < 300);
+                    msg = ok ? "Gesendet" : ("HTTP " + status);
+                    conn.disconnect();
+                } catch (Exception e) {
+                    msg = e.getMessage() != null ? e.getMessage() : "Verbindung fehlgeschlagen";
+                }
+                final boolean finalOk = ok;
+                final String finalMsg = msg;
+                runOnUiThread(() -> {
+                    if (webView != null) {
+                        webView.evaluateJavascript(
+                                "window.__onQuickShareSendResult && window.__onQuickShareSendResult("
+                                        + finalOk + ", " + JSONObject.quote(finalMsg) + ");",
+                                null
+                        );
+                    }
+                });
+            });
         }
     }
 }

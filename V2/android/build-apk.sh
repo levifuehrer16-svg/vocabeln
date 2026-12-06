@@ -51,6 +51,7 @@ WEB_FILES=(
   "anti-shelf-help.js"
   "audio-engine.js"
   "backup-sync.js"
+  "quick-share.js"
   "book-reader.js"
   "cross-translate.js"
   "daily-loop.js"

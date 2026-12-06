@@ -21,6 +21,7 @@ const APP_SHELL = [
   './book-reader.js',
   './vocab-podcast.js',
   './backup-sync.js',
+  './quick-share.js',
   './ux-assistant.js',
   './firebase-config.js',
   './abitur.js',

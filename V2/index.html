@@ -867,6 +867,9 @@
                 Backup-Datei wählen
               </button>
               <input type="file" id="import-progress-file" accept=".json,application/json" class="hidden" />
+              <button type="button" class="btn btn-secondary btn-sm" id="quick-share-open-btn">
+                Geräte in der Nähe (Quick-Share)
+              </button>
               <button type="button" class="btn btn-secondary btn-sm" id="clear-img-cache-btn">
                 Bild-Cache leeren
               </button>
@@ -1070,6 +1073,45 @@
             <button type="submit" class="btn btn-primary">Speichern</button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: QUICK-SHARE (DIREKT-AUSTAUSCH IM WLAN / HOTSPOT) ==================== -->
+    <div class="modal-backdrop hidden" id="quick-share-modal" role="dialog" aria-modal="true" aria-labelledby="quick-share-title">
+      <div class="modal-card" style="max-width:480px;">
+        <div class="modal-header">
+          <div>
+            <h2 id="quick-share-title">Direkt-Austausch (Quick-Share)</h2>
+            <p class="muted" id="qs-status-line">Suche nach offenen Vocabeln-Geräten im selben WLAN oder Hotspot…</p>
+          </div>
+          <button type="button" class="icon-btn" id="close-quick-share-btn" aria-label="Schließen">×</button>
+        </div>
+        <div class="modal-body">
+          <div id="qs-peer-list" class="clean-vocab-list"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" id="qs-refresh-btn">Neu suchen</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="qs-fallback-share-btn">Als Datei teilen</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: QUICK-SHARE EMPFANG BESTÄTIGEN ==================== -->
+    <div class="modal-backdrop hidden" id="quick-share-receive-modal" role="dialog" aria-modal="true" aria-labelledby="qs-receive-title">
+      <div class="modal-card" style="max-width:440px;">
+        <div class="modal-header">
+          <div>
+            <h2 id="qs-receive-title">Lernstand empfangen</h2>
+            <p class="muted">Direktübertragung von einem Gerät in der Nähe</p>
+          </div>
+        </div>
+        <div class="modal-body">
+          <p id="qs-incoming-summary" style="margin:0;"></p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="qs-decline-btn">Ablehnen</button>
+          <button type="button" class="btn btn-primary" id="qs-accept-btn">Übernehmen</button>
+        </div>
       </div>
     </div>
 
