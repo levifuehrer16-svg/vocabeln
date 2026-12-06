@@ -20,15 +20,17 @@ import {
   GEMINI_TTS_MODELS,
   decodeGeminiAudioBlob,
   buildGeminiTtsRequestBody,
+  stripSsmlToPlainText,
+  resolveChirp3HdVoice,
 } from './gemini-client.js';
 
 export const AUDIO_ENGINE_VOICES = [
-  { id: 'Fenrir', label: 'Fenrir (Standard · markant & ruhig)', cloudDe: 'de-DE-Neural2-B', cloudEn: 'en-GB-Neural2-B', cloudFr: 'fr-FR-Neural2-B', openai: 'onyx' },
-  { id: 'Kore', label: 'Kore (klar & freundlich)', cloudDe: 'de-DE-Neural2-C', cloudEn: 'en-GB-Neural2-A', cloudFr: 'fr-FR-Neural2-A', openai: 'nova' },
-  { id: 'Puck', label: 'Puck (lebendig & modern)', cloudDe: 'de-DE-Neural2-D', cloudEn: 'en-GB-Neural2-D', cloudFr: 'fr-FR-Neural2-D', openai: 'echo' },
-  { id: 'Aoede', label: 'Aoede (warm & erzählerisch)', cloudDe: 'de-DE-Neural2-F', cloudEn: 'en-GB-Neural2-C', cloudFr: 'fr-FR-Neural2-C', openai: 'shimmer' },
-  { id: 'Charon', label: 'Charon (tief & fokussiert)', cloudDe: 'de-DE-Neural2-B', cloudEn: 'en-GB-Neural2-B', cloudFr: 'fr-FR-Neural2-B', openai: 'alloy' },
-  { id: 'Sadaltager', label: 'Sadaltager (sachlich & präzise)', cloudDe: 'de-DE-Neural2-D', cloudEn: 'en-GB-Neural2-D', cloudFr: 'fr-FR-Neural2-D', openai: 'ash' },
+  { id: 'Fenrir', label: 'Fenrir (Standard · markant & ruhig)', cloudDe: 'de-DE-Neural2-B', cloudEn: 'en-GB-Neural2-B', cloudFr: 'fr-FR-Neural2-B', chirpDe: 'de-DE-Chirp3-HD-Fenrir', chirpEnGb: 'en-GB-Chirp3-HD-Fenrir', chirpEnUs: 'en-US-Chirp3-HD-Fenrir', chirpFr: 'fr-FR-Chirp3-HD-Fenrir', openai: 'onyx' },
+  { id: 'Kore', label: 'Kore (klar & freundlich)', cloudDe: 'de-DE-Neural2-C', cloudEn: 'en-GB-Neural2-A', cloudFr: 'fr-FR-Neural2-A', chirpDe: 'de-DE-Chirp3-HD-Kore', chirpEnGb: 'en-GB-Chirp3-HD-Kore', chirpEnUs: 'en-US-Chirp3-HD-Kore', chirpFr: 'fr-FR-Chirp3-HD-Kore', openai: 'nova' },
+  { id: 'Puck', label: 'Puck (lebendig & modern)', cloudDe: 'de-DE-Neural2-D', cloudEn: 'en-GB-Neural2-D', cloudFr: 'fr-FR-Neural2-D', chirpDe: 'de-DE-Chirp3-HD-Puck', chirpEnGb: 'en-GB-Chirp3-HD-Puck', chirpEnUs: 'en-US-Chirp3-HD-Puck', chirpFr: 'fr-FR-Chirp3-HD-Puck', openai: 'echo' },
+  { id: 'Aoede', label: 'Aoede (warm & erzählerisch)', cloudDe: 'de-DE-Neural2-F', cloudEn: 'en-GB-Neural2-C', cloudFr: 'fr-FR-Neural2-C', chirpDe: 'de-DE-Chirp3-HD-Aoede', chirpEnGb: 'en-GB-Chirp3-HD-Aoede', chirpEnUs: 'en-US-Chirp3-HD-Aoede', chirpFr: 'fr-FR-Chirp3-HD-Aoede', openai: 'shimmer' },
+  { id: 'Charon', label: 'Charon (tief & fokussiert)', cloudDe: 'de-DE-Neural2-B', cloudEn: 'en-GB-Neural2-B', cloudFr: 'fr-FR-Neural2-B', chirpDe: 'de-DE-Chirp3-HD-Charon', chirpEnGb: 'en-GB-Chirp3-HD-Charon', chirpEnUs: 'en-US-Chirp3-HD-Charon', chirpFr: 'fr-FR-Chirp3-HD-Charon', openai: 'alloy' },
+  { id: 'Sadaltager', label: 'Sadaltager (sachlich & präzise)', cloudDe: 'de-DE-Neural2-D', cloudEn: 'en-GB-Neural2-D', cloudFr: 'fr-FR-Neural2-D', chirpDe: 'de-DE-Chirp3-HD-Sadaltager', chirpEnGb: 'en-GB-Chirp3-HD-Sadaltager', chirpEnUs: 'en-US-Chirp3-HD-Sadaltager', chirpFr: 'fr-FR-Chirp3-HD-Sadaltager', openai: 'ash' },
 ];
 
 export const AUDIO_VOICE_STORAGE_KEY = 'vocabeln_tts_voice_v1';
@@ -493,9 +495,156 @@ function speakLocalNativeOrNatural(text, { lang = 'de-DE', rate = 1.0 }) {
   });
 }
 
+const inflightPrefetches = new Map();
+
+function pickChirp3VoiceForMeta(voiceMeta, lang = 'de-DE') {
+  const norm = String(lang || 'de-DE').toLowerCase();
+  if (norm.startsWith('fr')) return voiceMeta.chirpFr || resolveChirp3HdVoice(voiceMeta.id, lang);
+  if (norm === 'en-us' || norm === 'en_us') return voiceMeta.chirpEnUs || resolveChirp3HdVoice(voiceMeta.id, lang);
+  if (norm.startsWith('en')) return voiceMeta.chirpEnGb || resolveChirp3HdVoice(voiceMeta.id, lang);
+  return voiceMeta.chirpDe || resolveChirp3HdVoice(voiceMeta.id, lang);
+}
+
+async function resolveCloudAudioBlob(cleanText, { lang = 'de-DE', rate = 1.0, voiceMeta, settings = {}, trace = [] }) {
+  const plainText = stripSsmlToPlainText(cleanText) || cleanText;
+  const geminiKey = normalizeApiKey(settings?.geminiApiKey);
+  const explicitGoogleTtsKey = normalizeApiKey(settings?.googleTtsApiKey);
+  const googleTtsKey = explicitGoogleTtsKey || geminiKey;
+  const elevenKey = normalizeApiKey(settings?.elevenlabsApiKey);
+  const openaiKey = normalizeApiKey(settings?.openaiApiKey);
+
+  const tryChirp3 = async () => {
+    if (!googleTtsKey) return null;
+    const chirpVoice = pickChirp3VoiceForMeta(voiceMeta, lang);
+    try {
+      const { blob } = await synthGoogleCloudTier(plainText, {
+        apiKey: googleTtsKey,
+        lang,
+        voiceName: chirpVoice,
+        tierLabel: 'Chirp 3 HD',
+      });
+      return { blob, provider: `Google Cloud Chirp 3 HD (${voiceMeta.id})` };
+    } catch (err) {
+      trace.push(`Chirp 3 HD (${chirpVoice}): ${err.message}`);
+      return null;
+    }
+  };
+
+  const tryGemini38 = async () => {
+    if (!geminiKey) return null;
+    try {
+      return await synthGeminiTts(plainText, { apiKey: geminiKey, voiceId: voiceMeta.id });
+    } catch (err) {
+      trace.push(`Gemini 3.8 TTS (${voiceMeta.id}): ${err.message}`);
+      return null;
+    }
+  };
+
+  // 2. Primary Studio Tier: Chirp 3 HD (plaintext) / Gemini 3.8 Flash TTS
+  if (explicitGoogleTtsKey) {
+    const chirpRes = await tryChirp3();
+    if (chirpRes) return chirpRes;
+    const gemRes = await tryGemini38();
+    if (gemRes) return gemRes;
+  } else {
+    const gemRes = await tryGemini38();
+    if (gemRes) return gemRes;
+    const chirpRes = await tryChirp3();
+    if (chirpRes) return chirpRes;
+  }
+
+  // 3. Google Cloud TTS Quota Downgrade (Neural2 -> WaveNet -> Standard, plaintext)
+  if (googleTtsKey) {
+    const langPrefix = lang.slice(0, 2).toLowerCase();
+    const baseCloudVoice =
+      langPrefix === 'fr' ? voiceMeta.cloudFr : langPrefix === 'en' ? voiceMeta.cloudEn : voiceMeta.cloudDe;
+    const tiers = [
+      { name: baseCloudVoice, label: 'Neural2' },
+      { name: baseCloudVoice.replace('Neural2', 'Wavenet'), label: 'WaveNet' },
+      { name: baseCloudVoice.replace('Neural2', 'Standard'), label: 'Standard' },
+    ];
+    for (const tier of tiers) {
+      try {
+        return await synthGoogleCloudTier(plainText, {
+          apiKey: googleTtsKey,
+          lang,
+          voiceName: tier.name,
+          tierLabel: tier.label,
+        });
+      } catch (err) {
+        trace.push(`Google Cloud ${tier.label}: ${err.message}`);
+        if (/401|403|API_KEY|PERMISSION|not enabled/i.test(String(err.message || ''))) {
+          break;
+        }
+      }
+    }
+  }
+
+  // 4. Paid Secondary Providers: ElevenLabs (eleven_multilingual_v2) & OpenAI (gpt-4o-mini-tts -> tts-1)
+  if (elevenKey) {
+    try {
+      return await synthElevenLabsTts(plainText, { apiKey: elevenKey, lang });
+    } catch (err) {
+      trace.push(`ElevenLabs: ${err.message}`);
+    }
+  }
+
+  if (openaiKey) {
+    try {
+      return await synthOpenAiTts(plainText, { apiKey: openaiKey, voice: voiceMeta.openai, speed: rate });
+    } catch (err) {
+      trace.push(`OpenAI TTS: ${err.message}`);
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Prefetches a sentence into IndexedDB cache without playing it.
+ */
+export async function prefetchSegmentToCache(
+  text,
+  { lang = 'de-DE', rate = 1.0, voiceId = getSelectedVoiceId(), lessonId = 'global', blockId = 'seg', settings = {} } = {}
+) {
+  const clean = stripSsmlToPlainText(text) || String(text || '').trim();
+  if (!clean) return false;
+  const hasAnyKey = Boolean(
+    normalizeApiKey(settings?.googleTtsApiKey) ||
+      normalizeApiKey(settings?.geminiApiKey) ||
+      normalizeApiKey(settings?.elevenlabsApiKey) ||
+      normalizeApiKey(settings?.openaiApiKey)
+  );
+  if (!hasAnyKey) return false;
+
+  const voiceMeta = getVoiceMeta(voiceId);
+  const cacheKey = buildAudioCacheKey({ lessonId, blockId, voice: voiceMeta.id, lang, text: clean });
+  if (inflightPrefetches.has(cacheKey)) return inflightPrefetches.get(cacheKey);
+
+  const task = (async () => {
+    try {
+      const existing = await getCachedAudio(cacheKey);
+      if (existing?.blob) return true;
+      const cloudRes = await resolveCloudAudioBlob(clean, { lang, rate, voiceMeta, settings, trace: [] });
+      if (cloudRes?.blob) {
+        await saveCachedAudio({ cacheKey, lessonId, blockId, voice: voiceMeta.id, lang, provider: cloudRes.provider, blob: cloudRes.blob });
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      inflightPrefetches.delete(cacheKey);
+    }
+  })();
+
+  inflightPrefetches.set(cacheKey, task);
+  return task;
+}
+
 /**
  * Generates (or loads from IndexedDB cache) and plays a single audio segment
- * following the full Fenrir -> Google Cloud Neural2/WaveNet/Standard -> ElevenLabs -> OpenAI -> Natural Browser/Android cascade.
+ * Cascade: IndexedDB -> Chirp 3 HD / Gemini 3.8 TTS -> Neural2/WaveNet/Standard -> ElevenLabs -> OpenAI -> Android/Natural Browser.
  */
 export async function speakSegmentWithCascade(
   text,
@@ -509,13 +658,13 @@ export async function speakSegmentWithCascade(
     preferCache = true,
   } = {}
 ) {
-  const clean = String(text || '').trim();
+  const clean = stripSsmlToPlainText(text) || String(text || '').trim();
   if (!clean) return { provider: 'empty', fromCache: false, cacheKey: null };
 
   const voiceMeta = getVoiceMeta(voiceId);
   const cacheKey = buildAudioCacheKey({ lessonId, blockId, voice: voiceMeta.id, lang, text: clean });
 
-  // 0. Check IndexedDB Cache first!
+  // 1. Check IndexedDB Cache first!
   if (preferCache) {
     const cached = await getCachedAudio(cacheKey);
     if (cached?.blob) {
@@ -529,79 +678,14 @@ export async function speakSegmentWithCascade(
   }
 
   const trace = [];
-  const geminiKey = normalizeApiKey(settings?.geminiApiKey);
-  const explicitGoogleTtsKey = normalizeApiKey(settings?.googleTtsApiKey);
-  const googleTtsKey = explicitGoogleTtsKey || geminiKey;
-  const elevenKey = normalizeApiKey(settings?.elevenlabsApiKey);
-  const openaiKey = normalizeApiKey(settings?.openaiApiKey);
-
-  // 1. Stage 1: Gemini 3.8 Studio TTS (Fenrir default! Works with AQ.* AI Studio & Vertex Express)
-  if (geminiKey) {
-    try {
-      const { blob, provider } = await synthGeminiTts(clean, { apiKey: geminiKey, voiceId: voiceMeta.id });
-      await saveCachedAudio({ cacheKey, lessonId, blockId, voice: voiceMeta.id, lang, provider, blob });
-      await playBlob(blob, rate);
-      return { provider, fromCache: false, usedCloud: true, fallbackReason: '', cacheKey, trace };
-    } catch (err) {
-      trace.push(`Gemini 3.8 TTS (${voiceMeta.id}): ${err.message}`);
-    }
+  const cloudRes = await resolveCloudAudioBlob(clean, { lang, rate, voiceMeta, settings, trace });
+  if (cloudRes?.blob) {
+    await saveCachedAudio({ cacheKey, lessonId, blockId, voice: voiceMeta.id, lang, provider: cloudRes.provider, blob: cloudRes.blob });
+    await playBlob(cloudRes.blob, rate);
+    return { provider: cloudRes.provider, fromCache: false, usedCloud: true, fallbackReason: '', cacheKey, trace };
   }
 
-  // 2. Stage 2: ElevenLabs Multilingual v2 if key present
-  if (elevenKey) {
-    try {
-      const { blob, provider } = await synthElevenLabsTts(clean, { apiKey: elevenKey, lang });
-      await saveCachedAudio({ cacheKey, lessonId, blockId, voice: voiceMeta.id, lang, provider, blob });
-      await playBlob(blob, rate);
-      return { provider, fromCache: false, usedCloud: true, fallbackReason: '', cacheKey, trace };
-    } catch (err) {
-      trace.push(`ElevenLabs: ${err.message}`);
-    }
-  }
-
-  // 3. Stage 2b: OpenAI Studio TTS (gpt-4o-mini-tts -> tts-1) if key present
-  if (openaiKey) {
-    try {
-      const { blob, provider } = await synthOpenAiTts(clean, { apiKey: openaiKey, voice: voiceMeta.openai, speed: rate });
-      await saveCachedAudio({ cacheKey, lessonId, blockId, voice: voiceMeta.id, lang, provider, blob });
-      await playBlob(blob, rate);
-      return { provider, fromCache: false, usedCloud: true, fallbackReason: '', cacheKey, trace };
-    } catch (err) {
-      trace.push(`OpenAI TTS: ${err.message}`);
-    }
-  }
-
-  // 4. Stage 2c: Google Cloud TTS Quota Downgrade (Neural2 -> WaveNet -> Standard)
-  if (googleTtsKey) {
-    const langPrefix = lang.slice(0, 2).toLowerCase();
-    const baseCloudVoice =
-      langPrefix === 'fr' ? voiceMeta.cloudFr : langPrefix === 'en' ? voiceMeta.cloudEn : voiceMeta.cloudDe;
-    const tiers = [
-      { name: baseCloudVoice, label: 'Neural2' },
-      { name: baseCloudVoice.replace('Neural2', 'Wavenet'), label: 'WaveNet' },
-      { name: baseCloudVoice.replace('Neural2', 'Standard'), label: 'Standard' },
-    ];
-    for (const tier of tiers) {
-      try {
-        const { blob, provider } = await synthGoogleCloudTier(clean, {
-          apiKey: googleTtsKey,
-          lang,
-          voiceName: tier.name,
-          tierLabel: tier.label,
-        });
-        await saveCachedAudio({ cacheKey, lessonId, blockId, voice: voiceMeta.id, lang, provider, blob });
-        await playBlob(blob, rate);
-        return { provider, fromCache: false, usedCloud: true, fallbackReason: '', cacheKey, trace };
-      } catch (err) {
-        trace.push(`Google Cloud ${tier.label}: ${err.message}`);
-        if (/401|403|API_KEY|PERMISSION|not enabled/i.test(String(err.message || ''))) {
-          break;
-        }
-      }
-    }
-  }
-
-  // 5. Stage 3: Free Android Neural TTS / Natural Browser Voice (Conrad/Katja Online Natural)
+  // 5. Free Android Neural TTS / Natural Browser Voice (Conrad/Katja Online Natural)
   const localRes = await speakLocalNativeOrNatural(clean, { lang, rate });
   const fallbackReason = trace[0] || '';
   return { provider: localRes.provider, fromCache: false, usedCloud: false, fallbackReason, cacheKey, trace };
@@ -620,23 +704,50 @@ export function splitIntoStreamSentences(text) {
 }
 
 /**
- * Streams a multi-sentence text block sentence-by-sentence with progress callbacks.
+ * Streams a multi-sentence text block sentence-by-sentence with i+1 lookahead prefetch and exponential backoff.
  */
 export async function streamTextBySentences(
   text,
   { lang = 'en-GB', rate = 0.95, voiceId = getSelectedVoiceId(), lessonId = 'global', blockId = 'page', settings = {}, onSentenceStart, shouldContinue } = {}
 ) {
   const sentences = splitIntoStreamSentences(text);
+  const backoffDelays = [300, 750];
+
   for (let i = 0; i < sentences.length; i++) {
     if (shouldContinue && !shouldContinue()) break;
     onSentenceStart?.(i, sentences.length, sentences[i]);
-    await speakSegmentWithCascade(sentences[i], {
-      lang,
-      rate,
-      voiceId,
-      lessonId,
-      blockId: `${blockId}_s${i}`,
-      settings,
-    });
+
+    // Prefetch next sentence (i+1) silently while speaking sentence i
+    if (i + 1 < sentences.length) {
+      prefetchSegmentToCache(sentences[i + 1], {
+        lang,
+        rate,
+        voiceId,
+        lessonId,
+        blockId: `${blockId}_s${i + 1}`,
+        settings,
+      }).catch(() => {});
+    }
+
+    let attempt = 0;
+    while (attempt <= backoffDelays.length) {
+      try {
+        await speakSegmentWithCascade(sentences[i], {
+          lang,
+          rate,
+          voiceId,
+          lessonId,
+          blockId: `${blockId}_s${i}`,
+          settings,
+        });
+        break;
+      } catch (err) {
+        if (err?.quotaOrAuth || attempt >= backoffDelays.length || (shouldContinue && !shouldContinue())) {
+          break;
+        }
+        await new Promise((r) => setTimeout(r, backoffDelays[attempt]));
+        attempt++;
+      }
+    }
   }
 }

@@ -287,7 +287,37 @@ export async function geminiGenerateContent({
 }
 
 /**
+ * Strips any SSML/XML markup from text so Google Cloud Chirp 3 HD receives pure plaintext only.
+ */
+export function stripSsmlToPlainText(text) {
+  return String(text || '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Resolves a canonical Google Cloud Chirp 3 HD voice name for supported Studio voices.
+ */
+export function resolveChirp3HdVoice(voiceId = 'Fenrir', lang = 'de-DE') {
+  const allowed = ['Fenrir', 'Kore', 'Puck', 'Aoede', 'Charon', 'Sadaltager'];
+  const cleanVoice = allowed.includes(voiceId) ? voiceId : 'Fenrir';
+  const norm = String(lang || 'de-DE').trim().toLowerCase();
+  let langCode = 'de-DE';
+  if (norm.startsWith('fr')) langCode = 'fr-FR';
+  else if (norm === 'en-us' || norm === 'en_us') langCode = 'en-US';
+  else if (norm.startsWith('en')) langCode = 'en-GB';
+  return `${langCode}-Chirp3-HD-${cleanVoice}`;
+}
+
+/**
  * Unified Google Cloud Text-to-Speech call via local CORS-free `/api/google-tts` proxy or direct `x-goog-api-key`.
+ * Always transmits strictly plaintext (`input: { text }`, zero SSML tags) for Chirp 3 HD compatibility.
  */
 export async function googleCloudTtsSynthesize({
   apiKey,
@@ -297,13 +327,17 @@ export async function googleCloudTtsSynthesize({
   timeoutMs = 10000,
 }) {
   const cleanKey = normalizeApiKey(apiKey);
-  if (!cleanKey || !text) {
-    return { ok: false, status: 0, error: 'Kein Google Cloud TTS API-Key' };
+  const plainText = stripSsmlToPlainText(text);
+  if (!cleanKey || !plainText) {
+    return { ok: false, status: 0, error: 'Kein Google Cloud TTS API-Key oder Text' };
   }
 
+  const derivedLangCode =
+    (/^([a-z]{2}-[A-Z]{2})-/.exec(String(voiceName || '')) || [])[1] || lang;
+
   const payload = {
-    input: { text },
-    voice: { languageCode: lang, name: voiceName },
+    input: { text: plainText },
+    voice: { languageCode: derivedLangCode, name: voiceName },
     audioConfig: { audioEncoding: 'MP3' },
   };
 

@@ -70,6 +70,7 @@ export function createVocabPodcastController({
   let lastProviderBadge = `Stimme: ${selectedVoice}`;
   let autoScrollEnabled = true;
   let programmaticScrollUntil = 0;
+  let manualScrollHandler = null;
 
   function resolvePodcastItems() {
     if (sourceMode === 'custom_override' && Array.isArray(customItemsOverride) && customItemsOverride.length) {
@@ -398,6 +399,10 @@ export function createVocabPodcastController({
         ? `${SVG.pause} <span>Pause</span>`
         : `${SVG.play} <span>${isPaused ? 'Weiter' : 'Abspielen'}</span>`;
     }
+    const stopBtn = hostEl.querySelector('#pod-stop-btn');
+    if (stopBtn) {
+      stopBtn.classList.toggle('hidden', !(isPlaying || isPaused));
+    }
     const provEl = hostEl.querySelector('#pod-provider-badge');
     if (provEl) provEl.textContent = lastProviderBadge;
 
@@ -469,19 +474,19 @@ export function createVocabPodcastController({
                   customItemsOverride
                     ? `<option value="custom_override" ${
                         sourceMode === 'custom_override' ? 'selected' : ''
-                      }>Aktuelle Auswahl (${customItemsOverride.length} VOCs)</option>`
+                      }>Aktuelle Auswahl (${customItemsOverride.length} Wörter)</option>`
                     : ''
                 }
-                <option value="daily_loop" ${sourceMode === 'daily_loop' ? 'selected' : ''}>Heutige Daily-Loop VOCs</option>
-                <option value="all_loop" ${sourceMode === 'all_loop' ? 'selected' : ''}>Alle gewollten Loop-VOCs</option>
+                <option value="daily_loop" ${sourceMode === 'daily_loop' ? 'selected' : ''}>Heutige Tagesrunde</option>
+                <option value="all_loop" ${sourceMode === 'all_loop' ? 'selected' : ''}>Alle Wörter der Tagesrunde</option>
                 <option value="french_all" ${sourceMode === 'french_all' ? 'selected' : ''}>Französisch-Wortliste (A2–C1)</option>
                 <option value="french_abitur" ${sourceMode === 'french_abitur' ? 'selected' : ''}>Französisch-Abitur C1</option>
-                <option value="learning_active" ${sourceMode === 'learning_active' ? 'selected' : ''}>Alle „Am Lernen“ &amp; „Aktiv“ VOCs</option>
+                <option value="learning_active" ${sourceMode === 'learning_active' ? 'selected' : ''}>Alle „Am Lernen“ &amp; „Aktiv“-Wörter</option>
               </select>
             </label>
 
             <label class="input-group">
-              <span>Stimme (Fenrir Standard + Fallback-Kaskade)</span>
+              <span>Stimme (Fenrir Standard)</span>
               <select id="pod-voice-select">
                 ${AUDIO_ENGINE_VOICES.map(
                   (v) => `<option value="${v.id}" ${selectedVoice === v.id ? 'selected' : ''}>${escapeHtml(v.label)}</option>`
@@ -499,22 +504,19 @@ export function createVocabPodcastController({
                   ${[0, 1.5, 2.0, 3.0].map((v) => `<option value="${v}" ${pauseSec === v ? 'selected' : ''}>${v}s</option>`).join('')}
                 </select>
                 <select id="pod-limit-select" class="select-sm">
-                  ${[9, 15, 25, 40].map((v) => `<option value="${v}" ${maxWords === v ? 'selected' : ''}>${v} VOCs</option>`).join('')}
+                  ${[9, 15, 25, 40].map((v) => `<option value="${v}" ${maxWords === v ? 'selected' : ''}>${v} Wörter</option>`).join('')}
                 </select>
               </div>
             </label>
           </div>
         </div>
 
-        <!-- Sticky Compact Liquid Glass Transport Bar -->
+        <!-- Single-Row Editorial Transport Bar -->
         <div class="card panel pod-player-card">
           <div class="pod-badge-row">
-            <span class="lang-code-tag">${items.length} VOCs</span>
-            <span class="clean-word-meta">${episodeSections.length} Abschnitte · IndexedDB Cache aktiv</span>
-            <label style="margin-left:auto;font-size:0.8rem;display:flex;align-items:center;gap:0.3rem;cursor:pointer;">
-              <input type="checkbox" id="pod-loop-toggle" ${loopEpisode ? 'checked' : ''} />
-              Schleife
-            </label>
+            <span class="lang-code-tag">${items.length} Wörter</span>
+            <span class="clean-word-meta">${episodeSections.length} Abschnitte · Offline bereit</span>
+            <button type="button" class="link-btn ${isPlaying || isPaused ? '' : 'hidden'}" id="pod-stop-btn" title="Zurücksetzen" style="margin-left:auto;">Stopp</button>
           </div>
           <div class="dl-progress-bar">
             <div class="dl-progress-fill" id="pod-progress-fill" style="width:${
@@ -527,7 +529,10 @@ export function createVocabPodcastController({
               ${isPlaying ? `${SVG.pause} <span>Pause</span>` : `${SVG.play} <span>Abspielen</span>`}
             </button>
             <button type="button" class="glass-pill-btn" id="pod-next-btn"><span>Weiter</span> ${SVG.next}</button>
-            <button type="button" class="glass-pill-btn" id="pod-stop-btn" title="Stopp">${SVG.stop}</button>
+            <label class="glass-icon-btn" title="Episode wiederholen" style="width:auto;padding:0 10px;cursor:pointer;">
+              <input type="checkbox" id="pod-loop-toggle" ${loopEpisode ? 'checked' : ''} style="position:absolute;opacity:0;pointer-events:none;" />
+              <svg class="lg-svg sm" viewBox="0 0 24 24" style="color:${loopEpisode ? 'var(--accent-primary)' : 'currentColor'}"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+            </label>
           </div>
         </div>
 
@@ -539,7 +544,7 @@ export function createVocabPodcastController({
             <section class="pod-section-block">
               <div class="vocab-col-header">
                 <span class="vocab-col-title">${escapeHtml(sec.title)}</span>
-                <span class="clean-word-meta">${sec.bullets.length} Kern-VOCs</span>
+                <span class="clean-word-meta">${sec.bullets.length} Schlüsselwörter</span>
               </div>
 
               <!-- Short Bullet Points Summary -->
@@ -610,22 +615,27 @@ export function createVocabPodcastController({
 
         <!-- Floating Auto-Scroll Resume Button (appears when user scrolls manually!) -->
         <button type="button" class="pod-autoscroll-pill hidden" id="pod-autoscroll-pill">
-          ${SVG.locate} <span>Auto-Scroll / Zur Sprechstelle</span>
+          ${SVG.locate} <span>Zur Sprechstelle</span>
         </button>
       </div>
     `;
 
-    // Show IndexedDB cache stat asynchronously
+    // Show cache stat asynchronously without jargon
     getAudioCacheStats().then((st) => {
       const el = container.querySelector('#pod-cache-stat');
       if (el && st.count > 0) {
         const mb = (st.totalBytes / (1024 * 1024)).toFixed(1);
-        el.textContent = `Audio-Cache: ${st.count} Clips (${mb} MB)`;
+        el.textContent = `Offline bereit: ${st.count} Clips (${mb} MB)`;
       }
     });
 
     // Detect manual scrolling to pause Auto-Scroll and show floating "Zur Sprechstelle" button
-    const onManualScroll = () => {
+    if (manualScrollHandler) {
+      window.removeEventListener('wheel', manualScrollHandler);
+      window.removeEventListener('touchmove', manualScrollHandler);
+      window.removeEventListener('scroll', manualScrollHandler);
+    }
+    manualScrollHandler = () => {
       if (!isPlaying) return;
       if (Date.now() < programmaticScrollUntil) return;
       if (autoScrollEnabled) {
@@ -633,10 +643,9 @@ export function createVocabPodcastController({
         updateAutoScrollPill();
       }
     };
-    window.removeEventListener('wheel', onManualScroll);
-    window.removeEventListener('touchmove', onManualScroll);
-    window.addEventListener('wheel', onManualScroll, { passive: true });
-    window.addEventListener('touchmove', onManualScroll, { passive: true });
+    window.addEventListener('wheel', manualScrollHandler, { passive: true });
+    window.addEventListener('touchmove', manualScrollHandler, { passive: true });
+    window.addEventListener('scroll', manualScrollHandler, { passive: true });
 
     container.querySelector('#pod-autoscroll-pill')?.addEventListener('click', () => {
       autoScrollEnabled = true;

@@ -488,9 +488,9 @@ export function createDailyLoopController({
         <div class="manager-clean-head">
           <div class="manager-head-row">
             <div>
-              <h1 style="margin:0;">Daily Closed-Loop</h1>
+              <h1 style="margin:0;">Tagesrunde</h1>
               <p class="muted" style="margin:0.2rem 0 0;">
-                Nur deine extra gewählten Vokabeln (EN &amp; FR) · ${doneCount}/${totalSession} heute · Serie ${store.loopStreak.count} Tage
+                Deine persönlich ausgewählten Wörter (EN &amp; FR) · ${doneCount}/${totalSession} heute · Serie ${store.loopStreak.count} ${store.loopStreak.count === 1 ? 'Tag' : 'Tage'}
               </p>
             </div>
             <div class="btn-row">
@@ -513,13 +513,13 @@ export function createDailyLoopController({
           optedInItems.length === 0
             ? `
           <div class="card panel dl-empty">
-            <h2 style="margin-top:0;">Dein Daily Loop ist bereit</h2>
+            <h2 style="margin-top:0;">Deine Tagesrunde ist bereit</h2>
             <p class="muted">
-              Wähle in der <strong>Wortliste</strong> (Englisch oder Französisch) gezielt die Wörter aus, die du täglich festigen willst — oder starte direkt mit 5 französischen Kern-Vokabeln.
+              Wähle in der <strong>Wortliste</strong> (Englisch oder Französisch) gezielt Wörter aus, die du täglich festigen willst — oder starte direkt mit 5 französischen Kern-Vokabeln.
             </p>
             <div class="btn-row" style="justify-content:center;margin-top:1rem;">
               <button type="button" class="btn btn-primary" id="dl-empty-wordlist-btn">Wortliste öffnen</button>
-              <button type="button" class="btn btn-secondary" id="dl-seed-fr-btn">5 Französisch-VOCs laden</button>
+              <button type="button" class="btn btn-secondary" id="dl-seed-fr-btn">5 Französisch-Wörter laden</button>
             </div>
           </div>
         `

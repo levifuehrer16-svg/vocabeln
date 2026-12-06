@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Builds and signs a standalone offline Android APK (V2/vocabeln-v2.apk)
+# Builds and signs a standalone offline Android APK (V2/V2.4/vocabeln-v2.4.0.apk)
 # directly using Android SDK build-tools (aapt2, d8, zipalign, apksigner) + javac.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 V2_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 BUILD_DIR="${SCRIPT_DIR}/build"
 ASSETS_WWW="${BUILD_DIR}/assets/www"
-OUT_APK="${V2_DIR}/vocabeln-v2.apk"
+OUT_APK="${1:-${V2_DIR}/V2.4/vocabeln-v2.4.0.apk}"
 
 ANDROID_SDK="${ANDROID_HOME:-/opt/android-sdk}"
 BUILD_TOOLS="${ANDROID_SDK}/build-tools/35.0.0"
@@ -19,12 +19,13 @@ D8="${BUILD_TOOLS}/d8"
 ZIPALIGN="${BUILD_TOOLS}/zipalign"
 APKSIGNER="${BUILD_TOOLS}/apksigner"
 
-echo "=== Vocabeln V2.3.4 Android APK Builder ==="
+echo "=== Vocabeln V2.4.0 Android APK Builder ==="
 echo "V2 dir:      ${V2_DIR}"
 echo "Android SDK: ${ANDROID_SDK}"
 
 rm -rf "${BUILD_DIR}"
 mkdir -p \
+  "$(dirname "${OUT_APK}")" \
   "${BUILD_DIR}/compiled_res" \
   "${BUILD_DIR}/gen" \
   "${BUILD_DIR}/classes" \
@@ -33,15 +34,16 @@ mkdir -p \
   "${SCRIPT_DIR}/res/mipmap-xxxhdpi" \
   "${SCRIPT_DIR}/res/mipmap-xhdpi"
 
-# 1. Copy app icons into mipmap resources
-cp "${V2_DIR}/icons/icon-512.png" "${SCRIPT_DIR}/res/mipmap-xxxhdpi/ic_launcher.png"
-cp "${V2_DIR}/icons/icon-192.png" "${SCRIPT_DIR}/res/mipmap-xhdpi/ic_launcher.png"
+# 1. Copy app icons into mipmap resources only if missing (do_not_edit_paths guard)
+[[ -f "${SCRIPT_DIR}/res/mipmap-xxxhdpi/ic_launcher.png" ]] || cp "${V2_DIR}/icons/icon-512.png" "${SCRIPT_DIR}/res/mipmap-xxxhdpi/ic_launcher.png"
+[[ -f "${SCRIPT_DIR}/res/mipmap-xhdpi/ic_launcher.png" ]] || cp "${V2_DIR}/icons/icon-192.png" "${SCRIPT_DIR}/res/mipmap-xhdpi/ic_launcher.png"
 
 # 2. Bundle all runtime web assets into build/assets/www/
-echo "[1/7] Staging V2.3.4 web assets..."
+echo "[1/7] Staging V2.4.0 web assets..."
 WEB_FILES=(
   "index.html"
   "style.css"
+  "design-system.css"
   "app.js"
   "abitur.js"
   "abitur-tasks.json"
@@ -88,8 +90,8 @@ echo "[3/7] Linking resources and bundling assets..."
   --java "${BUILD_DIR}/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 35 \
-  --version-code 9 \
-  --version-name "2.3.4" \
+  --version-code 10 \
+  --version-name "2.4.0" \
   -o "${BUILD_DIR}/unaligned.apk" \
   "${BUILD_DIR}/compiled_res/res.zip"
 
@@ -158,5 +160,5 @@ echo "[7/7] Signing APK (v2 + v3)..."
 rm -f "${OUT_APK}.idsig"
 
 echo ""
-echo "✅ APK V2.3.4 built & signed successfully: ${OUT_APK}"
+echo "✅ APK V2.4.0 built & signed successfully: ${OUT_APK}"
 ls -lh "${OUT_APK}"

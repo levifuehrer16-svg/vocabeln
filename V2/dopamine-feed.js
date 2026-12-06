@@ -316,7 +316,7 @@ export function createDopamineFeedController({
     // 1. Studio Cloud TTS (Gemini 3.8 Flash TTS / ElevenLabs / OpenAI) with IndexedDB caching!
     if (!isEmbeddedDataAudio && hasCloudTtsConfigured()) {
       const voiceId = getSelectedVoiceId() || 'Fenrir';
-      updateCardAudioBadge(clip.id, `🎙️ ${voiceId} lädt…`, true);
+      updateCardAudioBadge(clip.id, `${voiceId} lädt…`, true);
       speakSegmentWithCascade(fullText, {
         lang: voiceLang,
         rate: clip.language === 'fr' ? 0.96 : 0.98,
@@ -329,20 +329,16 @@ export function createDopamineFeedController({
         .then((res) => {
           if (reqToken !== audioRequestToken) return;
           const providerLabel = res?.provider || 'Audio';
-          updateCardAudioBadge(
-            clip.id,
-            res?.usedCloud ? `🎙️ ${providerLabel}` : `🔊 ${providerLabel}`,
-            Boolean(res?.usedCloud)
-          );
+          updateCardAudioBadge(clip.id, providerLabel, Boolean(res?.usedCloud));
           updateRouterStatus?.(providerLabel, res?.usedCloud ? 1 : 3, res?.trace || []);
           if (!res?.usedCloud && res?.fallbackReason && !shownFeedFallbackToast) {
             shownFeedFallbackToast = true;
-            showToast?.(`⚠️ KI-Stimme Fallback (${res.fallbackReason.slice(0, 62)}) — prüfe Key in ⚙️`);
+            showToast?.(`KI-Stimme Fallback (${res.fallbackReason.slice(0, 62)}) — prüfe Key in Einstellungen`);
           }
         })
         .catch(() => {
           if (reqToken !== audioRequestToken) return;
-          updateCardAudioBadge(clip.id, '🔊 Offline-Stimme', false);
+          updateCardAudioBadge(clip.id, 'Offline-Stimme', false);
         });
       return;
     }
@@ -350,7 +346,7 @@ export function createDopamineFeedController({
     // 2. Inside Android APK without Cloud Key: use native offline Android TextToSpeech unless MP3 is embedded
     if (!isEmbeddedDataAudio && typeof window !== 'undefined' && window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
       try {
-        updateCardAudioBadge(clip.id, '🔊 Android Offline-TTS', false);
+        updateCardAudioBadge(clip.id, 'Android Offline-TTS', false);
         window.AndroidTTS.speak(fullText, voiceLang);
         return;
       } catch {
@@ -359,9 +355,9 @@ export function createDopamineFeedController({
     }
 
     if (isEmbeddedDataAudio) {
-      updateCardAudioBadge(clip.id, `🎙️ ${clip.ttsProvider || 'Studio MP3'}`, true);
+      updateCardAudioBadge(clip.id, `${clip.ttsProvider || 'Studio MP3'}`, true);
     } else {
-      updateCardAudioBadge(clip.id, '🔊 Standard-TTS', false);
+      updateCardAudioBadge(clip.id, 'Standard-TTS', false);
     }
 
     const url =
@@ -970,7 +966,7 @@ export function createDopamineFeedController({
             : `<div class="df-ambient-stage" aria-hidden="true">
                 <div class="df-ambient-orb orb-1"></div>
                 <div class="df-ambient-orb orb-2"></div>
-                <div class="df-speaker-emblem">${escapeHtml(clip.speaker?.avatarEmoji || '🎙️')}</div>
+                <div class="df-speaker-emblem">${escapeHtml((clip.speaker?.name || 'N').slice(0, 2).toUpperCase())}</div>
                 <div class="df-waveform">${bars}</div>
               </div>`
         }
@@ -979,22 +975,22 @@ export function createDopamineFeedController({
 
         <div class="df-card-overlay">
           <div class="df-card-top-meta">
-            <span class="df-flow-pill">${escapeHtml(slotPill)}</span>
-            ${clip.isAiGenerated ? `<span class="df-ai-pill">✨ KI-Clip</span>` : ''}
+            <span class="df-flow-pill">${escapeHtml(String(slotPill || '').replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, '').trim())}</span>
+            ${clip.isAiGenerated ? `<span class="df-ai-pill">KI-Clip</span>` : ''}
             <span class="df-lang-pill df-audio-engine-pill" data-audio-pill="${escapeHtml(clip.id)}">${
-      hasCloudTtsConfigured() ? `🎙️ ${escapeHtml(getSelectedVoiceId() || 'Fenrir')}` : '🔊 Offline-TTS'
+      hasCloudTtsConfigured() ? escapeHtml(getSelectedVoiceId() || 'Fenrir') : 'Standard-TTS'
     }</span>
-            <span class="df-lang-pill">${clip.language === 'fr' ? '🇫🇷 FR' : '🇬🇧 EN'} · ${escapeHtml(
+            <span class="df-lang-pill">${clip.language === 'fr' ? 'FR' : 'EN'} · ${escapeHtml(
       clip.cefrLevel || 'B2'
     )}</span>
           </div>
 
-          <div class="df-pause-indicator" aria-hidden="true">⏸ Pausiert — Tippen zum Fortsetzen</div>
+          <div class="df-pause-indicator" aria-hidden="true">Pausiert — Tippen zum Fortsetzen</div>
 
           <div class="df-card-bottom">
             <div class="df-content-col">
               <div class="df-speaker-row">
-                <span class="df-avatar">${escapeHtml(clip.speaker?.avatarEmoji || '🎙️')}</span>
+                <span class="df-avatar">${escapeHtml((clip.speaker?.name || 'N').slice(0, 2).toUpperCase())}</span>
                 <div>
                   <strong>${escapeHtml(clip.speaker?.name || 'Native')}</strong>
                   <span class="df-handle">${escapeHtml(clip.speaker?.handle || '')} · ${escapeHtml(
@@ -1004,14 +1000,14 @@ export function createDopamineFeedController({
                 </div>
               </div>
 
-              <p class="df-hook-line">${escapeHtml(clip.hookLine || '')}</p>
+              <p class="df-hook-line">${escapeHtml(String(clip.hookLine || '').replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, '').trim())}</p>
 
               <div class="df-subtitles-box" data-clip-id="${escapeHtml(clip.id)}">
                 ${segmentsHtml}
               </div>
 
               <div class="df-gesture-hint">
-                💡 Wort antippen = Pause &amp; Kontext · Satz gedrückt halten = ganze Übersetzung · ↑/↓ Wischen
+                Wort antippen = Pause &amp; Kontext · Satz gedrückt halten = Übersetzung · ↑/↓ Wischen
               </div>
 
               <div class="df-topic-row">
@@ -1021,19 +1017,19 @@ export function createDopamineFeedController({
 
             <aside class="df-action-rail" aria-label="Clip-Interaktionen">
               <button type="button" class="df-rail-btn df-aha-btn" data-action="aha" title="Aha!-Moment markieren (boostet dieses Thema)">
-                <span class="df-rail-icon">🤍</span>
+                <span class="df-rail-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></span>
                 <small>Aha!</small>
               </button>
               <button type="button" class="df-rail-btn" data-action="replay" title="Clip wiederholen (zählt implizit als Replay)">
-                <span class="df-rail-icon">🔁</span>
+                <span class="df-rail-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span>
                 <small class="df-replay-count">0</small>
               </button>
               <button type="button" class="df-rail-btn" data-action="toggle-play" title="Pause / Weiter">
-                <span class="df-rail-icon">⏯️</span>
+                <span class="df-rail-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg></span>
                 <small>Play</small>
               </button>
               <button type="button" class="df-rail-btn" data-action="next" title="Nächster Clip (↓)">
-                <span class="df-rail-icon">⬇️</span>
+                <span class="df-rail-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg></span>
                 <small>Weiter</small>
               </button>
             </aside>
@@ -1253,12 +1249,14 @@ export function createDopamineFeedController({
       const isNowActive = !btn.classList.contains('liked');
       btn.classList.toggle('liked', isNowActive);
       const icon = btn.querySelector('.df-rail-icon');
-      if (icon) icon.textContent = isNowActive ? '❤️' : '🤍';
+      if (icon) {
+        icon.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="${isNowActive ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`;
+      }
       if (activeSession && activeSession.clip.id === clip.id) {
         activeSession.ahaMoment = isNowActive;
       }
       if (isNowActive) {
-        showToast?.(`❤️ Aha!-Moment! Mehr Clips zu #${(clip.topicTags || ['alltag']).join(' #')} werden geboostet.`);
+        showToast?.(`Aha!-Moment markiert — mehr Clips zu #${(clip.topicTags || ['alltag']).join(' #')} werden bevorzugt.`);
       }
     });
 
@@ -1314,9 +1312,9 @@ export function createDopamineFeedController({
         <header class="df-topbar">
           <div class="df-topbar-left">
             <div class="df-lang-switch" role="tablist" aria-label="Feed-Sprache">
-              <button type="button" class="df-top-pill ${store.languageFilter === 'fr' ? 'active' : ''}" data-df-lang="fr">🇫🇷 FR</button>
-              <button type="button" class="df-top-pill ${store.languageFilter === 'en' ? 'active' : ''}" data-df-lang="en">🇬🇧 EN</button>
-              <button type="button" class="df-top-pill ${store.languageFilter === 'mix' ? 'active' : ''}" data-df-lang="mix">🌍 Mix</button>
+              <button type="button" class="df-top-pill ${store.languageFilter === 'fr' ? 'active' : ''}" data-df-lang="fr">FR</button>
+              <button type="button" class="df-top-pill ${store.languageFilter === 'en' ? 'active' : ''}" data-df-lang="en">EN</button>
+              <button type="button" class="df-top-pill ${store.languageFilter === 'mix' ? 'active' : ''}" data-df-lang="mix">Mix</button>
             </div>
             <select id="df-level-select" class="df-level-select" aria-label="Verständnis-Niveau">
               <option value="A2" ${store.userLevel === 'A2' ? 'selected' : ''}>Level A2</option>
@@ -1326,12 +1324,12 @@ export function createDopamineFeedController({
             </select>
           </div>
           <div class="df-topbar-right">
-            <button type="button" class="df-top-pill ${audioNeedsUnlock ? '' : 'hidden'}" id="df-audio-unlock-btn">🔊 Ton aktivieren</button>
-            <button type="button" class="df-top-pill" id="df-mute-btn" title="Ton an/aus">${store.muted ? '🔇' : '🔊'}</button>
-            <button type="button" class="df-top-pill accent" id="df-generate-ai-btn" title="Neuen Muttersprachler-Clip für deine Wackel-Vokabeln per KI generieren">✨<small>KI-Clip</small></button>
-            <button type="button" class="df-top-pill ${store.showAlgoHud ? 'active' : ''}" id="df-hud-btn" title="Algorithmus & Sucht-Sensor Live-Ansicht">🧠</button>
-            <button type="button" class="df-top-pill" id="df-fullscreen-btn" title="Vollbild umschalten">${
-              store.isFullscreen ? '✕' : '⛶'
+            <button type="button" class="df-top-pill ${audioNeedsUnlock ? '' : 'hidden'}" id="df-audio-unlock-btn">Ton aktivieren</button>
+            <button type="button" class="df-top-pill" id="df-mute-btn" title="Ton an/aus" aria-label="Ton an/aus">${store.muted ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>' : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>'}</button>
+            <button type="button" class="df-top-pill accent" id="df-generate-ai-btn" title="Neuen Muttersprachler-Clip für deine Wackel-Vokabeln per KI generieren"><small>KI-Clip</small></button>
+            <button type="button" class="df-top-pill ${store.showAlgoHud ? 'active' : ''}" id="df-hud-btn" title="Algorithmus &amp; Lern-Metriken" aria-label="Lern-Metriken"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+            <button type="button" class="df-top-pill" id="df-fullscreen-btn" title="Vollbild umschalten" aria-label="Vollbild umschalten">${
+              store.isFullscreen ? '✕' : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>'
             }</button>
           </div>
         </header>

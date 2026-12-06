@@ -12,7 +12,7 @@
 
 import { geminiGenerateContent, GEMINI_TEXT_MODELS } from './gemini-client.js';
 
-export const APP_VERSION = 'v2.3.4';
+export const APP_VERSION = 'v2.4.0';
 const AUTO_MIGRATION_KEY = 'vocabeln_pending_update_migration_v1';
 
 function escapeHtml(str) {
@@ -596,7 +596,17 @@ Wenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stell
     try {
       showToast?.('Sichere Lernstand & bereinige alte Caches…');
       const snap = collectFullSnapshot();
-      sessionStorage.setItem(AUTO_MIGRATION_KEY, JSON.stringify({ version: APP_VERSION, savedAt: Date.now(), snapshot: snap }));
+      const migrationPayload = JSON.stringify({ version: APP_VERSION, savedAt: Date.now(), snapshot: snap });
+      try {
+        sessionStorage.setItem(AUTO_MIGRATION_KEY, migrationPayload);
+      } catch {
+        // ignore quota errors on sessionStorage
+      }
+      try {
+        localStorage.setItem(AUTO_MIGRATION_KEY, migrationPayload);
+      } catch {
+        // ignore quota errors on localStorage
+      }
       await saveLearningState?.({ silent: true, downloadInBrowser: false });
 
       if ('caches' in window) {
@@ -623,13 +633,34 @@ Wenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stell
 
   function completePendingMigrationAfterReload() {
     try {
-      const raw = sessionStorage.getItem(AUTO_MIGRATION_KEY);
+      let raw = null;
+      try {
+        raw = sessionStorage.getItem(AUTO_MIGRATION_KEY);
+      } catch {
+        raw = null;
+      }
+      if (!raw) {
+        try {
+          raw = localStorage.getItem(AUTO_MIGRATION_KEY);
+        } catch {
+          raw = null;
+        }
+      }
       if (!raw) return false;
       const parsed = JSON.parse(raw);
-      sessionStorage.removeItem(AUTO_MIGRATION_KEY);
+      try {
+        sessionStorage.removeItem(AUTO_MIGRATION_KEY);
+      } catch {
+        // ignore
+      }
+      try {
+        localStorage.removeItem(AUTO_MIGRATION_KEY);
+      } catch {
+        // ignore
+      }
       if (parsed?.snapshot) {
         applyFullSnapshot(parsed.snapshot, `Auto-Migration (${APP_VERSION})`);
-        showToast?.(`App auf ${APP_VERSION} aktualisiert — Lernstand nahtlos wiederhergestellt!`);
+        showToast?.(`App auf ${APP_VERSION} aktualisiert — Lernstand nahtlos wiederhergestellt.`);
         return true;
       }
     } catch {

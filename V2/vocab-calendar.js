@@ -135,14 +135,35 @@ export function buildTwentyCardDailySet({ allEnVocab = [], allFrVocab = [], prog
   const pickedNew = newCandidates.slice(0, 5);
   const deck = [...pickedReviews, ...pickedNew].slice(0, 20);
 
+  const posPluralMap = {
+    Verb: 'Verben',
+    Nomen: 'Nomen',
+    Adjektiv: 'Adjektive',
+    Adverb: 'Adverbien',
+    Konnektor: 'Konnektoren',
+  };
+  const topPosLabel = topPos ? posPluralMap[topPos] || topPos : '';
+
   return {
     deck,
     reviewCount: pickedReviews.length,
     newOrHardCount: pickedNew.length,
-    patternHint: topPos
-      ? `Muster erkannt: Fokus auf ${topPos} & Level ${topLevel}`
-      : `Muster-Mix: Buch-Markierungen & Level ${topLevel}`,
+    patternHint: topPosLabel
+      ? `Empfohlener Fokus: ${topPosLabel} · Niveau ${topLevel}`
+      : `Empfohlener Fokus: Buch-Markierungen · Niveau ${topLevel}`,
   };
+}
+
+export function formatGermanDate(isoKey) {
+  const m = String(isoKey || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return String(isoKey || '');
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (Number.isNaN(d.getTime())) return String(isoKey || '');
+  return new Intl.DateTimeFormat('de-DE', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(d);
 }
 
 export function createVocabCalendarController({
@@ -225,16 +246,17 @@ export function createVocabCalendarController({
     }
 
     const dayWords = calMap[selectedDateKey] || [];
+    const formattedSelectedDate = formatGermanDate(selectedDateKey);
 
     container.innerHTML = `
       <div class="vcal-wrap">
         <div class="vcal-twenty-banner">
           <div>
-            <div class="dl-kicker">20er-TAGESDECK · MUSTERERKENNUNG</div>
+            <div class="dl-kicker">Dein Tagespaket</div>
             <h3 style="margin:0.18rem 0 0.2rem;">${twenty.deck.length} Vokabeln bereit (${twenty.reviewCount} Wiederholungen + ${twenty.newOrHardCount} Neu/Schwierig)</h3>
             <p class="muted" style="margin:0;font-size:0.82rem;">${escapeHtml(twenty.patternHint)}</p>
           </div>
-          <button type="button" class="btn btn-primary btn-sm" id="vcal-start-20-btn">20er-Set starten</button>
+          <button type="button" class="btn btn-primary btn-sm" id="vcal-start-20-btn">Tagespaket starten</button>
         </div>
 
         <div class="vcal-grid-card">
@@ -251,8 +273,8 @@ export function createVocabCalendarController({
 
         <div class="vcal-day-detail">
           <div class="vocab-col-header">
-            <span class="vocab-col-title">Gelernt am ${escapeHtml(selectedDateKey)}</span>
-            <span class="clean-word-meta">${dayWords.length} Wörter</span>
+            <span class="vocab-col-title">Gelernt am ${escapeHtml(formattedSelectedDate)}</span>
+            <span class="clean-word-meta mono-metric">${dayWords.length} Wörter</span>
           </div>
           ${
             dayWords.length === 0

@@ -14,6 +14,8 @@ import {
   GEMINI_TTS_MODELS,
   decodeGeminiAudioBlob,
   buildGeminiTtsRequestBody,
+  googleCloudTtsSynthesize,
+  resolveChirp3HdVoice,
 } from './gemini-client.js';
 import { getSelectedVoiceId } from './audio-engine.js';
 
@@ -251,6 +253,30 @@ async function speakGeminiTts(text, apiKey, model = GEMINI_TTS_MODELS[0]) {
   return `Audio via ${tag} (${voiceName})`;
 }
 
+async function speakGoogleCloudChirp3(text, apiKey, lang = 'en-GB', voiceId = getSelectedVoiceId() || 'Fenrir') {
+  const chirpVoice = resolveChirp3HdVoice(voiceId, lang);
+  const res = await googleCloudTtsSynthesize({
+    apiKey,
+    text,
+    lang,
+    voiceName: chirpVoice,
+    timeoutMs: 11000,
+  });
+  if (!res.ok || !res.audioContent) {
+    throw new FallbackableError(`Google Cloud Chirp 3 HD HTTP ${res.status}: ${res.error || ''}`, {
+      status: res.status,
+      provider: chirpVoice,
+      reason: isFallbackableStatus(res.status, res.error || '') ? 'quota_or_limit' : 'api_error',
+    });
+  }
+  const bin = atob(res.audioContent);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const blob = new Blob([bytes], { type: 'audio/mpeg' });
+  await playBlobUrl(blob);
+  return `Audio via Google Cloud Chirp 3 HD (${voiceId})`;
+}
+
 const dictionaryAudioCache = new Map();
 
 /**
@@ -467,10 +493,19 @@ export async function routeTTS(text, settings = {}) {
   const lang = settings.speechLang === 'en-US' ? 'en-US' : 'en-GB';
   const rate = Number(settings.speechRate) || 0.95;
 
-  // Stufe 1: Premium KI-TTS (ElevenLabs -> Gemini Pro/TTS -> OpenAI tts-1)
+  // Stufe 1: Premium KI-TTS (Google Chirp 3 HD -> ElevenLabs -> Gemini 3.8 TTS -> OpenAI gpt-4o-mini-tts)
   if (sim === 'stage1' || sim === 'stage1_2' || sim === 'all_offline') {
     trace.push('Stufe 1 (Premium KI-TTS): Simulierter HTTP 429 Quota-Fehler → Downgrade');
   } else {
+    if (settings.googleTtsApiKey?.trim()) {
+      try {
+        const badge = await speakGoogleCloudChirp3(text, settings.googleTtsApiKey, lang);
+        trace.push(`Google Cloud Chirp 3 HD (${lang}): OK`);
+        return { badge, stage: 1, trace };
+      } catch (err) {
+        trace.push(`Google Cloud Chirp 3 HD fehlgeschlagen (${err.status || err.reason})`);
+      }
+    }
     if (settings.elevenlabsApiKey?.trim()) {
       try {
         const badge = await speakElevenLabs(text, settings.elevenlabsApiKey, lang);

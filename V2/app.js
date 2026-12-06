@@ -14,7 +14,7 @@ import { createDailyLoopController } from './daily-loop.js';
 import { createVocabPodcastController } from './vocab-podcast.js';
 import { createBackupSyncController } from './backup-sync.js';
 import { createBookReaderController } from './book-reader.js';
-import { createVocabCalendarController, recordLearnedWordOnCalendar } from './vocab-calendar.js';
+import { createVocabCalendarController, recordLearnedWordOnCalendar, formatGermanDate } from './vocab-calendar.js';
 import { createUxAssistantController, APP_VERSION } from './ux-assistant.js';
 import { FRENCH_ABITUR_SEED_CARDS } from './french-abitur-data.js';
 import {
@@ -191,15 +191,18 @@ let baseFrenchVocab = [];
 let softcodeDefaultSettings = { ...DEFAULT_SETTINGS };
 let state = loadState();
 let ui = {
-  activeTab: 'daily',
-  dailyEngineMode: 'ash',
+  activeTab: 'loop',
+  dailyEngineMode: 'classic',
+  lastTodayView: 'loop',
+  lastLearnView: 'manager',
+  lastAbiturView: 'abitur',
   isFlipped: false,
   showContextHint: false,
   listeningRevealed: false,
   imageLoadingFor: null,
   showPromptDetails: false,
   lastAudioBadge: '',
-  lastRouterBadge: 'TTS & Lern-Engine bereit',
+  lastRouterBadge: 'Sprach- & Lern-Engine bereit',
   lastRouterStage: 1,
   lastRouterTrace: ['System gestartet — Bereit für automatische Multi-Modell-Fallbacks.'],
   liveMnemonics: {}, // { [wordId]: { text, badge } }
@@ -1042,36 +1045,54 @@ function renderHeaderStats() {
   document.getElementById('unseen-pill').textContent = String(unseen);
   document.getElementById('total-pill').textContent = String(vocab.length + frCount);
   const loopPill = document.getElementById('loop-pill');
-  if (loopPill && typeof dailyLoopController !== 'undefined') {
-    loopPill.textContent = String(dailyLoopController.getStats().optedInCount);
+  if (loopPill) {
+    const loopRemaining =
+      typeof dailyLoopController !== 'undefined' ? Number(dailyLoopController.getStats()?.remainingToday || 0) : 0;
+    const dueFallback = Array.isArray(state.dailyDeck?.queue) ? state.dailyDeck.queue.length : 0;
+    const dueToday = loopRemaining > 0 ? loopRemaining : dueFallback;
+    loopPill.classList.toggle('hidden', dueToday <= 0);
+    loopPill.textContent = dueToday > 99 ? '99+' : String(dueToday);
   }
   const reviewedToday =
     state.streak.todayDate === getTodayKey() ? state.streak.reviewedToday || 0 : 0;
+  const streakCount = state.streak.count || 0;
   const streakChipEl = document.getElementById('streak-chip');
-  document.getElementById('streak-count').textContent =
-    reviewedToday > 0
-      ? `${state.streak.count || 0}T (${reviewedToday})`
-      : String(state.streak.count || 0);
+  document.getElementById('streak-count').textContent = `${streakCount} ${streakCount === 1 ? 'Tag' : 'Tage'}`;
   if (streakChipEl) {
-    streakChipEl.title = `Lernserie: ${state.streak.count || 0} Tag(e) · Heute ${reviewedToday} Vokabel(n) bearbeitet`;
+    streakChipEl.title = `Lernserie: ${streakCount} Tag(e) · Heute ${reviewedToday} bearbeitet (Klick für Statistik)`;
   }
 
-  // Active tab states
+  // Active 5-tab state + sub-navigation mapping
+  const mainTab = resolveMainTab(ui.activeTab, ui.dailyEngineMode);
   document.querySelectorAll('.nav-tab').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.tab === ui.activeTab);
+    btn.classList.toggle('active', btn.dataset.tab === mainTab);
   });
   ['daily', 'triage', 'folders', 'manager', 'reader', 'loop', 'podcast', 'abitur', 'feed'].forEach((tab) => {
     document.getElementById(`view-${tab}`)?.classList.toggle('hidden', ui.activeTab !== tab);
   });
 
-  // Theme (crisp monochrome SVG Sun/Moon pictograms, zero emojis)
-  document.documentElement.setAttribute('data-theme', state.settings.theme || 'light');
+  const activeSubKey =
+    ui.activeTab === 'daily'
+      ? ui.dailyEngineMode === 'ash'
+        ? 'daily-ash'
+        : 'daily-classic'
+      : ui.activeTab;
+
+  document.getElementById('subnav-today')?.classList.toggle('hidden', mainTab !== 'today');
+  document.getElementById('subnav-learn')?.classList.toggle('hidden', mainTab !== 'learn');
+  document.getElementById('subnav-abitur')?.classList.toggle('hidden', mainTab !== 'abitur');
+  document.querySelectorAll('.subnav-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.subview === activeSubKey);
+  });
+
+  // Theme (crisp monochrome SVG Sun/Moon pictograms + Settings label)
+  const isDark = state.settings.theme === 'dark';
+  document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
   const themeBtn = document.getElementById('theme-toggle');
   if (themeBtn) {
-    themeBtn.innerHTML =
-      state.settings.theme === 'dark'
-        ? '<svg class="lg-svg sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'
-        : '<svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+    themeBtn.innerHTML = isDark
+      ? '<svg class="lg-svg sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg><span>Design: Dunkel</span>'
+      : '<svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><span>Design: Hell</span>';
   }
 
   renderRouterStrip();
@@ -1134,7 +1155,7 @@ function renderDailyControls() {
   if (folderSel) {
     const opts = buildFolderOptions(folders);
     folderSel.innerHTML =
-      '<option value="ALL">📁 Alle Ordner (gesamter Baum)</option>' +
+      '<option value="ALL">Alle Ordner (gesamter Baum)</option>' +
       opts
         .map(
           (o) =>
@@ -1154,7 +1175,7 @@ function renderDailyControls() {
     const on = !!state.settings.micMode;
     micChk.checked = on;
     micWrap.classList.toggle('active', on);
-    micLbl.textContent = on ? '🎙️ Mikrofon: An' : '🎙️ Mikrofon: Aus';
+    micLbl.textContent = on ? 'Mikrofon: An' : 'Mikrofon: Aus';
   }
 
   document.getElementById('daily-limit-num').value = state.settings.dailyLimit;
@@ -1170,14 +1191,14 @@ function renderDailyControls() {
   const dueBtn = document.getElementById('practice-due-btn');
   if (dueBtn) {
     dueBtn.classList.toggle('hidden', dueCount === 0);
-    dueBtn.textContent = `⏰ Fällige (${dueCount})`;
+    dueBtn.textContent = `Fällige (${dueCount})`;
   }
 
   const activeVocabCount = vocab.filter((w) => state.progress[w.id]?.vocabScope === 'active').length;
   const activeBtn = document.getElementById('practice-active-btn');
   if (activeBtn) {
     activeBtn.classList.toggle('hidden', activeVocabCount === 0);
-    activeBtn.textContent = `🎯 Aktiv üben (${activeVocabCount})`;
+    activeBtn.textContent = `Aktiv üben (${activeVocabCount})`;
   }
 
   const hardCount = vocab.filter(
@@ -1186,13 +1207,13 @@ function renderDailyControls() {
   const hardBtn = document.getElementById('practice-hard-btn');
   if (hardBtn) {
     hardBtn.classList.toggle('hidden', hardCount === 0);
-    hardBtn.textContent = `🎯 Schwierige üben (${hardCount})`;
+    hardBtn.textContent = `Schwierige üben (${hardCount})`;
   }
 
   const clozeBtn = document.getElementById('quick-cloze-btn');
   if (clozeBtn) {
     const on = !!state.settings.clozeMode;
-    clozeBtn.textContent = on ? '✍️ Einsetzen: An' : '✍️ Einsetzen: Aus';
+    clozeBtn.textContent = on ? 'Einsetzen: An' : 'Einsetzen: Aus';
     clozeBtn.classList.toggle('btn-emerald-soft', on);
     clozeBtn.classList.toggle('btn-secondary', !on);
   }
@@ -1200,7 +1221,7 @@ function renderDailyControls() {
   const dirBtn = document.getElementById('quick-direction-btn');
   if (dirBtn) {
     const rev = !!state.settings.reverseDirection;
-    dirBtn.textContent = rev ? '🔄 DE → EN' : '🔄 EN → DE';
+    dirBtn.textContent = rev ? 'DE → EN' : 'EN → DE';
     dirBtn.classList.toggle('btn-emerald-soft', rev);
     dirBtn.classList.toggle('btn-secondary', !rev);
   }
@@ -1208,7 +1229,7 @@ function renderDailyControls() {
   const listenBtn = document.getElementById('quick-listening-btn');
   if (listenBtn) {
     const on = !!state.settings.listeningMode;
-    listenBtn.textContent = on ? '🎧 Hör-Modus: An' : '🎧 Hör-Modus: Aus';
+    listenBtn.textContent = on ? 'Hör-Modus: An' : 'Hör-Modus: Aus';
     listenBtn.classList.toggle('btn-emerald-soft', on);
     listenBtn.classList.toggle('btn-secondary', !on);
   }
@@ -1216,7 +1237,7 @@ function renderDailyControls() {
   const autoImgBtn = document.getElementById('quick-autoimg-btn');
   if (autoImgBtn) {
     const on = !!state.settings.autoLoadImage;
-    autoImgBtn.textContent = on ? '🖼️ Auto-Bild: An' : '🖼️ Auto-Bild: Aus';
+    autoImgBtn.textContent = on ? 'Auto-Bild: An' : 'Auto-Bild: Aus';
     autoImgBtn.classList.toggle('btn-emerald-soft', on);
     autoImgBtn.classList.toggle('btn-secondary', !on);
   }
@@ -1253,16 +1274,16 @@ function renderDailyMissionBar() {
   const triageDone = triagedToday >= 5;
 
   bar.innerHTML = `
-    <span class="muted">🎯 Tages-Plan:</span>
+    <span class="muted">Tages-Plan:</span>
     <div class="daily-mission-items">
       <button type="button" class="dm-chip ${vocabDone ? 'done' : ''}" data-dm-tab="daily">
-        ${vocabDone ? '✅' : '⬜'} Vokabeln: ${reviewedToday}/${target}
+        ${vocabDone ? '✓ ' : ''}Vokabeln: ${reviewedToday}/${target}
       </button>
       <button type="button" class="dm-chip ${triageDone ? 'done' : ''}" data-dm-tab="triage">
-        ${triageDone ? '✅' : '⬜'} Schnell-Check: ${triagedToday}
+        ${triageDone ? '✓ ' : ''}Sortierung: ${triagedToday}
       </button>
       <button type="button" class="dm-chip ${abiDoneToday ? 'done' : ''}" data-dm-tab="abitur">
-        ${abiDoneToday ? '✅' : '⬜'} Abitur-Katalog: ${abiDoneCount}/15${abiDoneToday ? ' (heute ✓)' : ''}
+        ${abiDoneToday ? '✓ ' : ''}Abitur: ${abiDoneCount}/15${abiDoneToday ? ' (heute)' : ''}
       </button>
     </div>
   `;
@@ -1271,9 +1292,7 @@ function renderDailyMissionBar() {
     btn.addEventListener('click', () => {
       const tab = btn.dataset.dmTab;
       if (tab !== ui.activeTab) {
-        ui.activeTab = tab;
-        stopAllAudio();
-        renderAll();
+        switchToTab(tab);
       }
     });
   });
@@ -1308,18 +1327,9 @@ function renderDailyStage() {
   if (!vocab) {
     if (totalInitial > 0) {
       const s = deck.sessionStats || { again: 0, good: 0, perfect: 0 };
-      const confettiColors = ['#4f46e5', '#10b981', '#f59e0b', '#ec4899', '#06b6d4', '#8b5cf6'];
-      const confettiHtml = Array.from({ length: 18 }, (_, i) => {
-        const left = Math.round(((i + 0.5) / 18) * 96);
-        const delay = ((i * 0.13) % 0.9).toFixed(2);
-        const color = confettiColors[i % confettiColors.length];
-        return `<span class="confetti-piece" style="left:${left}%;animation-delay:${delay}s;background:${color};"></span>`;
-      }).join('');
       stage.innerHTML = `
         <div class="card state-card celebration-card">
-          <div class="confetti-wrap" aria-hidden="true">${confettiHtml}</div>
-          <div class="state-icon">🏆</div>
-          <h2>Tagesziel erreicht!</h2>
+          <h2>Tagesziel erreicht</h2>
           <p class="muted">${
             totalInitial === 1
               ? 'Deine Vokabel der heutigen Runde wurde erfolgreich durchgearbeitet.'
@@ -1328,11 +1338,11 @@ function renderDailyStage() {
           <div class="triage-stats-grid" style="max-width:420px;margin:1.3rem auto;">
             <div class="stat-box"><strong style="color:var(--rose)">${s.again}</strong><span>Nochmal</span></div>
             <div class="stat-box"><strong style="color:var(--primary)">${s.good}</strong><span>Gut</span></div>
-            <div class="stat-box"><strong class="text-emerald">${s.perfect}</strong><span>Abgehakt</span></div>
+            <div class="stat-box"><strong class="text-emerald">${s.perfect}</strong><span>Gekonnt</span></div>
           </div>
           <div class="btn-row" style="justify-content:center;margin-top:1.1rem;">
-            <button type="button" class="btn btn-primary" id="bonus-round-btn">✨ Neue Bonus-Runde mischen</button>
-            <button type="button" class="btn btn-secondary" id="goto-triage-btn">Zum Schnell-Check →</button>
+            <button type="button" class="btn btn-primary" id="bonus-round-btn">Neue Bonus-Runde mischen</button>
+            <button type="button" class="btn btn-secondary" id="goto-triage-btn">Zur Schnell-Sortierung</button>
           </div>
         </div>
       `;
@@ -1341,8 +1351,7 @@ function renderDailyStage() {
         renderAll();
       });
       document.getElementById('goto-triage-btn')?.addEventListener('click', () => {
-        ui.activeTab = 'triage';
-        renderAll();
+        switchToTab('triage');
       });
     } else {
       stage.innerHTML = `
@@ -1414,10 +1423,10 @@ function renderDailyStage() {
           </div>
           <div class="btn-row">
             <button type="button" class="link-btn" id="toggle-prompt-btn">
-              ${ui.showPromptDetails ? '🔍 KI-Inspektor schließen' : '🔍 KI-Inspektor & Prompt'}
+              ${ui.showPromptDetails ? 'KI-Inspektor schließen' : 'KI-Inspektor & Prompt'}
             </button>
             <button type="button" class="btn btn-primary btn-sm" id="gen-img-btn">
-              ✨ Bild erstellen
+              Bild erstellen
             </button>
           </div>
         </div>
@@ -1431,7 +1440,7 @@ function renderDailyStage() {
           ${
             isLoadingImg
               ? `<div class="visual-loader">
-                  <strong>🎨 Bild-Metapher wird gezeichnet…</strong>
+                  <strong>Bild-Metapher wird gezeichnet…</strong>
                   <small class="muted">AI-Router prüft Pollinations → KI-Bild → SVG → Symbol-Szene</small>
                  </div>`
               : `<img src="${escapeHtml(cachedImg.url)}" alt="Visuelle Eselsbrücke für ${escapeHtml(
@@ -1444,12 +1453,12 @@ function renderDailyStage() {
         </div>
         <div class="visual-toolbar">
           <button type="button" class="link-btn" id="toggle-prompt-btn">
-            ${ui.showPromptDetails ? '🔍 KI-Inspektor schließen' : '🔍 KI-Inspektor & Prompt bearbeiten'}
+            ${ui.showPromptDetails ? 'KI-Inspektor schließen' : 'KI-Inspektor & Prompt bearbeiten'}
           </button>
           <button type="button" class="btn btn-secondary btn-sm" id="regen-img-btn" ${
             isLoadingImg ? 'disabled' : ''
           }>
-            🔄 Neues Bild
+            Neues Bild
           </button>
         </div>
         ${inspectorHtml}
@@ -1480,7 +1489,7 @@ function renderDailyStage() {
       ? reviewLog
           .slice(-3)
           .reverse()
-          .map((r) => `${r.outcome === 'fail' ? '❌' : '✅'} ${formatShortTimestamp(r.at)}`)
+          .map((r) => `${r.outcome === 'fail' ? '✕' : '✓'} ${formatShortTimestamp(r.at)}`)
           .join(' · ')
       : 'Noch keine Abfrage protokolliert';
 
@@ -1490,10 +1499,10 @@ function renderDailyStage() {
            ui.micVerdict
              ? escapeHtml(ui.micVerdict.message)
              : ui.micTranscript
-               ? `🎙️ Gehört: „${escapeHtml(ui.micTranscript)}“`
+               ? `Gehört: „${escapeHtml(ui.micTranscript)}“`
                : isReverse || isCloze
-                 ? '🎙️ Mikrofon aktiv — sprich das englische Wort laut aus (oben am Regler ausschaltbar)'
-                 : '🎙️ Mikrofon aktiv — erkläre kurz die deutsche Bedeutung (oben am Regler ausschaltbar)'
+                 ? 'Mikrofon aktiv — sprich das englische Wort laut aus (oben am Regler ausschaltbar)'
+                 : 'Mikrofon aktiv — erkläre kurz die deutsche Bedeutung (oben am Regler ausschaltbar)'
          }</strong>
        </div>`
     : '';
@@ -1506,12 +1515,12 @@ function renderDailyStage() {
           <div class="face-top">
             <div class="btn-row">
               <span class="badge-level ${escapeHtml(vocab.level)}">${escapeHtml(vocab.level)}</span>
-              <span class="badge-pos" title="Ordner-Pfad">📁 ${escapeHtml(
+              <span class="badge-pos" title="Ordner-Pfad">${escapeHtml(
                 getFolderById(getAllFolders(), vocab.folderId)?.name || 'Root'
               )}</span>
               ${
                 isActiveScope
-                  ? '<span class="requeue-pill" style="background:var(--emerald-soft);color:var(--emerald);">🎯 Aktiv</span>'
+                  ? '<span class="requeue-pill" style="background:var(--emerald-soft);color:var(--emerald);">Aktiv</span>'
                   : ''
               }
               ${
@@ -1522,11 +1531,11 @@ function renderDailyStage() {
             </div>
             <span class="muted">${
               isCloze
-                ? '✍️ Satz-Einsetz-Übung'
+                ? 'Satz-Einsetz-Übung'
                 : isReverse
-                  ? '🔄 DE → EN · Active Recall'
+                  ? 'DE → EN · Active Recall'
                   : isListeningHidden
-                    ? '🎧 Hör-Modus'
+                    ? 'Hör-Modus'
                     : 'Active Recall'
             }</span>
           </div>
@@ -1535,7 +1544,7 @@ function renderDailyStage() {
             ${
               isCloze
                 ? `<div class="cloze-exercise-box">
-                     <p class="box-label" style="margin-bottom:0.35rem;">✍️ Setze das passende englische Wort (${escapeHtml(
+                     <p class="box-label" style="margin-bottom:0.35rem;">Setze das passende englische Wort (${escapeHtml(
                        vocab.pos
                      )}) in den Satz ein:</p>
                      <p style="margin:0;font-size:0.98rem;font-weight:700;line-height:1.5;">„${maskTargetWord(
@@ -1565,9 +1574,9 @@ function renderDailyStage() {
                      <p class="muted" style="margin:0.45rem 0 0;font-size:0.8rem;">Wie heißt das englische Wort? Tippe zum Auflösen.</p>`
                   : isListeningHidden
                     ? `<div class="listening-mask">
-                         <div class="listening-wave" aria-hidden="true">🎧</div>
+                         <div class="listening-wave" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg></div>
                          <p class="listening-title">Erst hören, dann aufdecken</p>
-                         <small class="muted">Schreibweise ist im Hör-Modus verdeckt — drücke <kbd>A</kbd> zum Anhören</small>
+                         <small class="muted">Schreibweise ist im Hör-Modus verdeckt<span class="kbd-only"> — drücke <kbd>A</kbd> zum Anhören</span></small>
                        </div>`
                     : `<h2 class="word-display">${escapeHtml(vocab.word)}</h2>
                        ${vocab.phonetic ? `<p class="word-phonetic">${escapeHtml(vocab.phonetic)}</p>` : ''}`
@@ -1578,13 +1587,13 @@ function renderDailyStage() {
                   isReverse || isCloze
                     ? ''
                     : `<button type="button" class="audio-pill-btn" id="front-speak-btn">
-                         🔊 Anhören (${state.settings.speechLang === 'en-GB' ? 'UK' : 'US'})
+                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg> Anhören (${state.settings.speechLang === 'en-GB' ? 'UK' : 'US'})
                        </button>`
                 }
                 ${
                   isListeningHidden
                     ? `<button type="button" class="audio-pill-btn subtle-hint-btn" id="reveal-word-btn">
-                         👁️ Schreibweise zeigen
+                         Schreibweise zeigen
                        </button>`
                     : ''
                 }
@@ -1592,7 +1601,7 @@ function renderDailyStage() {
                   isCloze
                     ? ''
                     : `<button type="button" class="audio-pill-btn subtle-hint-btn" id="context-hint-btn">
-                         ${ui.showContextHint ? '💬 Kontext ausblenden' : '💬 Kontext-Hinweis (C)'}
+                         ${ui.showContextHint ? 'Kontext ausblenden' : 'Kontext-Hinweis<span class="kbd-only"> (C)</span>'}
                        </button>`
                 }
               </div>
@@ -1613,7 +1622,7 @@ function renderDailyStage() {
           </div>
 
           <div class="flip-hint">
-            Karte antippen oder <kbd>Leertaste</kbd> drücken zum Umdrehen
+            Karte antippen<span class="kbd-only"> oder <kbd>Leertaste</kbd> drücken</span> zum Umdrehen
           </div>
         </div>
 
@@ -1626,7 +1635,7 @@ function renderDailyStage() {
                   <h2 class="back-word" id="back-word-tap" title="Antippen für Merkbild">${escapeHtml(
                     vocab.word
                   )}</h2>
-                  <button type="button" class="icon-btn" id="back-speak-btn" aria-label="Wort vorlesen">🔊</button>
+                  <button type="button" class="icon-btn" id="back-speak-btn" aria-label="Wort vorlesen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></button>
                 </div>
                 <p class="back-translation">${escapeHtml(vocab.translation)}</p>
                 ${renderCrossMiniBadgeHtml(vocab.word, vocab.language === 'fr' ? 'fr' : 'en')}
@@ -1638,10 +1647,10 @@ function renderDailyStage() {
                   id="toggle-active-scope-btn"
                   title="Zwischen Aktiv-Wortschatz (aktiv anwenden/einsetzen) und Passiv-Wortschatz umschalten"
                 >
-                  ${isActiveScope ? '🎯 Aktiv-Wort' : '👁️ Passiv → Aktiv'}
+                  ${isActiveScope ? 'Aktiv-Wort' : 'Passiv → Aktiv'}
                 </button>
                 <button type="button" class="btn btn-secondary btn-sm" id="card-edit-word-btn" title="Alle Felder dieser Vokabel manuell oder mit KI bearbeiten">
-                  ✏️ Bearbeiten
+                  Bearbeiten
                 </button>
                 <span class="badge-level ${escapeHtml(vocab.level)}">${escapeHtml(vocab.level)}</span>
                 <span class="badge-pos">${escapeHtml(vocab.pos)}</span>
@@ -1652,10 +1661,10 @@ function renderDailyStage() {
             ${micBannerHtml}
 
             <div class="review-log-strip">
-              <span>📅 <strong>Verlauf (${reviewLog.length}×):</strong> ${escapeHtml(recentLogText)}</span>
+              <span><strong>Verlauf (${reviewLog.length}×):</strong> ${escapeHtml(recentLogText)}</span>
               <span>${
                 prevProg?.nextDueAt
-                  ? `Nächste SM-2 Abfrage: <strong>${escapeHtml(prevProg.nextDueAt)}</strong>`
+                  ? `Nächste SM-2 Abfrage: <strong>${escapeHtml(formatGermanDate(prevProg.nextDueAt))}</strong>`
                   : 'Neu im Spaced Repetition'
               }</span>
             </div>
@@ -1665,16 +1674,16 @@ function renderDailyStage() {
                 <p class="box-label">Beispielsatz</p>
                 <p class="example-text">„${highlightTargetWord(vocab.example, vocab.word)}“</p>
               </div>
-              <button type="button" class="icon-btn" id="example-speak-btn" title="Beispielsatz vorlesen">🔊</button>
+              <button type="button" class="icon-btn" id="example-speak-btn" title="Beispielsatz vorlesen" aria-label="Beispielsatz vorlesen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></button>
             </div>
 
             <div class="mnemonic-box">
               <div class="mnemonic-top">
-                <span class="box-label" style="margin:0;">💡 Eselsbrücke (Mnemonic)</span>
+                <span class="box-label" style="margin:0;">Eselsbrücke (Merkhilfe)</span>
                 <div class="btn-row">
                   <span class="mini-provider-badge">${escapeHtml(activeMnemonicBadge)}</span>
-                  <button type="button" class="link-btn" id="edit-mnemonic-btn">✏️ Eigene</button>
-                  <button type="button" class="link-btn" id="live-mnemonic-btn">✨ KI-Variante</button>
+                  <button type="button" class="link-btn" id="edit-mnemonic-btn">Eigene</button>
+                  <button type="button" class="link-btn" id="live-mnemonic-btn">KI-Variante</button>
                 </div>
               </div>
               ${
@@ -1707,17 +1716,17 @@ function renderDailyStage() {
     <div class="srs-bar ${ui.isFlipped ? '' : 'locked'}">
       <button type="button" class="srs-btn again" id="rate-again" ${ui.isFlipped ? '' : 'disabled'}>
         <strong>↩ Nochmal</strong>
-        <small>Ende der Runde · <kbd>1</kbd></small>
+        <small>Ende der Runde<span class="kbd-only"> · <kbd>1</kbd></span></small>
       </button>
       <button type="button" class="srs-btn good" id="rate-good" ${ui.isFlipped ? '' : 'disabled'}>
-        <strong>👍 Gut</strong>
-        <small>${nextGoodHint} · <kbd>2</kbd></small>
+        <strong>Gut</strong>
+        <small>${nextGoodHint}<span class="kbd-only"> · <kbd>2</kbd></span></small>
       </button>
       <button type="button" class="srs-btn perfect" id="rate-perfect" ${
         ui.isFlipped ? '' : 'disabled'
       }>
         <strong>✓ Kann ich (Abhaken)</strong>
-        <small>Als Mastered · <kbd>3</kbd></small>
+        <small>Als Mastered<span class="kbd-only"> · <kbd>3</kbd></span></small>
       </button>
     </div>
   `;
@@ -1752,8 +1761,8 @@ function renderDailyStage() {
     ui.clozeVerdict = {
       ok,
       message: ok
-        ? `✅ Perfekt eingesetzt („${typed}“) — als 🎯 Aktiv-Wortschatz vermerkt!`
-        : `❌ Gesucht war „${vocab.word}“ — Karte wurde umgedreht zum Vergleichen.`,
+        ? `Perfekt eingesetzt („${typed}“) — als Aktiv-Wortschatz vermerkt.`
+        : `Gesucht war „${vocab.word}“ — Karte wurde umgedreht zum Vergleichen.`,
     };
     if (ok) {
       const p = state.progress[vocab.id] || {
@@ -2040,11 +2049,11 @@ function renderTriageRecentBox() {
   box.innerHTML = `
     <div class="triage-recent-head">
       <div>
-        <strong style="font-size:0.9rem;">↩ Zuletzt im Schnell-Check sortiert (${recent.length})</strong>
-        <small class="muted" style="display:block;">Versehentlich durchgewunken? Mit einem Klick sofort wieder zurückholen.</small>
+        <strong style="font-size:0.9rem;">Zuletzt sortiert (${recent.length})</strong>
+        <small class="muted" style="display:block;">Versehentlich abgelegt? Mit einem Klick wieder zurückholen.</small>
       </div>
       <button type="button" class="link-btn" id="triage-open-mastered-btn">
-        Alle Gemeisterten in der Wortliste →
+        Alle Gekonnten in der Wortliste →
       </button>
     </div>
     <div class="triage-recent-list">
@@ -2059,13 +2068,13 @@ function renderTriageRecentBox() {
                 <strong>${escapeHtml(w.word)}</strong>
                 <span class="muted">— ${escapeHtml(w.translation)}</span>
                 <span class="status-pill ${isMastered ? 'mastered' : 'learning'}">${
-            isMastered ? '✓ Durchgewunken' : '📘 Noch lernen'
+            isMastered ? '✓ Gekonnt' : 'Noch lernen'
           }</span>
               </div>
               <button type="button" class="btn btn-secondary btn-sm triage-restore-btn" data-id="${escapeHtml(
                 w.id
               )}">
-                ↩ Zurückholen
+                Zurückholen
               </button>
             </div>
           `;
@@ -2116,7 +2125,7 @@ function renderTriage() {
     const curF = ui.triageFolderId || 'ALL';
     const opts = buildFolderOptions(getAllFolders());
     triageFolderSel.innerHTML =
-      '<option value="ALL">📁 Alle Ordner</option>' +
+      '<option value="ALL">Alle Ordner</option>' +
       opts
         .map(
           (o) =>
@@ -2142,7 +2151,7 @@ function renderTriage() {
   const tpLabel = document.getElementById('triage-progress-label');
   const tpRatio = document.getElementById('triage-progress-ratio');
   const tpFill = document.getElementById('triage-progress-fill');
-  if (tpLabel) tpLabel.textContent = `Triage-Fortschritt: ${triagePct}%`;
+  if (tpLabel) tpLabel.textContent = `Sortiert: ${triagePct}%`;
   if (tpRatio) tpRatio.textContent = `${sortedInLevels} / ${poolInLevels.length} sortiert`;
   if (tpFill) tpFill.style.width = `${triagePct}%`;
 
@@ -2150,7 +2159,12 @@ function renderTriage() {
   const masteredCount = ui.triageHistory.filter((h) => h.decision === 'mastered').length;
 
   document.getElementById('triage-stat-learning').textContent = String(learnedCount);
-  document.getElementById('triage-stat-open').textContent = String(queue.length);
+  const openStatEl = document.getElementById('triage-stat-open');
+  if (openStatEl) {
+    const unseenSpan = document.getElementById('unseen-pill');
+    if (unseenSpan) unseenSpan.textContent = String(queue.length);
+    else openStatEl.textContent = String(queue.length);
+  }
   document.getElementById('triage-stat-mastered').textContent = String(masteredCount);
 
   const stage = document.getElementById('triage-stage');
@@ -2160,18 +2174,16 @@ function renderTriage() {
   if (!current) {
     stage.innerHTML = `
       <div class="card state-card">
-        <div class="state-icon">⚡</div>
-        <h2>Alles aussortiert!</h2>
+        <h2>Alles aussortiert</h2>
         <p class="muted">Keine weiteren ungesichteten Wörter in den gewählten CEFR-Levels.</p>
         <div class="btn-row" style="justify-content:center;margin-top:1.1rem;">
-          <button type="button" class="btn btn-primary" id="triage-to-daily-btn">Zum täglichen Training →</button>
+          <button type="button" class="btn btn-primary" id="triage-to-daily-btn">Zum Tagesdeck →</button>
         </div>
       </div>
     `;
     document.getElementById('triage-to-daily-btn')?.addEventListener('click', () => {
-      ui.activeTab = 'daily';
       ensureDailyDeck(false);
-      renderAll();
+      switchToTab('daily-classic');
     });
     return;
   }
@@ -2188,12 +2200,14 @@ function renderTriage() {
             <span class="badge-level ${escapeHtml(current.level)}">${escapeHtml(current.level)}</span>
             <span class="badge-pos">${escapeHtml(current.pos)}</span>
           </div>
-          <button type="button" class="icon-btn" id="triage-speak-btn" aria-label="Vorlesen">🔊</button>
+          <button type="button" class="icon-btn" id="triage-speak-btn" aria-label="Vorlesen">
+            <svg class="lg-svg sm" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          </button>
         </div>
 
         <div class="word-hero" style="margin:1.2rem 0;">
-          <h2 class="word-display">${escapeHtml(current.word)}</h2>
-          ${current.phonetic ? `<p class="word-phonetic">${escapeHtml(current.phonetic)}</p>` : ''}
+          <h2 class="word-display flashcard-word">${escapeHtml(current.word)}</h2>
+          ${current.phonetic ? `<p class="word-phonetic phonetic">${escapeHtml(current.phonetic)}</p>` : ''}
           <div class="peek-box">
             ${
               ui.triagePeek
@@ -2202,14 +2216,14 @@ function renderTriage() {
                      <div>${renderCrossMiniBadgeHtml(current.word, current.language === 'fr' ? 'fr' : 'en', { compact: true })}</div>
                      <small class="muted">„${escapeHtml(current.example)}“</small>
                    </div>`
-                : `<button type="button" class="btn btn-secondary btn-sm" id="triage-peek-btn">👁 Kurz spicken (Leertaste)</button>`
+                : `<button type="button" class="btn btn-secondary btn-sm" id="triage-peek-btn">Kurz spicken<span class="kbd-only"> (Leertaste)</span></button>`
             }
           </div>
         </div>
 
-        <div class="flip-hint" style="display:flex;justify-content:space-between;">
-          <span>← Wischen / Pfeil Links: Lernen</span>
-          <span>Wischen / Pfeil Rechts: Raus →</span>
+        <div class="triage-swipe-hints">
+          <span class="triage-hint-left">← Nach links: Lernen<span class="kbd-only"> (Pfeil links)</span></span>
+          <span class="triage-hint-right">Nach rechts: Gekonnt →<span class="kbd-only"> (Pfeil rechts)</span></span>
         </div>
       </div>
     </div>
@@ -2224,10 +2238,10 @@ function renderTriage() {
       </button>
       <button type="button" class="triage-action known" id="triage-btn-known">
         <div>
-          <strong>Kann ich schon – Raus damit</strong>
-          <small>Als mastered ausblenden</small>
+          <strong>Kann ich schon</strong>
+          <small>Als gekonnt ablegen</small>
         </div>
-        <kbd style="background:rgba(255,255,255,0.2);border-color:rgba(255,255,255,0.35);color:#fff;">→</kbd>
+        <kbd>→</kbd>
       </button>
     </div>
   `;
@@ -2935,31 +2949,31 @@ function openStatsModal() {
   const maxForecast = Math.max(1, ...forecast.map((f) => f.count));
 
   if (subtitle) {
-    subtitle.textContent = `${total} Vokabeln im Bestand · ${mastered} gemeistert (${pct}%) · 🎯 ${activeCount} Aktiv · 👁️ ${passiveKnownCount} Passiv`;
+    subtitle.textContent = `${total} Vokabeln im Bestand · ${mastered} gekonnt (${pct}%) · ${activeCount} Aktiv · ${passiveKnownCount} Passiv`;
   }
 
   body.innerHTML = `
     <div class="stats-kpi-grid">
       <div class="stats-kpi-card">
         <strong>${mastered} <span style="font-size:0.82rem;color:var(--emerald)">(${pct}%)</span></strong>
-        <small>✅ Gemeistert</small>
+        <small>Gekonnt</small>
       </div>
       <div class="stats-kpi-card">
-        <strong>🎯 ${activeCount} / 👁️ ${passiveKnownCount}</strong>
+        <strong>${activeCount} / ${passiveKnownCount}</strong>
         <small>Aktiv vs. Passiv</small>
       </div>
       <div class="stats-kpi-card">
-        <strong>🔥 ${state.streak?.count || 0}T</strong>
-        <small>Heute: ${reviewedToday} · 📘 ${learning} lernend</small>
+        <strong>${state.streak?.count || 0} ${(state.streak?.count || 0) === 1 ? 'Tag' : 'Tage'}</strong>
+        <small>Heute: ${reviewedToday} · ${learning} am Lernen</small>
       </div>
       <div class="stats-kpi-card">
         <strong>${falseFriendsMastered}/${falseFriends}</strong>
-        <small>⚠️ Falsche Freunde</small>
+        <small>Falsche Freunde</small>
       </div>
     </div>
 
     <div class="settings-section">
-      <h3>📅 7-Tage SM-2 Wiederholungs-Vorschau</h3>
+      <h3>7-Tage Wiederholungs-Vorschau</h3>
       <div class="sm2-forecast-grid" id="sm2-forecast-grid">
         ${forecast
           .map((f) => {
@@ -3111,18 +3125,16 @@ function renderFolders() {
       onTrainFolderDaily: (folderId) => {
         state.settings.dailyFolderId = folderId;
         state.settings.selectedLevels = [...CEFR_LEVELS];
-        ui.activeTab = 'daily';
         ensureDailyDeck(true);
         persistState();
-        renderAll();
-        showToast(`▶ Tages-Deck für „${getFolderById(folders, folderId)?.name || 'Ordner'}“ gestartet`);
+        switchToTab('daily-classic');
+        showToast(`Tagesdeck für „${getFolderById(folders, folderId)?.name || 'Ordner'}“ gestartet`);
       },
       onTrainFolderTriage: (folderId) => {
         ui.triageFolderId = folderId;
         ui.triageLevels = [...CEFR_LEVELS];
-        ui.activeTab = 'triage';
-        renderAll();
-        showToast(`⚡ Schnell-Check für „${getFolderById(folders, folderId)?.name || 'Ordner'}“ gestartet`);
+        switchToTab('triage');
+        showToast(`Schnell-Sortierung für „${getFolderById(folders, folderId)?.name || 'Ordner'}“ gestartet`);
       },
       onCreateSubfolder: (parentId) => openFolderActionModal('create', parentId),
       onCreateWordInFolder: (folderId) => openVocabEditor(null, folderId),
@@ -3635,7 +3647,7 @@ const vocabCalendarController = createVocabCalendarController({
     const ids = (items || []).map((w) => w.id).filter(Boolean);
     if (ids.length) {
       dailyLoopController.bulkAddToLoop(ids);
-      showToast(`20er-Tagesdeck (${ids.length} Wörter) in deinen Daily Loop geladen!`);
+      showToast(`Tagespaket (${ids.length} Wörter) in deine Tagesrunde geladen`);
       renderAll();
     }
   },
@@ -3653,13 +3665,77 @@ const vocabPodcastController = createVocabPodcastController({
   showToast,
 });
 
+function resolveMainTab(viewId, engineMode = 'classic') {
+  if (viewId === 'loop' || (viewId === 'daily' && engineMode !== 'ash')) return 'today';
+  if (viewId === 'triage' || viewId === 'manager' || viewId === 'folders') return 'learn';
+  if (viewId === 'reader') return 'reader';
+  if (viewId === 'podcast') return 'podcast';
+  if (viewId === 'abitur' || viewId === 'feed' || (viewId === 'daily' && engineMode === 'ash')) return 'abitur';
+  return 'today';
+}
+
+function switchToTab(target) {
+  let nextView = ui.activeTab;
+  let nextMode = ui.dailyEngineMode;
+  if (target === 'today') {
+    const remembered = ui.lastTodayView || 'loop';
+    if (remembered === 'daily-classic') {
+      nextView = 'daily';
+      nextMode = 'classic';
+    } else {
+      nextView = 'loop';
+    }
+  } else if (target === 'daily-classic') {
+    nextView = 'daily';
+    nextMode = 'classic';
+    ui.lastTodayView = 'daily-classic';
+  } else if (target === 'loop') {
+    nextView = 'loop';
+    ui.lastTodayView = 'loop';
+  } else if (target === 'learn') {
+    nextView = ui.lastLearnView || 'manager';
+  } else if (target === 'triage' || target === 'manager' || target === 'folders') {
+    nextView = target;
+    ui.lastLearnView = target;
+  } else if (target === 'reader') {
+    nextView = 'reader';
+  } else if (target === 'podcast') {
+    nextView = 'podcast';
+  } else if (target === 'abitur') {
+    const remembered = ui.lastAbiturView || 'abitur';
+    if (remembered === 'daily-ash') {
+      nextView = 'daily';
+      nextMode = 'ash';
+    } else if (remembered === 'feed') {
+      nextView = 'feed';
+    } else {
+      nextView = 'abitur';
+    }
+  } else if (target === 'daily-ash') {
+    nextView = 'daily';
+    nextMode = 'ash';
+    ui.lastAbiturView = 'daily-ash';
+  } else if (target === 'feed') {
+    nextView = 'feed';
+    ui.lastAbiturView = 'feed';
+  } else if (target === 'daily') {
+    nextView = 'daily';
+    nextMode = ui.dailyEngineMode === 'ash' ? 'ash' : 'classic';
+  }
+  ui.activeTab = nextView;
+  ui.dailyEngineMode = nextMode;
+  stopAllAudio();
+  renderAll();
+}
+
 if (typeof window !== 'undefined') {
   window.__openAppTab = (tabName) => {
-    const allowed = new Set(['daily', 'triage', 'folders', 'manager', 'reader', 'loop', 'podcast', 'abitur', 'feed']);
+    const allowed = new Set([
+      'today', 'learn', 'reader', 'podcast', 'abitur',
+      'daily', 'daily-classic', 'daily-ash', 'triage', 'folders', 'manager', 'loop', 'feed',
+    ]);
     if (allowed.has(tabName)) {
-      ui.activeTab = tabName;
-      stopAllAudio();
-      renderAll();
+      switchToTab(tabName);
     }
   };
 }
@@ -3721,16 +3797,20 @@ function renderAll() {
 }
 
 function wireStaticEvents() {
-  // Navigation Tabs
+  // Navigation Tabs (5 fixed HIG main tabs + sub-segments + brand/streak shortcuts)
   document.getElementById('brand-btn').addEventListener('click', () => {
-    ui.activeTab = 'daily';
-    renderAll();
+    switchToTab('today');
   });
+  document.getElementById('streak-chip')?.addEventListener('click', openStatsModal);
   document.querySelectorAll('.nav-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
-      ui.activeTab = btn.dataset.tab;
-      stopAllAudio();
-      renderAll();
+      switchToTab(btn.dataset.tab);
+    });
+  });
+  document.querySelectorAll('.subnav-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.subview === 'abitur') ui.lastAbiturView = 'abitur';
+      switchToTab(btn.dataset.subview);
     });
   });
 
@@ -4142,14 +4222,13 @@ function wireStaticEvents() {
       totalInitial: ids.length,
       sessionStats: { again: 0, good: 0, perfect: 0 },
     };
-    ui.activeTab = 'daily';
     ui.isFlipped = false;
     ui.showContextHint = false;
     ui.showPromptDetails = false;
     persistState();
-    renderAll();
+    switchToTab('daily-classic');
     showToast(
-      `▶ Filter-Deck mit ${ids.length === 1 ? '1 Vokabel' : `${ids.length} Vokabeln`} gestartet`
+      `Filter-Deck mit ${ids.length === 1 ? '1 Vokabel' : `${ids.length} Vokabeln`} gestartet`
     );
   });
   document.getElementById('mark-filtered-active-btn')?.addEventListener('click', () => {
@@ -4887,44 +4966,32 @@ function wireStaticEvents() {
     if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
       if (e.code === 'Digit1') {
         e.preventDefault();
-        ui.activeTab = 'daily';
-        stopAllAudio();
-        renderAll();
+        switchToTab('daily-classic');
         return;
       }
       if (e.code === 'Digit2') {
         e.preventDefault();
-        ui.activeTab = 'triage';
-        stopAllAudio();
-        renderAll();
+        switchToTab('triage');
         return;
       }
       if (e.code === 'Digit3') {
         e.preventDefault();
-        ui.activeTab = 'folders';
-        stopAllAudio();
-        renderAll();
+        switchToTab('folders');
         return;
       }
       if (e.code === 'Digit4') {
         e.preventDefault();
-        ui.activeTab = 'manager';
-        stopAllAudio();
-        renderAll();
+        switchToTab('manager');
         return;
       }
       if (e.code === 'Digit5') {
         e.preventDefault();
-        ui.activeTab = 'abitur';
-        stopAllAudio();
-        renderAll();
+        switchToTab('abitur');
         return;
       }
       if (e.code === 'Digit6') {
         e.preventDefault();
-        ui.activeTab = 'feed';
-        stopAllAudio();
-        renderAll();
+        switchToTab('feed');
         return;
       }
     }
@@ -5028,21 +5095,21 @@ function updatePwaInstallUi() {
   }
   if (statusEl) {
     if (isStandalone) {
-      statusEl.textContent = '✅ Läuft bereits im installierten App-Modus (Standalone + Offline-Cache)!';
+      statusEl.textContent = 'Läuft bereits im installierten App-Modus (Standalone + Offline-Cache).';
     } else if (deferredInstallPrompt) {
-      statusEl.textContent = '📲 Installationsbereit! Klicke auf „Jetzt als App installieren“ für Startbildschirm / Desktop.';
+      statusEl.textContent = 'Installationsbereit — tippe auf „Jetzt als App installieren“ für Startbildschirm / Desktop.';
     } else {
       statusEl.textContent =
-        '📲 Offline-PWA aktiv: Auf iPhone/iPad (Safari) über „Teilen ⬆️ → Zum Home-Bildschirm“ oder auf Samsung Tablet / Desktop über das Browser-Menü „App installieren“.';
+        'Offline-PWA aktiv: Auf iPhone/iPad (Safari) über „Teilen → Zum Home-Bildschirm“ oder im Browser-Menü „App installieren“.';
     }
   }
   if (setBtn) {
     setBtn.disabled = isStandalone;
     setBtn.textContent = isStandalone
-      ? '✅ Bereits als App installiert'
+      ? 'Bereits als App installiert'
       : deferredInstallPrompt
-        ? '📲 Jetzt als App installieren'
-        : '📲 Installations-Anleitung anzeigen';
+        ? 'Jetzt als App installieren'
+        : 'Installations-Anleitung anzeigen';
   }
 }
 
@@ -5053,7 +5120,7 @@ async function triggerPwaInstall() {
     deferredInstallPrompt = null;
     updatePwaInstallUi();
     if (res?.outcome === 'accepted') {
-      showToast('📲 Oxford 5000 wird als eigenständige App installiert!');
+      showToast('Vocabeln wird als eigenständige App installiert.');
     }
     return;
   }
@@ -5133,8 +5200,18 @@ async function init() {
     try {
       const params = new URLSearchParams(window.location.search);
       const deepTab = params.get('tab') || (window.location.hash || '').replace(/^#/, '');
-      if (['daily', 'triage', 'folders', 'manager', 'reader', 'loop', 'podcast', 'abitur', 'feed'].includes(deepTab)) {
-        ui.activeTab = deepTab;
+      if (['today', 'learn', 'reader', 'podcast', 'abitur', 'daily', 'daily-classic', 'daily-ash', 'triage', 'folders', 'manager', 'loop', 'feed'].includes(deepTab)) {
+        if (deepTab === 'today' || deepTab === 'loop') ui.activeTab = 'loop';
+        else if (deepTab === 'learn') ui.activeTab = ui.lastLearnView || 'manager';
+        else if (deepTab === 'daily' || deepTab === 'daily-classic') {
+          ui.activeTab = 'daily';
+          ui.dailyEngineMode = 'classic';
+        } else if (deepTab === 'daily-ash') {
+          ui.activeTab = 'daily';
+          ui.dailyEngineMode = 'ash';
+        } else {
+          ui.activeTab = deepTab;
+        }
       }
     } catch {
       // ignore
@@ -5149,12 +5226,15 @@ async function init() {
     renderAll();
     dailyLoopController.syncSamsungWidget();
   } catch (err) {
-    document.getElementById('daily-stage').innerHTML = `
+    const fallbackEl = document.getElementById('loop-stage') || document.getElementById('daily-stage');
+    if (fallbackEl) {
+      fallbackEl.innerHTML = `
       <div class="card state-card">
-        <h2>Fehler beim Laden der Softcode-Daten (data/folders.json &amp; data/vocab.json)</h2>
+        <h2>Fehler beim Laden der Lerndaten</h2>
         <p class="muted">${escapeHtml(err.message)}</p>
       </div>
     `;
+    }
   }
 }
 

@@ -637,11 +637,15 @@ const server = http.createServer(async (req, res) => {
     const ext = path.extname(fullPath).toLowerCase();
     res.writeHead(200, {
       'Content-Type': MIME[ext] || 'application/octet-stream',
+      'Content-Length': content.length,
       'Cache-Control': 'no-store',
     });
     res.end(content);
   });
 });
+
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
 
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`Oxford 5000 App läuft auf http://127.0.0.1:${PORT}/`);

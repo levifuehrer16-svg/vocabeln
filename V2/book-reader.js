@@ -1099,7 +1099,7 @@ export function createBookReaderController({
     }
 
     candidates.sort((a, b) => b.score - a.score);
-    const limit = store.glossMode === 2 ? 10 : Math.max(3, Math.min(5, store.maxHighlightsPerPage || 4));
+    const limit = Math.max(3, Math.min(5, store.maxHighlightsPerPage || 4));
     const chosen = new Set();
     for (const mk of manualSet) chosen.add(mk);
     for (const c of candidates) {
@@ -1538,8 +1538,28 @@ export function createBookReaderController({
     if (existingIdx >= 0) {
       const prev = store.lessons[existingIdx];
       const mergedPages = Array.isArray(incoming.pages) && incoming.pages.length ? incoming.pages : prev.pages;
-      const mergedCards = { ...(prev.cards || {}), ...(incoming.cards || {}) };
-      const mergedUnderlines = { ...(prev.manualUnderlines || {}), ...(incoming.manualUnderlines || {}) };
+      const mergedCards = { ...(prev.cards || {}) };
+      for (const [k, incCard] of Object.entries(incoming.cards || {})) {
+        const oldCard = mergedCards[k] || {};
+        mergedCards[k] = {
+          ...incCard,
+          ...oldCard,
+          translation: oldCard.translation || incCard?.translation || '',
+          contextMeaning: oldCard.contextMeaning || incCard?.contextMeaning || '',
+          example: oldCard.example || incCard?.example || '',
+          notes: oldCard.notes || incCard?.notes || '',
+          userEdited: Boolean(oldCard.userEdited || incCard?.userEdited),
+        };
+      }
+      const mergedUnderlines = { ...(prev.manualUnderlines || {}) };
+      for (const [pid, incArr] of Object.entries(incoming.manualUnderlines || {})) {
+        const prevArr = Array.isArray(mergedUnderlines[pid]) ? mergedUnderlines[pid] : [];
+        const addArr = Array.isArray(incArr) ? incArr : [];
+        mergedUnderlines[pid] = Array.from(new Set([...prevArr, ...addArr]));
+      }
+      const mergedAudioRefs = Array.from(
+        new Set([...(Array.isArray(prev.audioCacheRefs) ? prev.audioCacheRefs : []), ...(Array.isArray(incoming.audioCacheRefs) ? incoming.audioCacheRefs : [])])
+      );
       store.lessons[existingIdx] = {
         ...prev,
         ...incoming,
@@ -1549,13 +1569,14 @@ export function createBookReaderController({
         pages: mergedPages,
         cards: mergedCards,
         manualUnderlines: mergedUnderlines,
+        audioCacheRefs: mergedAudioRefs,
         updatedAt: new Date().toISOString(),
       };
       store.activeLessonId = prev.id;
       store.activePageIdx = 0;
       saveStore();
       if (hostEl) render(hostEl);
-      showToast?.(`Lektion „${store.lessons[existingIdx].title}“ auf PDF/LaTeX upgegradet — alle ${Object.keys(mergedCards).length} Karten erhalten!`);
+      showToast?.(`Lektion „${store.lessons[existingIdx].title}“ verlustfrei aktualisiert — alle ${Object.keys(mergedCards).length} Karten erhalten.`);
     } else if (incoming.title && (Array.isArray(incoming.pages) || incoming.text || incoming.latex)) {
       const newLesson = {
         id: incoming.id || `lesson_${Date.now()}`,
@@ -2000,9 +2021,14 @@ export function createBookReaderController({
     }
   }
 
+  let popoverEscHandler = null;
   function closePopover() {
     popoverReqToken += 1;
     activePopover = null;
+    if (popoverEscHandler) {
+      window.removeEventListener('keydown', popoverEscHandler);
+      popoverEscHandler = null;
+    }
     hostEl?.querySelector('#br-popover-layer')?.replaceChildren();
   }
 
@@ -2091,7 +2117,7 @@ export function createBookReaderController({
           <button type="button" class="glass-pill-btn" id="br-pop-speak">${SVG.audio} <span>Anhören</span></button>
           <button type="button" class="glass-pill-btn" id="br-pop-ai-translate" ${loading ? 'disabled' : ''}>${SVG.sparkles} <span>Mit KI übersetzen</span></button>
           <button type="button" class="glass-pill-btn" id="br-pop-edit">${SVG.edit} <span>Bearbeiten</span></button>
-          <button type="button" class="glass-pill-btn" id="br-pop-loop">${SVG.loop} <span>+ Daily Loop</span></button>
+          <button type="button" class="glass-pill-btn" id="br-pop-loop">${SVG.loop} <span>+ Tagesrunde</span></button>
           <button type="button" class="glass-pill-btn" id="br-pop-master">${SVG.check} <span>Kann ich</span></button>
         </div>
       </div>
@@ -2101,6 +2127,11 @@ export function createBookReaderController({
 
     layer.querySelector('#br-popover-backdrop')?.addEventListener('click', closePopover);
     layer.querySelector('#br-pop-close')?.addEventListener('click', closePopover);
+    if (popoverEscHandler) window.removeEventListener('keydown', popoverEscHandler);
+    popoverEscHandler = (ev) => {
+      if (ev.key === 'Escape') closePopover();
+    };
+    window.addEventListener('keydown', popoverEscHandler);
     layer.querySelector('#br-pop-speak')?.addEventListener('click', () => {
       speakSegmentWithCascade(card.word, {
         lang: langMeta.ttsLang,
@@ -2768,6 +2799,10 @@ export function createBookReaderController({
           pressTimer = null;
         }
       };
+
+      canvasEl.addEventListener('contextmenu', (e) => {
+        if (e.target.closest?.('.br-word')) e.preventDefault();
+      });
 
       canvasEl.addEventListener('pointerdown', (e) => {
         const wordEl = e.target.closest?.('.br-word');

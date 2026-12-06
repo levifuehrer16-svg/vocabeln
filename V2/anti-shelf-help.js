@@ -1990,22 +1990,22 @@ Rules:
           )}</strong>):</p>
           ${renderFrenchTopicSelectorGrid({ activeTopicId: selectedAbi.id, showProgress: false })}
           <div class="btn-row" style="margin-top:0.9rem;">
-            <button type="button" class="btn btn-primary" id="ash-start-french-interview-btn">🇫🇷 Diagnostik-Interview (Französisch-Abitur) starten →</button>
-            <button type="button" class="btn btn-secondary" id="ash-lock-french-direct-btn">🔒 Direkt 90-Tage-Fokus sperren (45 C1-Karten · 9 Themen)</button>
+            <button type="button" class="btn btn-primary" id="ash-start-french-interview-btn">Diagnostik-Interview (Französisch-Abitur) starten →</button>
+            <button type="button" class="btn btn-secondary" id="ash-lock-french-direct-btn">Direkt 90-Tage-Fokus sperren (45 C1-Karten · 9 Themen)</button>
           </div>
         </div>
 
         <div class="card panel ash-card">
-          <h3>🔒 Feature 1.1: 90-Tage-Problem-Gatekeeper (Englisch · Just-in-Time)</h3>
+          <h3>90-Tage-Problem-Gatekeeper (Englisch · Fokus-Sperre)</h3>
           <p class="ash-gatekeeper-prompt">
             „Welches konkrete Problem im echten Leben hilft dir dieses Vokabel-Thema genau jetzt zu lösen?“
           </p>
           <textarea id="ash-problem-input" rows="3" placeholder="Beispiel: Kundengespräche & Preisverhandlungen auf Englisch führen, ohne bei Rückfragen zu stocken…"></textarea>
           ${store.gatekeeperError ? `<p class="ash-error-text" id="ash-gatekeeper-error">${escapeHtml(store.gatekeeperError)}</p>` : ''}
           <div class="ash-preset-chips">
-            <button type="button" class="chip" data-ash-preset="Kundengespräche & Preisverhandlungen auf Englisch verhandeln">💼 Kundengespräche verhandeln</button>
-            <button type="button" class="chip" data-ash-preset="Arztgespräche & medizinische Termine souverän auf Englisch meistern">🩺 Arztgespräche im Alltag</button>
-            <button type="button" class="chip" data-ash-preset="Englisch-Abitur Erörterung & mündliche Prüfung präzise argumentieren">🎓 Englisch-Abitur Argumentation (B2/C1)</button>
+            <button type="button" class="chip" data-ash-preset="Kundengespräche & Preisverhandlungen auf Englisch verhandeln">Kundengespräche verhandeln</button>
+            <button type="button" class="chip" data-ash-preset="Arztgespräche & medizinische Termine souverän auf Englisch meistern">Arztgespräche im Alltag</button>
+            <button type="button" class="chip" data-ash-preset="Englisch-Abitur Erörterung & mündliche Prüfung präzise argumentieren">Englisch-Abitur Argumentation (B2/C1)</button>
           </div>
           <div class="btn-row" style="margin-top:0.85rem;">
             <button type="button" class="btn btn-primary" id="ash-start-interview-btn">KI-Kontext-Interview starten →</button>
@@ -2018,7 +2018,7 @@ Rules:
         <div class="card panel ash-card ash-french-card">
           <div class="panel-header">
             <div>
-              <span class="badge ash-fr-badge">🇫🇷 Aktiver 90-Tage-Fokus gesperrt (9-Themen-Zyklus)</span>
+              <span class="badge ash-fr-badge">FR · Aktiver 90-Tage-Fokus gesperrt (9-Themen-Zyklus)</span>
               <h3>${escapeHtml(topic.title)}</h3>
               <p class="muted">${escapeHtml(topic.focusSummary)}</p>
             </div>
@@ -2029,7 +2029,7 @@ Rules:
           ${renderFrenchTopicSelectorGrid({ activeTopicId: currentAbi.id, showProgress: true })}
           <div class="ash-prompt-a-bar">
             <div>
-              <strong>🤖 Prompt A · Französisch-Abitur &amp; Grammatik-Generator</strong>
+              <strong>Französisch-Abitur &amp; Grammatik-Generator</strong>
               <p class="muted" style="margin:0.2rem 0 0;font-size:0.84rem;">
                 Generiert bis zu 10 weitere C1-Karten für <strong>${escapeHtml(
                   currentAbi.germanLabel
