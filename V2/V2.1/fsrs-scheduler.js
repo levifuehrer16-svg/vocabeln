@@ -12,7 +12,6 @@
 
 import {
   createEmptyCard,
-  forgetting_curve,
   fsrs,
   generatorParameters,
   Rating,
@@ -383,10 +382,11 @@ export function createSchedulerService(customConfig = null, customWeights = null
   function getRetrievability(card, now = new Date()) {
     if (!card || !card.stability || card.state === 'New') return 0;
     const nowUtc = toUtcDate(now);
-    const lastReview = card.last_review ? toUtcDate(card.last_review) : nowUtc;
-    const elapsedDays = Math.max(0, (nowUtc.getTime() - lastReview.getTime()) / MS_PER_DAY);
-    const params = generatorParameters(customWeights ? { w: customWeights } : {});
-    return forgetting_curve(params, elapsedDays, Number(card.stability));
+    const activeDeckId = card?.deck_id ?? 'default';
+    const retention = getDeckRetention(activeDeckId);
+    const scheduler = buildFsrsInstance(retention);
+    const fsrsCard = toFsrsCard(card, nowUtc);
+    return Number(scheduler.get_retrievability(fsrsCard, nowUtc, false)) || 0;
   }
 
   function getLibraryInfo() {
