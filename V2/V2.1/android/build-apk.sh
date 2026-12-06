@@ -87,8 +87,8 @@ echo "[3/7] Linking resources and bundling assets..."
   --java "${BUILD_DIR}/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 35 \
-  --version-code 4 \
-  --version-name "2.1.1" \
+  --version-code 5 \
+  --version-name "2.1.2" \
   -o "${BUILD_DIR}/unaligned.apk" \
   "${BUILD_DIR}/compiled_res/res.zip"
 

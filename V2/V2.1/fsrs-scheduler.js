@@ -16,7 +16,7 @@ import {
   generatorParameters,
   Rating,
   State,
-} from 'ts-fsrs';
+} from './vendor/ts-fsrs.js';
 
 export const VALID_WORD_TYPES = Object.freeze([
   'noun',
