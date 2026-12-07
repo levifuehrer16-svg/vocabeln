@@ -4,22 +4,33 @@
     android:layout_height="match_parent"
     android:padding="3dp">
 
-    <RelativeLayout
+    <FrameLayout
         android:id="@+id/streak_widget_root"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@drawable/widget_streak_bg_secured"
-        android:padding="6dp">
+        android:layout_height="match_parent">
 
-        <!-- Ruhiger Statuspunkt (7dp) oben rechts im Zustand Gesichert -->
         <ImageView
-            android:id="@+id/streak_status_dot"
-            android:layout_width="7dp"
-            android:layout_height="7dp"
-            android:layout_alignParentTop="true"
-            android:layout_alignParentEnd="true"
+            android:id="@+id/streak_widget_bg_image"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
             android:contentDescription="@null"
-            android:src="@drawable/widget_streak_dot" />
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_streak_bg_secured" />
+
+        <RelativeLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:padding="6dp">
+
+            <!-- Ruhiger Statuspunkt (7dp) oben rechts im Zustand Gesichert -->
+            <ImageView
+                android:id="@+id/streak_status_dot"
+                android:layout_width="7dp"
+                android:layout_height="7dp"
+                android:layout_alignParentTop="true"
+                android:layout_alignParentEnd="true"
+                android:contentDescription="@null"
+                android:src="@drawable/widget_streak_dot" />
 
         <!-- Zentrierte Streak-Zahl (Serif) + Untertitel / Monospace-Countdown -->
         <LinearLayout
@@ -81,7 +92,9 @@
             android:progressDrawable="@drawable/widget_streak_progress"
             android:visibility="gone" />
 
-    </RelativeLayout>
+        </RelativeLayout>
+
+    </FrameLayout>
 
 </FrameLayout>
 

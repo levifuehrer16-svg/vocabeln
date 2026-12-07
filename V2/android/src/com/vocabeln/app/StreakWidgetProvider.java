@@ -90,14 +90,26 @@ public class StreakWidgetProvider extends AppWidgetProvider {
         boolean isCompact1x1 = minW < 100 || minH < 100;
         boolean isUltraTiny = minW < 65 || minH < 65;
 
+        int widgetOpacity = prefs.getInt(VocabelnWidgetProvider.KEY_WIDGET_OPACITY, 72);
+        int whiteAlpha = prefs.getInt(VocabelnWidgetProvider.KEY_WIDGET_WHITE_ALPHA, 14);
+        int blackAlpha = prefs.getInt(VocabelnWidgetProvider.KEY_WIDGET_BLACK_ALPHA, 72);
+
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_streak);
         views.setTextViewText(R.id.streak_number, String.valueOf(streak));
         float numberSizeSp = isUltraTiny ? 22f : (isCompact1x1 ? 30f : 48f);
         views.setTextViewTextSize(R.id.streak_number, TypedValue.COMPLEX_UNIT_SP, numberSizeSp);
 
+        views.setImageViewBitmap(
+                R.id.streak_widget_bg_image,
+                VocabelnWidgetProvider.buildGlassBgBitmap(
+                        180, 180, 32f,
+                        widgetOpacity, whiteAlpha, blackAlpha,
+                        isEveningFomo, false
+                )
+        );
+
         if (isEveningFomo) {
             // Zustand Offen / Abend-FOMO (ab 18:00 Uhr) — ruhige Schiefer-Bernstein-Fläche
-            views.setInt(R.id.streak_widget_root, "setBackgroundResource", R.drawable.widget_streak_bg_fomo);
             views.setViewVisibility(R.id.streak_status_dot, View.GONE);
             views.setTextColor(R.id.streak_number, COLOR_NUMBER_FOMO);
 
@@ -125,7 +137,6 @@ public class StreakWidgetProvider extends AppWidgetProvider {
             }
         } else {
             // Zustand Gesichert (oder tagsüber vor 18:00 Uhr ohne Abend-FOMO) — ruhige Schiefer-Fläche
-            views.setInt(R.id.streak_widget_root, "setBackgroundResource", R.drawable.widget_streak_bg_secured);
             views.setViewVisibility(R.id.streak_status_dot, (isSecuredToday && !isUltraTiny) ? View.VISIBLE : View.GONE);
             views.setTextColor(R.id.streak_number, COLOR_NUMBER_SECURED);
 

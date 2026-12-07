@@ -601,6 +601,23 @@ public class MainActivity extends Activity {
             String today = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date());
             updateStreakWidget(streakDays, completedToday, completedToday ? today : "");
         }
+
+        @JavascriptInterface
+        public void updateWidgetAppearance(int widgetOpacity, int whiteAlpha, int blackAlpha, int iconVariant, int iconOpacity) {
+            try {
+                SharedPreferences prefs = getSharedPreferences(VocabelnWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
+                prefs.edit()
+                        .putInt(VocabelnWidgetProvider.KEY_WIDGET_OPACITY, Math.max(10, Math.min(100, widgetOpacity)))
+                        .putInt(VocabelnWidgetProvider.KEY_WIDGET_WHITE_ALPHA, Math.max(0, Math.min(100, whiteAlpha)))
+                        .putInt(VocabelnWidgetProvider.KEY_WIDGET_BLACK_ALPHA, Math.max(0, Math.min(100, blackAlpha)))
+                        .putInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, Math.max(1, Math.min(3, iconVariant)))
+                        .putInt(VocabelnWidgetProvider.KEY_ICON_OPACITY, Math.max(10, Math.min(100, iconOpacity)))
+                        .apply();
+                VocabelnWidgetProvider.updateAllWidgets(MainActivity.this);
+                StreakWidgetProvider.updateAllWidgets(MainActivity.this);
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     /**

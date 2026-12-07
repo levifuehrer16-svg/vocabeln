@@ -757,6 +757,73 @@
             </div>
           </div>
 
+          <div class="settings-section" id="settings-widget-glass-section">
+            <h3>Icon-Variante &amp; Widget-Glas (Live)</h3>
+            <p class="muted" style="margin:0 0 10px;">
+              Wähle deine Icon-Variante und regle Glas-Deckkraft, Gesamt-Transparenz sowie Weiß- &amp; Schwarz-Übergang direkt für beide Home-Screen-Widgets.
+            </p>
+
+            <div class="widget-icon-variant-grid" id="widget-icon-variant-group" role="radiogroup" aria-label="App-Icon Variante">
+              <button type="button" class="widget-icon-option active" data-icon-variant="1" aria-pressed="true">
+                <img src="assets/icon-variants/variant-1.jpg" alt="Icon Variante 1 — Klares Glas" loading="lazy" />
+                <span>Klares Glas</span>
+              </button>
+              <button type="button" class="widget-icon-option" data-icon-variant="2" aria-pressed="false">
+                <img src="assets/icon-variants/variant-2.jpg" alt="Icon Variante 2 — Milchglas" loading="lazy" />
+                <span>Milchglas</span>
+              </button>
+              <button type="button" class="widget-icon-option" data-icon-variant="3" aria-pressed="false">
+                <img src="assets/icon-variants/variant-3.jpg" alt="Icon Variante 3 — Kristallglas" loading="lazy" />
+                <span>Kristallglas</span>
+              </button>
+            </div>
+
+            <div class="widget-glass-sliders">
+              <label class="widget-glass-slider-row">
+                <span>Icon-Glas-Deckkraft</span>
+                <input type="range" id="setting-icon-glass-opacity" class="range-slider" min="10" max="100" step="1" value="88" />
+                <span class="mono-metric" id="setting-icon-glass-opacity-val">88%</span>
+              </label>
+              <label class="widget-glass-slider-row">
+                <span>Widget Gesamt-Deckkraft</span>
+                <input type="range" id="setting-widget-opacity" class="range-slider" min="10" max="100" step="1" value="72" />
+                <span class="mono-metric" id="setting-widget-opacity-val">72%</span>
+              </label>
+              <label class="widget-glass-slider-row">
+                <span>Weiß → Transparent</span>
+                <input type="range" id="setting-widget-white-alpha" class="range-slider" min="0" max="100" step="1" value="14" />
+                <span class="mono-metric" id="setting-widget-white-alpha-val">14%</span>
+              </label>
+              <label class="widget-glass-slider-row">
+                <span>Schwarz → Transparent</span>
+                <input type="range" id="setting-widget-black-alpha" class="range-slider" min="0" max="100" step="1" value="72" />
+                <span class="mono-metric" id="setting-widget-black-alpha-val">72%</span>
+              </label>
+            </div>
+
+            <div class="widget-glass-live-preview" id="widget-glass-live-preview" aria-label="Live-Vorschau für Icon und Widgets">
+              <div class="wgp-icon-tile">
+                <img id="preview-app-icon-img" src="assets/icon-variants/variant-1.jpg" alt="Gewähltes Icon" />
+              </div>
+              <div class="wgp-widget-large" id="preview-large-widget">
+                <div class="wgp-meta">Heute 12/20 · 7T</div>
+                <div class="wgp-word">coherent</div>
+                <div class="wgp-sub">kohärent · C2 → B1</div>
+              </div>
+              <div class="wgp-widget-streak" id="preview-streak-widget">
+                <span class="wgp-streak-num">7</span>
+                <span class="wgp-streak-lbl">TAGE</span>
+              </div>
+            </div>
+
+            <div class="daily-goal-meta-row" style="margin-top:8px;">
+              <span class="muted" style="font-size:12px;">Wird sofort auf beide Home-Screen-Widgets angewendet.</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="reset-widget-glass-btn">
+                Standard-Glas
+              </button>
+            </div>
+          </div>
+
           <div class="settings-section">
             <h3>FSRS-6 Algorithmus &amp; Personalisierung</h3>
             <div class="fsrs-opt-header">

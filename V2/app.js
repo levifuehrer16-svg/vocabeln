@@ -3161,7 +3161,101 @@ function openSettingsModal() {
     storageEl.textContent = `${cachedImgCount} Merkbild(er) im lokalen Cache · ${customMnemCount} eigene Eselsbrücke(n) · ${getAllVocab().length} Vokabeln aktiv`;
   }
   document.getElementById('fallback-test-output').classList.add('hidden');
+  renderWidgetGlassSettingsUi();
   document.getElementById('settings-modal').classList.remove('hidden');
+}
+
+const DEFAULT_WIDGET_APPEARANCE = {
+  iconVariant: 1,
+  iconOpacity: 88,
+  widgetOpacity: 72,
+  whiteAlpha: 14,
+  blackAlpha: 72,
+};
+
+function getWidgetAppearance() {
+  const raw = state.settings?.widgetAppearance || {};
+  const clampPct = (v, def) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : def;
+  };
+  const variantNum = Number(raw.iconVariant);
+  return {
+    iconVariant: [1, 2, 3].includes(variantNum) ? variantNum : 1,
+    iconOpacity: Math.max(10, clampPct(raw.iconOpacity, DEFAULT_WIDGET_APPEARANCE.iconOpacity)),
+    widgetOpacity: Math.max(10, clampPct(raw.widgetOpacity, DEFAULT_WIDGET_APPEARANCE.widgetOpacity)),
+    whiteAlpha: clampPct(raw.whiteAlpha, DEFAULT_WIDGET_APPEARANCE.whiteAlpha),
+    blackAlpha: clampPct(raw.blackAlpha, DEFAULT_WIDGET_APPEARANCE.blackAlpha),
+  };
+}
+
+function renderWidgetGlassSettingsUi() {
+  const cfg = getWidgetAppearance();
+  document.querySelectorAll('#widget-icon-variant-group .widget-icon-option').forEach((btn) => {
+    const isSelected = Number(btn.dataset.iconVariant) === cfg.iconVariant;
+    btn.classList.toggle('active', isSelected);
+    btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+  });
+
+  const bindVal = (sliderId, valId, pct) => {
+    const s = document.getElementById(sliderId);
+    const v = document.getElementById(valId);
+    if (s) s.value = String(pct);
+    if (v) v.textContent = `${pct}%`;
+  };
+  bindVal('setting-icon-glass-opacity', 'setting-icon-glass-opacity-val', cfg.iconOpacity);
+  bindVal('setting-widget-opacity', 'setting-widget-opacity-val', cfg.widgetOpacity);
+  bindVal('setting-widget-white-alpha', 'setting-widget-white-alpha-val', cfg.whiteAlpha);
+  bindVal('setting-widget-black-alpha', 'setting-widget-black-alpha-val', cfg.blackAlpha);
+
+  const iconImg = document.getElementById('preview-app-icon-img');
+  if (iconImg) {
+    const targetSrc = `assets/icon-variants/variant-${cfg.iconVariant}.jpg`;
+    if (iconImg.getAttribute('src') !== targetSrc) iconImg.setAttribute('src', targetSrc);
+    iconImg.style.opacity = String(cfg.iconOpacity / 100);
+  }
+
+  const master = cfg.widgetOpacity / 100;
+  const wTop = ((cfg.whiteAlpha / 100) * master).toFixed(3);
+  const bTop = ((cfg.blackAlpha / 100) * master).toFixed(3);
+  const bBot = ((cfg.blackAlpha / 100) * master * 0.65).toFixed(3);
+  const bg = `linear-gradient(180deg, rgba(255,255,255,${wTop}) 0%, rgba(255,255,255,0) 68%), linear-gradient(180deg, rgba(18,22,30,${bTop}) 0%, rgba(18,22,30,${bBot}) 100%)`;
+
+  const largePreview = document.getElementById('preview-large-widget');
+  const streakPreview = document.getElementById('preview-streak-widget');
+  if (largePreview) largePreview.style.background = bg;
+  if (streakPreview) streakPreview.style.background = bg;
+}
+
+function applyWidgetAppearanceChange(patch = {}, { pushAndroid = true } = {}) {
+  const current = getWidgetAppearance();
+  state.settings.widgetAppearance = {
+    ...current,
+    ...patch,
+  };
+  const next = getWidgetAppearance();
+  state.settings.widgetAppearance = next;
+  persistState();
+  renderWidgetGlassSettingsUi();
+
+  if (
+    pushAndroid &&
+    typeof window !== 'undefined' &&
+    window.AndroidWidget &&
+    typeof window.AndroidWidget.updateWidgetAppearance === 'function'
+  ) {
+    try {
+      window.AndroidWidget.updateWidgetAppearance(
+        next.widgetOpacity,
+        next.whiteAlpha,
+        next.blackAlpha,
+        next.iconVariant,
+        next.iconOpacity
+      );
+    } catch {
+      // ignore bridge errors in browser mode
+    }
+  }
 }
 
 function saveSettingsFromModal({ silent = false } = {}) {
@@ -4166,6 +4260,13 @@ function switchToTab(target) {
 
 if (typeof window !== 'undefined') {
   window.__openAppTab = (tabName) => {
+    if (tabName === 'widget-settings') {
+      openSettingsModal();
+      setTimeout(() => {
+        document.getElementById('settings-widget-glass-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+      return;
+    }
     const allowed = new Set([
       'today', 'learn', 'reader', 'podcast', 'abitur',
       'daily', 'daily-classic', 'daily-review', 'daily-ash', 'triage', 'folders', 'manager', 'loop', 'feed',
@@ -5223,6 +5324,29 @@ function wireStaticEvents() {
   document.getElementById('reset-daily-goal-optimum-btn')?.addEventListener('click', () => {
     applyDailyGoalChange(OPTIMAL_DAILY_GOAL, { rebuildDeck: true, silent: false });
     showToast('Tagesziel auf Optimum (20 Karten/Tag) zurückgesetzt');
+  });
+  document.querySelectorAll('#widget-icon-variant-group .widget-icon-option').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      applyWidgetAppearanceChange({ iconVariant: Number(btn.dataset.iconVariant) || 1 });
+    });
+  });
+  const bindGlassSlider = (id, key) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('input', (e) => {
+      applyWidgetAppearanceChange({ [key]: Number(e.target.value) }, { pushAndroid: false });
+    });
+    el.addEventListener('change', (e) => {
+      applyWidgetAppearanceChange({ [key]: Number(e.target.value) }, { pushAndroid: true });
+    });
+  };
+  bindGlassSlider('setting-icon-glass-opacity', 'iconOpacity');
+  bindGlassSlider('setting-widget-opacity', 'widgetOpacity');
+  bindGlassSlider('setting-widget-white-alpha', 'whiteAlpha');
+  bindGlassSlider('setting-widget-black-alpha', 'blackAlpha');
+  document.getElementById('reset-widget-glass-btn')?.addEventListener('click', () => {
+    applyWidgetAppearanceChange({ ...DEFAULT_WIDGET_APPEARANCE }, { pushAndroid: true });
+    showToast('Standard-Glas für Icon & Widgets wiederhergestellt');
   });
   document.getElementById('fsrs-opt-run-btn')?.addEventListener('click', async () => {
     const res = await fsrsOptimizerController.runOptimization({ force: true });

@@ -7,7 +7,13 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -27,6 +33,12 @@ public class VocabelnWidgetProvider extends AppWidgetProvider {
     public static final String KEY_PROGRESS = "progress";
     public static final String KEY_WORDS_JSON = "words_json";
     public static final String KEY_WORD_INDEX = "word_index";
+
+    public static final String KEY_WIDGET_OPACITY = "widget_opacity";
+    public static final String KEY_WIDGET_WHITE_ALPHA = "widget_white_alpha";
+    public static final String KEY_WIDGET_BLACK_ALPHA = "widget_black_alpha";
+    public static final String KEY_ICON_VARIANT = "icon_variant";
+    public static final String KEY_ICON_OPACITY = "icon_opacity";
 
     public static final String ACTION_NEXT_WORD = "com.vocabeln.app.WIDGET_NEXT_WORD";
     public static final String EXTRA_OPEN_TAB = "extra_open_tab";
@@ -129,6 +141,61 @@ public class VocabelnWidgetProvider extends AppWidgetProvider {
         );
     }
 
+    public static Bitmap buildGlassBgBitmap(
+            int widthPx,
+            int heightPx,
+            float cornerPx,
+            int widgetOpacityPct,
+            int whiteAlphaPct,
+            int blackAlphaPct,
+            boolean isFomo,
+            boolean withBorder
+    ) {
+        Bitmap bmp = Bitmap.createBitmap(Math.max(40, widthPx), Math.max(40, heightPx), Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bmp);
+        RectF rect = new RectF(0f, 0f, bmp.getWidth(), bmp.getHeight());
+        float master = Math.max(0.10f, Math.min(1.0f, widgetOpacityPct / 100f));
+        float wAlpha = Math.max(0f, Math.min(1f, (whiteAlphaPct / 100f) * master));
+        float bAlpha = Math.max(0f, Math.min(1f, (blackAlphaPct / 100f) * master));
+
+        int baseR = isFomo ? 122 : 22;
+        int baseG = isFomo ? 68 : 28;
+        int baseB = isFomo ? 30 : 38;
+
+        int bTopA = Math.round(bAlpha * 255f);
+        int bBotA = Math.round(bAlpha * 0.65f * 255f);
+        Paint darkPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        darkPaint.setShader(new LinearGradient(
+                0f, 0f, 0f, bmp.getHeight(),
+                Color.argb(bTopA, baseR, baseG, baseB),
+                Color.argb(bBotA, baseR, baseG, baseB),
+                Shader.TileMode.CLAMP
+        ));
+        canvas.drawRoundRect(rect, cornerPx, cornerPx, darkPaint);
+
+        if (wAlpha > 0.005f) {
+            int wTopA = Math.round(wAlpha * 255f);
+            Paint whitePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            whitePaint.setShader(new LinearGradient(
+                    0f, 0f, 0f, bmp.getHeight() * 0.72f,
+                    Color.argb(wTopA, 255, 255, 255),
+                    Color.argb(0, 255, 255, 255),
+                    Shader.TileMode.CLAMP
+            ));
+            canvas.drawRoundRect(rect, cornerPx, cornerPx, whitePaint);
+        }
+
+        if (withBorder) {
+            Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            strokePaint.setStyle(Paint.Style.STROKE);
+            strokePaint.setStrokeWidth(2f);
+            strokePaint.setColor(Color.argb(Math.round(70f * master), 255, 255, 255));
+            RectF strokeRect = new RectF(1f, 1f, bmp.getWidth() - 1f, bmp.getHeight() - 1f);
+            canvas.drawRoundRect(strokeRect, cornerPx, cornerPx, strokePaint);
+        }
+        return bmp;
+    }
+
     private static void updateSingleWidget(Context context, AppWidgetManager mgr, int appWidgetId) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         String word = prefs.getString(KEY_WORD, "Vocabeln V2");
@@ -136,7 +203,15 @@ public class VocabelnWidgetProvider extends AppWidgetProvider {
         String progress = prefs.getString(KEY_PROGRESS, "Heute 0/20 · 0T Serie");
         String wordsJson = prefs.getString(KEY_WORDS_JSON, "[]");
 
+        int widgetOpacity = prefs.getInt(KEY_WIDGET_OPACITY, 72);
+        int whiteAlpha = prefs.getInt(KEY_WIDGET_WHITE_ALPHA, 14);
+        int blackAlpha = prefs.getInt(KEY_WIDGET_BLACK_ALPHA, 72);
+
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_vocabeln);
+        views.setImageViewBitmap(
+                R.id.widget_bg_image,
+                buildGlassBgBitmap(320, 220, 32f, widgetOpacity, whiteAlpha, blackAlpha, false, true)
+        );
         views.setTextViewText(R.id.widget_word, word);
         views.setTextViewText(R.id.widget_translation, translation);
         views.setTextViewText(R.id.widget_progress, progress);
@@ -190,12 +265,14 @@ public class VocabelnWidgetProvider extends AppWidgetProvider {
         PendingIntent openPodcastPi = createLaunchTabIntent(context, 102, "podcast");
         PendingIntent openLoopBtnPi = createLaunchTabIntent(context, 104, "loop");
         PendingIntent openReviewBtnPi = createLaunchTabIntent(context, 105, "daily-review");
+        PendingIntent openGlassSettingsPi = createLaunchTabIntent(context, 106, "widget-settings");
 
         views.setOnClickPendingIntent(R.id.widget_root, openLoopRootPi);
         views.setOnClickPendingIntent(R.id.widget_open_loop_btn, openLoopBtnPi);
         views.setOnClickPendingIntent(R.id.widget_open_review_btn, openReviewBtnPi);
         views.setOnClickPendingIntent(R.id.widget_daily_list_container, openReviewBtnPi);
         views.setOnClickPendingIntent(R.id.widget_open_podcast_btn, openPodcastPi);
+        views.setOnClickPendingIntent(R.id.widget_open_glass_settings_btn, openGlassSettingsPi);
 
         // Next word cycle button on Home Screen
         Intent nextIntent = new Intent(context, VocabelnWidgetProvider.class);
