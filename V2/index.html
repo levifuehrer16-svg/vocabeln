@@ -819,14 +819,19 @@
                 <div class="wgp-word">coherent</div>
                 <div class="wgp-sub">kohärent · C2 → B1</div>
               </div>
-              <div class="wgp-widget-streak" id="preview-streak-widget">
+              <div class="wgp-widget-streak" id="preview-streak-widget" style="position:relative;">
+                <svg id="preview-streak-flame" viewBox="0 0 24 24" width="12" height="12" style="position:absolute;top:5px;right:5px;fill:#F59E0B;" aria-hidden="true">
+                  <path d="M13.5 2.2s.7 3.1-1.1 5.2c-1 1.2-2.2 1.8-2.2 1.8s.5-2-.8-3.5C7.3 7.7 5.5 10.5 5.5 13.6 5.5 17.7 8.4 21 12 21s6.5-3.3 6.5-7.4c0-4.3-2.7-8.7-5-11.4z" />
+                </svg>
                 <span class="wgp-streak-num">7</span>
                 <span class="wgp-streak-lbl">TAGE</span>
               </div>
             </div>
 
-            <div class="daily-goal-meta-row" style="margin-top:8px;">
-              <span class="muted" style="font-size:12px;">Wird sofort auf beide Home-Screen-Widgets angewendet.</span>
+            <div class="daily-goal-meta-row" style="margin-top:8px;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-secondary btn-sm" id="toggle-small-flame-swap-btn">
+                Flamme: Bernstein ↔ Schwarz
+              </button>
               <button type="button" class="btn btn-secondary btn-sm" id="reset-widget-glass-btn">
                 Standard-Glas
               </button>

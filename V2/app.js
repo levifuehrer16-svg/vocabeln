@@ -3162,7 +3162,7 @@ const DEFAULT_WIDGET_APPEARANCE = {
   iconVariant: 1,
   iconOpacity: 88,
   large: { opacity: 72, whiteAlpha: 14, blackAlpha: 72 },
-  small: { opacity: 72, whiteAlpha: 10, blackAlpha: 75 },
+  small: { opacity: 72, whiteAlpha: 10, blackAlpha: 75, flameSwap: false },
 };
 
 let activeWidgetGlassTarget = 'large';
@@ -3191,6 +3191,7 @@ function getWidgetAppearance() {
       opacity: clampPct(rawSmall.opacity, legacyOpacity),
       whiteAlpha: clampPct(rawSmall.whiteAlpha, DEFAULT_WIDGET_APPEARANCE.small.whiteAlpha),
       blackAlpha: clampPct(rawSmall.blackAlpha, legacyBlack),
+      flameSwap: Boolean(rawSmall.flameSwap),
     },
   };
 }
@@ -3244,6 +3245,17 @@ function renderWidgetGlassSettingsUi() {
   const streakPreview = document.getElementById('preview-streak-widget');
   if (largePreview) largePreview.style.background = buildPreviewGlassGradient(cfg.large);
   if (streakPreview) streakPreview.style.background = buildPreviewGlassGradient(cfg.small);
+
+  const flamePreview = document.getElementById('preview-streak-flame');
+  if (flamePreview) {
+    flamePreview.style.fill = cfg.small.flameSwap ? '#111111' : '#F59E0B';
+  }
+  const swapBtn = document.getElementById('toggle-small-flame-swap-btn');
+  if (swapBtn) {
+    swapBtn.textContent = cfg.small.flameSwap
+      ? 'Flamme getauscht: Schwarz ↔ Bernstein'
+      : 'Flamme: Bernstein ↔ Schwarz';
+  }
 }
 
 function applyWidgetAppearanceChange(patch = {}, { pushAndroid = true, target = null } = {}) {
@@ -3258,6 +3270,7 @@ function applyWidgetAppearanceChange(patch = {}, { pushAndroid = true, target = 
   if (patch.opacity !== undefined) next[tgt].opacity = patch.opacity;
   if (patch.whiteAlpha !== undefined) next[tgt].whiteAlpha = patch.whiteAlpha;
   if (patch.blackAlpha !== undefined) next[tgt].blackAlpha = patch.blackAlpha;
+  if (patch.flameSwap !== undefined) next.small.flameSwap = Boolean(patch.flameSwap);
   if (patch.large) next.large = { ...next.large, ...patch.large };
   if (patch.small) next.small = { ...next.small, ...patch.small };
 
@@ -3288,6 +3301,12 @@ function applyWidgetAppearanceChange(patch = {}, { pushAndroid = true, target = 
           normalized.iconVariant,
           normalized.iconOpacity
         );
+      }
+      if (patch.iconVariant !== undefined && typeof window.AndroidWidget.setAppIconVariant === 'function') {
+        window.AndroidWidget.setAppIconVariant(normalized.iconVariant);
+      }
+      if (typeof window.AndroidWidget.setSmallWidgetFlameSwap === 'function') {
+        window.AndroidWidget.setSmallWidgetFlameSwap(Boolean(normalized.small.flameSwap));
       }
     } catch {
       // ignore bridge errors in browser mode
@@ -5364,8 +5383,15 @@ function wireStaticEvents() {
   });
   document.querySelectorAll('#widget-icon-variant-group .widget-icon-option').forEach((btn) => {
     btn.addEventListener('click', () => {
-      applyWidgetAppearanceChange({ iconVariant: Number(btn.dataset.iconVariant) || 1 });
+      const v = Number(btn.dataset.iconVariant) || 1;
+      applyWidgetAppearanceChange({ iconVariant: v });
+      showToast(`App-Icon Variante ${v} aktiviert`);
     });
+  });
+  document.getElementById('toggle-small-flame-swap-btn')?.addEventListener('click', () => {
+    const cur = getWidgetAppearance();
+    applyWidgetAppearanceChange({ flameSwap: !cur.small.flameSwap }, { pushAndroid: true, target: 'small' });
+    showToast(cur.small.flameSwap ? 'Flamme: Bernstein aktiv / Schwarz aus' : 'Flamme getauscht: Schwarz aktiv / Bernstein aus');
   });
   document.querySelectorAll('#widget-glass-target-tabs .widget-target-tab').forEach((btn) => {
     btn.addEventListener('click', () => {

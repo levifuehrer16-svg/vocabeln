@@ -43,6 +43,7 @@ public class VocabelnWidgetProvider extends AppWidgetProvider {
     public static final String KEY_SMALL_OPACITY = "small_widget_opacity";
     public static final String KEY_SMALL_WHITE_ALPHA = "small_widget_white_alpha";
     public static final String KEY_SMALL_BLACK_ALPHA = "small_widget_black_alpha";
+    public static final String KEY_SMALL_FLAME_SWAP = "small_widget_flame_swap";
     public static final String KEY_ICON_VARIANT = "icon_variant";
     public static final String KEY_ICON_OPACITY = "icon_opacity";
 

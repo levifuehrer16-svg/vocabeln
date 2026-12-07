@@ -637,9 +637,28 @@ public class MainActivity extends Activity {
                         .apply();
                 VocabelnWidgetProvider.updateAllWidgets(MainActivity.this);
                 StreakWidgetProvider.updateAllWidgets(MainActivity.this);
-                if (clampedVariant != prevVariant) {
-                    applyLauncherIconVariant(clampedVariant);
-                }
+                applyLauncherIconVariant(clampedVariant);
+            } catch (Exception ignored) {
+            }
+        }
+
+        @JavascriptInterface
+        public void setAppIconVariant(int iconVariant) {
+            try {
+                int clampedVariant = Math.max(1, Math.min(3, iconVariant));
+                SharedPreferences prefs = getSharedPreferences(VocabelnWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
+                prefs.edit().putInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, clampedVariant).apply();
+                applyLauncherIconVariant(clampedVariant);
+            } catch (Exception ignored) {
+            }
+        }
+
+        @JavascriptInterface
+        public void setSmallWidgetFlameSwap(boolean swapped) {
+            try {
+                SharedPreferences prefs = getSharedPreferences(VocabelnWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
+                prefs.edit().putBoolean(VocabelnWidgetProvider.KEY_SMALL_FLAME_SWAP, swapped).apply();
+                StreakWidgetProvider.updateAllWidgets(MainActivity.this);
             } catch (Exception ignored) {
             }
         }
