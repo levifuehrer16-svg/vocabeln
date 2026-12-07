@@ -989,8 +989,22 @@ function rateDailyCard(wordId, rating, sourceMode = null) {
     deck.sessionStats[rating] = (deck.sessionStats[rating] || 0) + 1;
   }
 
+  const prevStatus = prev.status || 'new';
+  const prevTimesSeen = Number(prev.timesSeen || 0);
+  const isFirstLearningContact = prevStatus === 'new' && prevTimesSeen === 0;
+
   ui.cardShownForId = null;
   ui.cardShownAtMs = 0;
+  if (isFirstLearningContact && vocab && typeof recordLearnedWordOnCalendar === 'function') {
+    recordLearnedWordOnCalendar({
+      id: vocab.id,
+      word: vocab.word,
+      translation: vocab.translation,
+      language: vocab.language === 'fr' ? 'fr' : 'en',
+      source: 'new_daily',
+      dateKey: getTodayKey(),
+    });
+  }
   bumpStreak();
   if (typeof fsrsOptimizerController !== 'undefined') {
     fsrsOptimizerController.notifyReviewRecorded();
@@ -1760,6 +1774,7 @@ function renderDailyStage() {
     : '';
 
   const effLevel = getEffectiveLevel(vocab);
+  const isDueReviewCard = prevProg?.status === 'learning' || Number(prevProg?.timesSeen || 0) > 0;
 
   stage.innerHTML = `
     <div class="flip-scene">
@@ -1776,6 +1791,9 @@ function renderDailyStage() {
                     )} → B1</span>`
                   : ''
               }
+              <span class="muted" style="font-size:0.78rem;font-weight:600;letter-spacing:0.01em;">${
+                isDueReviewCard ? 'Wiederholung' : 'Neu'
+              }</span>
               <span class="badge-pos" title="Ordner-Pfad">${escapeHtml(
                 getFolderById(getAllFolders(), vocab.folderId)?.name || 'Root'
               )}</span>

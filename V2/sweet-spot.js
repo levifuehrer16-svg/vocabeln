@@ -350,6 +350,7 @@ export function selectSweetSpotDailyPackage({
   const orderedDueOther = sortDue(dueOther);
   const shuffledNewCore = shuffle(newSweetSpot);
   const shuffledUpgrades = shuffle(newCognateUpgrades);
+  const shuffledNewOther = shuffle(newOther);
 
   // Interleave upgraded C1/C2 cognates naturally among new sweet-spot cards (~1 upgrade per 3 cards when available)
   const blendedNewSweetSpot = [];
@@ -361,18 +362,27 @@ export function selectSweetSpotDailyPackage({
     if (ui < shuffledUpgrades.length) blendedNewSweetSpot.push(shuffledUpgrades[ui++]);
   }
 
+  // Festes Tageskontingent neuer Karten:
+  // ~5 anspruchsvolle Lernwörter (B2 / nicht-ableitbare C1/C2) + bis zu 3 leichtere / deutsch-ableitbare Wörter (A2–B1 + C1/C2-Kognaten)
+  const NEW_CHALLENGING_QUOTA = 5;
+  const NEW_LIGHT_QUOTA = 3;
+  const pickedNewLight = blendedNewSweetSpot.slice(0, NEW_LIGHT_QUOTA);
+  const pickedNewChallenging = shuffledNewOther.slice(0, NEW_CHALLENGING_QUOTA);
+  const curatedNewCards = [...pickedNewLight, ...pickedNewChallenging];
+
   const orderedList = prioritizeLearning
     ? [
         ...orderedDueSweetSpot,
         ...orderedDueOther,
-        ...blendedNewSweetSpot,
+        ...curatedNewCards,
         ...shuffle(learningNonDueSweetSpot),
         ...shuffle(learningNonDueOther),
-        ...shuffle(newOther),
       ]
     : [
-        ...shuffle([...orderedDueSweetSpot, ...blendedNewSweetSpot, ...shuffle(learningNonDueSweetSpot)]),
-        ...shuffle([...orderedDueOther, ...learningNonDueOther, ...newOther]),
+        ...orderedDueSweetSpot,
+        ...orderedDueOther,
+        ...curatedNewCards,
+        ...shuffle([...learningNonDueSweetSpot, ...learningNonDueOther]),
       ];
 
   const picked = [];
@@ -397,6 +407,9 @@ export function selectSweetSpotDailyPackage({
       ).length,
       newSweetSpotCount: picked.filter(
         (e) => (e.progress?.status || 'new') !== 'learning' && e.eff.isSweetSpot
+      ).length,
+      newChallengingCount: picked.filter(
+        (e) => (e.progress?.status || 'new') !== 'learning' && !e.eff.isSweetSpot
       ).length,
       cognateUpgradeCount: picked.filter((e) => e.eff.isCognateUpgrade).length,
     },

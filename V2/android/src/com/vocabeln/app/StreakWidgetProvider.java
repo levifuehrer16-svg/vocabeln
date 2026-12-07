@@ -92,11 +92,11 @@ public class StreakWidgetProvider extends AppWidgetProvider {
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_streak);
         views.setTextViewText(R.id.streak_number, String.valueOf(streak));
-        float numberSizeSp = isUltraTiny ? 26f : (isCompact1x1 ? 34f : 54f);
+        float numberSizeSp = isUltraTiny ? 22f : (isCompact1x1 ? 30f : 48f);
         views.setTextViewTextSize(R.id.streak_number, TypedValue.COMPLEX_UNIT_SP, numberSizeSp);
 
         if (isEveningFomo) {
-            // Zustand Offen / Abend-FOMO (ab 18:00 Uhr) — Liquid-Glass Bernstein
+            // Zustand Offen / Abend-FOMO (ab 18:00 Uhr) — ruhige Schiefer-Bernstein-Fläche
             views.setInt(R.id.streak_widget_root, "setBackgroundResource", R.drawable.widget_streak_bg_fomo);
             views.setViewVisibility(R.id.streak_status_dot, View.GONE);
             views.setTextColor(R.id.streak_number, COLOR_NUMBER_FOMO);
@@ -112,17 +112,21 @@ public class StreakWidgetProvider extends AppWidgetProvider {
 
                 views.setViewVisibility(R.id.streak_countdown, View.VISIBLE);
                 views.setTextViewText(R.id.streak_countdown, countdown);
-                views.setTextViewTextSize(R.id.streak_countdown, TypedValue.COMPLEX_UNIT_SP, isCompact1x1 ? 10f : 13f);
+                views.setTextViewTextSize(R.id.streak_countdown, TypedValue.COMPLEX_UNIT_SP, isCompact1x1 ? 10f : 12f);
                 views.setTextColor(R.id.streak_countdown, COLOR_COUNTDOWN_FOMO);
             }
 
-            int elapsedEveningMinutes = Math.max(0, Math.min(360, (hour - 18) * 60 + minute));
-            views.setViewVisibility(R.id.streak_fomo_progress, View.VISIBLE);
-            views.setProgressBar(R.id.streak_fomo_progress, 360, elapsedEveningMinutes, false);
+            if (isUltraTiny) {
+                views.setViewVisibility(R.id.streak_fomo_progress, View.GONE);
+            } else {
+                int elapsedEveningMinutes = Math.max(0, Math.min(360, (hour - 18) * 60 + minute));
+                views.setViewVisibility(R.id.streak_fomo_progress, View.VISIBLE);
+                views.setProgressBar(R.id.streak_fomo_progress, 360, elapsedEveningMinutes, false);
+            }
         } else {
-            // Zustand Gesichert (oder tagsüber vor 18:00 Uhr ohne Abend-FOMO) — Liquid-Glass Obsidian
+            // Zustand Gesichert (oder tagsüber vor 18:00 Uhr ohne Abend-FOMO) — ruhige Schiefer-Fläche
             views.setInt(R.id.streak_widget_root, "setBackgroundResource", R.drawable.widget_streak_bg_secured);
-            views.setViewVisibility(R.id.streak_status_dot, isSecuredToday ? View.VISIBLE : View.GONE);
+            views.setViewVisibility(R.id.streak_status_dot, (isSecuredToday && !isUltraTiny) ? View.VISIBLE : View.GONE);
             views.setTextColor(R.id.streak_number, COLOR_NUMBER_SECURED);
 
             if (isCompact1x1) {

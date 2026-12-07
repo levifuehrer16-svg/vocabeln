@@ -7,6 +7,7 @@ import {
   getEffectiveLevel,
   selectSweetSpotDailyPackage,
 } from '../sweet-spot.js';
+import { buildNewOnlyCalendarMap } from '../vocab-calendar.js';
 
 const vocabJson = JSON.parse(
   fs.readFileSync(new URL('../data/vocab.json', import.meta.url), 'utf8')
@@ -107,3 +108,80 @@ test('Tagespaket-Sortierung: Fällige Sweet-Spot-Karten zuerst, dann weitere Fä
   assert.equal(pkg.stats.dueOtherCount, 1);
   assert.equal(pkg.stats.cognateUpgradeCount, 2);
 });
+
+test('Festes Tageskontingent neuer Karten (~5 anspruchsvoll + max. 3 leicht/ableitbar) nach fälligen Wiederholungen', () => {
+  const today = '2026-12-07';
+  const candidates = [
+    { id: 'due_1', word: 'prepare', translation: 'vorbereiten', level: 'B1' },
+    { id: 'due_2', word: 'scrutiny', translation: 'genaue Prüfung', level: 'C1' },
+    // 6 light / cognate new words
+    { id: 'light_1', word: 'achieve', translation: 'erreichen', level: 'B1' },
+    { id: 'light_2', word: 'decide', translation: 'entscheiden', level: 'A2' },
+    { id: 'light_3', word: 'pragmatic', translation: 'pragmatisch', level: 'C1' },
+    { id: 'light_4', word: 'coherent', translation: 'kohärent', level: 'C2' },
+    { id: 'light_5', word: 'simple', translation: 'einfach', level: 'A2' },
+    // 8 challenging new words (B2 / non-cognate C1/C2)
+    { id: 'hard_1', word: 'ubiquitous', translation: 'allgegenwärtig', level: 'C1' },
+    { id: 'hard_2', word: 'alleviate', translation: 'lindern', level: 'C1' },
+    { id: 'hard_3', word: 'arbitrary', translation: 'willkürlich', level: 'C1' },
+    { id: 'hard_4', word: 'abolish', translation: 'abschaffen', level: 'B2' },
+    { id: 'hard_5', word: 'sustainable', translation: 'nachhaltig', level: 'B2' },
+    { id: 'hard_6', word: 'ephemeral', translation: 'flüchtig', level: 'C2' },
+    { id: 'hard_7', word: 'mitigate', translation: 'abmildern', level: 'C1' },
+  ];
+
+  const progress = {
+    due_1: { status: 'learning', nextDueAt: '2026-12-07', fsrs: { due: '2026-12-07T08:00:00.000Z' } },
+    due_2: { status: 'learning', nextDueAt: '2026-12-06', fsrs: { due: '2026-12-06T08:00:00.000Z' } },
+  };
+
+  const pkg = selectSweetSpotDailyPackage({
+    candidates,
+    progress,
+    dailyGoal: 20,
+    todayKey: today,
+    nowMs: Date.parse('2026-12-07T12:00:00.000Z'),
+    shuffleFn: (arr) => [...arr],
+  });
+
+  // Due reviews first
+  assert.deepEqual(pkg.ids.slice(0, 2), ['due_1', 'due_2']);
+  // Fixed new quota: max 3 light/cognate + max 5 challenging = 8 new cards (total 10)
+  assert.equal(pkg.stats.newSweetSpotCount, 3);
+  assert.equal(pkg.stats.newChallengingCount, 5);
+  assert.equal(pkg.ids.length, 10);
+});
+
+test('Kalender zeigt strikt nur neue Vokabeln an, niemals FSRS-Wiederholungen', () => {
+  const log = {
+    '2026-12-07': [
+      { id: 'new_1', word: 'scrutiny', translation: 'Prüfung', language: 'en', source: 'new_daily' },
+      { id: 'rep_1', word: 'prepare', translation: 'vorbereiten', language: 'en', source: 'learning' },
+    ],
+  };
+  const progress = {
+    rep_2: {
+      status: 'learning',
+      lastReviewed: '2026-12-07T10:00:00.000Z',
+      reviewLog: [
+        { at: '2026-12-01T09:00:00.000Z', rating: 3 },
+        { at: '2026-12-07T10:00:00.000Z', rating: 3 },
+      ],
+    },
+  };
+  const lookup = new Map([
+    ['rep_2', { id: 'rep_2', word: 'coherent', translation: 'kohärent', language: 'en' }],
+  ]);
+
+  const map = buildNewOnlyCalendarMap(log, progress, lookup);
+  assert.deepEqual(
+    (map['2026-12-07'] || []).map((x) => x.id),
+    ['new_1']
+  );
+  // First-ever learning contact for rep_2 stays on 2026-12-01, NOT 2026-12-07
+  assert.deepEqual(
+    (map['2026-12-01'] || []).map((x) => x.id),
+    ['rep_2']
+  );
+});
+

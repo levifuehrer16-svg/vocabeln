@@ -1,76 +1,87 @@
 <?xml version="1.0" encoding="utf-8"?>
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/streak_widget_root"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_streak_bg_secured"
-    android:padding="8dp">
+    android:padding="3dp">
 
-    <!-- Ruhiger Statuspunkt (8dp) oben rechts im Zustand Gesichert -->
-    <ImageView
-        android:id="@+id/streak_status_dot"
-        android:layout_width="8dp"
-        android:layout_height="8dp"
-        android:layout_alignParentTop="true"
-        android:layout_alignParentEnd="true"
-        android:contentDescription="@null"
-        android:src="@drawable/widget_streak_dot" />
-
-    <!-- Zentrierte Streak-Zahl (Serif) + Untertitel / Monospace-Countdown -->
-    <LinearLayout
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_centerInParent="true"
-        android:gravity="center"
-        android:orientation="vertical">
-
-        <TextView
-            android:id="@+id/streak_number"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="serif"
-            android:gravity="center"
-            android:includeFontPadding="false"
-            android:text="0"
-            android:textColor="#F7F5F0"
-            android:textSize="54sp" />
-
-        <TextView
-            android:id="@+id/streak_subtitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:fontFamily="sans-serif"
-            android:gravity="center"
-            android:letterSpacing="0.16"
-            android:text="TAGE"
-            android:textColor="#C4C7CE"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/streak_countdown"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:fontFamily="monospace"
-            android:text="2h 15m"
-            android:textColor="#FFE6C4"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
-    </LinearLayout>
-
-    <!-- Schmale Fortschrittsleiste am unteren Rand im Zustand Offen / Abend-FOMO -->
-    <ProgressBar
-        android:id="@+id/streak_fomo_progress"
-        style="?android:attr/progressBarStyleHorizontal"
+    <RelativeLayout
+        android:id="@+id/streak_widget_root"
         android:layout_width="match_parent"
-        android:layout_height="3dp"
-        android:layout_alignParentBottom="true"
-        android:max="360"
-        android:progress="225"
-        android:progressDrawable="@drawable/widget_streak_progress"
-        android:visibility="gone" />
+        android:layout_height="match_parent"
+        android:background="@drawable/widget_streak_bg_secured"
+        android:padding="6dp">
 
-</RelativeLayout>
+        <!-- Ruhiger Statuspunkt (7dp) oben rechts im Zustand Gesichert -->
+        <ImageView
+            android:id="@+id/streak_status_dot"
+            android:layout_width="7dp"
+            android:layout_height="7dp"
+            android:layout_alignParentTop="true"
+            android:layout_alignParentEnd="true"
+            android:contentDescription="@null"
+            android:src="@drawable/widget_streak_dot" />
+
+        <!-- Zentrierte Streak-Zahl (Serif) + Untertitel / Monospace-Countdown -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerInParent="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/streak_number"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="serif"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="0"
+                android:textColor="#F7F5F0"
+                android:textSize="48sp" />
+
+            <TextView
+                android:id="@+id/streak_subtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:fontFamily="sans-serif"
+                android:gravity="center"
+                android:letterSpacing="0.16"
+                android:maxLines="1"
+                android:text="TAGE"
+                android:textColor="#C4C7CE"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/streak_countdown"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:fontFamily="monospace"
+                android:maxLines="1"
+                android:text="2h 15m"
+                android:textColor="#FFE6C4"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Schmale Fortschrittsleiste am unteren Rand im Zustand Offen / Abend-FOMO -->
+        <ProgressBar
+            android:id="@+id/streak_fomo_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_alignParentBottom="true"
+            android:max="360"
+            android:progress="225"
+            android:progressDrawable="@drawable/widget_streak_progress"
+            android:visibility="gone" />
+
+    </RelativeLayout>
+
+</FrameLayout>
+

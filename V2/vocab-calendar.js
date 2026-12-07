@@ -144,7 +144,9 @@ export function buildTwentyCardDailySet({
   const topPos = Object.entries(hardPatterns.posCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
   const topLevel = Object.entries(hardPatterns.levelCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || 'B1';
 
-  const newCandidates = [];
+  const newLightCandidates = [];
+  const newChallengingCandidates = [];
+  const extraLearningCandidates = [];
   for (const w of combined) {
     if (!w?.id || pickedIds.has(w.id)) continue;
     const p = progressMap[w.id];
@@ -157,18 +159,43 @@ export function buildTwentyCardDailySet({
     if (topPos && w.pos === topPos) score += 18;
     if (eff.effectiveLevel === 'B1' || eff.effectiveLevel === 'A2') score += 16;
     if (w.language === 'fr') score += 10;
-    newCandidates.push({
-      item: w,
-      eff,
-      score,
-      bucket: (p?.timesAgain || 0) > 0 ? 'hard_pattern' : 'new_pattern',
-    });
+
+    if (p?.status === 'learning') {
+      extraLearningCandidates.push({
+        item: w,
+        eff,
+        score,
+        bucket: (p?.timesAgain || 0) > 0 ? 'hard_pattern' : 'review',
+      });
+    } else if (eff.isSweetSpot) {
+      newLightCandidates.push({
+        item: w,
+        eff,
+        score,
+        bucket: 'new_pattern',
+      });
+    } else {
+      newChallengingCandidates.push({
+        item: w,
+        eff,
+        score,
+        bucket: 'new_pattern',
+      });
+    }
   }
 
-  newCandidates.sort((a, b) => b.score - a.score);
+  newLightCandidates.sort((a, b) => b.score - a.score);
+  newChallengingCandidates.sort((a, b) => b.score - a.score);
+  extraLearningCandidates.sort((a, b) => b.score - a.score);
+
   const remainingSlots = Math.max(0, goal - pickedReviews.length);
-  const pickedNew = newCandidates.slice(0, remainingSlots);
-  const deck = [...pickedReviews, ...pickedNew].slice(0, goal);
+  const pickedNew = [
+    ...newLightCandidates.slice(0, 3),
+    ...newChallengingCandidates.slice(0, 5),
+  ].slice(0, remainingSlots);
+  const leftForExtra = Math.max(0, remainingSlots - pickedNew.length);
+  const pickedExtra = extraLearningCandidates.slice(0, leftForExtra);
+  const deck = [...pickedReviews, ...pickedNew, ...pickedExtra].slice(0, goal);
 
   const posPluralMap = {
     Verb: 'Verben',
@@ -205,6 +232,43 @@ export function formatGermanDate(isoKey) {
   }).format(d);
 }
 
+export function buildNewOnlyCalendarMap(log = {}, progress = {}, lookup = new Map()) {
+  const merged = {};
+  const seenIds = new Set();
+
+  for (const [k, arr] of Object.entries(log || {})) {
+    if (!Array.isArray(arr)) continue;
+    const onlyNew = arr.filter((entry) => entry && entry.id && entry.source !== 'learning' && entry.source !== 'review');
+    if (onlyNew.length > 0) {
+      merged[k] = [...onlyNew];
+      for (const entry of onlyNew) seenIds.add(entry.id);
+    }
+  }
+
+  // Fallback nur für den allerersten Lernkontakt (reviewLog[0]), niemals für spätere FSRS-Wiederholungen
+  for (const [id, entry] of Object.entries(progress || {})) {
+    if (seenIds.has(id)) continue;
+    const firstLog = Array.isArray(entry?.reviewLog) && entry.reviewLog.length > 0 ? entry.reviewLog[0] : null;
+    const firstAt = firstLog?.at || firstLog?.timestamp || null;
+    if (!firstAt) continue;
+    const dateKey = String(firstAt).slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) continue;
+    const w = lookup.get(id);
+    if (!w) continue;
+    if (!merged[dateKey]) merged[dateKey] = [];
+    merged[dateKey].push({
+      id,
+      word: w.word,
+      translation: w.translation,
+      language: w.language === 'fr' ? 'fr' : 'en',
+      source: 'new_daily',
+    });
+    seenIds.add(id);
+  }
+
+  return merged;
+}
+
 export function createVocabCalendarController({
   getAllVocab,
   getFrenchVocab,
@@ -220,34 +284,12 @@ export function createVocabCalendarController({
 
   function getMergedCalendarMap() {
     const log = loadCalendarLog();
-    const merged = {};
-    for (const [k, arr] of Object.entries(log)) {
-      merged[k] = [...arr];
-    }
-    // Also backfill from state.progress lastReviewed timestamps so existing progress appears immediately!
     const progress = getUserProgress?.() || {};
     const lookup = new Map();
     for (const w of [...(getAllVocab?.() || []), ...(getFrenchVocab?.() || []), ...(getBookCards?.() || [])]) {
       if (w?.id) lookup.set(w.id, w);
     }
-    for (const [id, entry] of Object.entries(progress)) {
-      if (!entry?.lastReviewed) continue;
-      const dateKey = String(entry.lastReviewed).slice(0, 10);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) continue;
-      const w = lookup.get(id);
-      if (!w) continue;
-      if (!merged[dateKey]) merged[dateKey] = [];
-      if (!merged[dateKey].some((x) => x.id === id)) {
-        merged[dateKey].push({
-          id,
-          word: w.word,
-          translation: w.translation,
-          language: w.language === 'fr' ? 'fr' : 'en',
-          source: entry.status || 'study',
-        });
-      }
-    }
-    return merged;
+    return buildNewOnlyCalendarMap(log, progress, lookup);
   }
 
   function render(container) {
