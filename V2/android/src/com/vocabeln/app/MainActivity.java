@@ -4,6 +4,7 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ClipData;
+import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -618,7 +619,9 @@ public class MainActivity extends Activity {
                 int iconVariant, int iconOpacity
         ) {
             try {
+                int clampedVariant = Math.max(1, Math.min(3, iconVariant));
                 SharedPreferences prefs = getSharedPreferences(VocabelnWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
+                int prevVariant = prefs.getInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, 1);
                 prefs.edit()
                         .putInt(VocabelnWidgetProvider.KEY_WIDGET_OPACITY, Math.max(0, Math.min(100, largeOpacity)))
                         .putInt(VocabelnWidgetProvider.KEY_WIDGET_WHITE_ALPHA, Math.max(0, Math.min(100, largeWhite)))
@@ -629,13 +632,39 @@ public class MainActivity extends Activity {
                         .putInt(VocabelnWidgetProvider.KEY_SMALL_OPACITY, Math.max(0, Math.min(100, smallOpacity)))
                         .putInt(VocabelnWidgetProvider.KEY_SMALL_WHITE_ALPHA, Math.max(0, Math.min(100, smallWhite)))
                         .putInt(VocabelnWidgetProvider.KEY_SMALL_BLACK_ALPHA, Math.max(0, Math.min(100, smallBlack)))
-                        .putInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, Math.max(1, Math.min(3, iconVariant)))
+                        .putInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, clampedVariant)
                         .putInt(VocabelnWidgetProvider.KEY_ICON_OPACITY, Math.max(0, Math.min(100, iconOpacity)))
                         .apply();
                 VocabelnWidgetProvider.updateAllWidgets(MainActivity.this);
                 StreakWidgetProvider.updateAllWidgets(MainActivity.this);
+                if (clampedVariant != prevVariant) {
+                    applyLauncherIconVariant(clampedVariant);
+                }
             } catch (Exception ignored) {
             }
+        }
+    }
+
+    private void applyLauncherIconVariant(int variant) {
+        try {
+            PackageManager pm = getPackageManager();
+            String pkg = getPackageName();
+            String[] aliases = new String[]{
+                    pkg + ".LauncherAlias1",
+                    pkg + ".LauncherAlias2",
+                    pkg + ".LauncherAlias3"
+            };
+            int targetIdx = Math.max(0, Math.min(2, variant - 1));
+            for (int i = 0; i < aliases.length; i++) {
+                ComponentName cn = new ComponentName(pkg, aliases[i]);
+                int desired = (i == targetIdx)
+                        ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                        : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+                if (pm.getComponentEnabledSetting(cn) != desired) {
+                    pm.setComponentEnabledSetting(cn, desired, PackageManager.DONT_KILL_APP);
+                }
+            }
+        } catch (Exception ignored) {
         }
     }
 

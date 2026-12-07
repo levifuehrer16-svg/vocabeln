@@ -3197,10 +3197,13 @@ function getWidgetAppearance() {
 
 function buildPreviewGlassGradient(cfg) {
   const master = cfg.opacity / 100;
-  const wTop = ((cfg.whiteAlpha / 100) * master).toFixed(3);
-  const bTop = ((cfg.blackAlpha / 100) * master).toFixed(3);
-  const bBot = ((cfg.blackAlpha / 100) * master * 0.72).toFixed(3);
-  return `linear-gradient(180deg, rgba(255,255,255,${wTop}) 0%, rgba(255,255,255,0) 68%), linear-gradient(180deg, rgba(20,24,32,${bTop}) 0%, rgba(20,24,32,${bBot}) 100%)`;
+  const wAlpha = (cfg.whiteAlpha / 100) * master;
+  const bAlpha = (cfg.blackAlpha / 100) * master;
+  const wTop = wAlpha.toFixed(3);
+  const wBot = (wAlpha * (wAlpha >= 0.5 ? (wAlpha - 0.5) * 2 : 0)).toFixed(3);
+  const bTop = bAlpha.toFixed(3);
+  const bBot = (bAlpha * (0.72 + 0.28 * bAlpha)).toFixed(3);
+  return `linear-gradient(180deg, rgba(255,255,255,${wTop}) 0%, rgba(255,255,255,${wBot}) 100%), linear-gradient(180deg, rgba(20,24,32,${bTop}) 0%, rgba(20,24,32,${bBot}) 100%)`;
 }
 
 function renderWidgetGlassSettingsUi() {

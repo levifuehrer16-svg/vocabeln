@@ -169,23 +169,28 @@ public class VocabelnWidgetProvider extends AppWidgetProvider {
         int baseB = isFomo ? 30 : 38;
 
         int bTopA = Math.round(bAlpha * 255f);
-        int bBotA = Math.round(bAlpha * 0.72f * 255f);
-        Paint darkPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        darkPaint.setShader(new LinearGradient(
-                0f, 0f, 0f, bmp.getHeight(),
-                Color.argb(bTopA, baseR, baseG, baseB),
-                Color.argb(bBotA, baseR, baseG, baseB),
-                Shader.TileMode.CLAMP
-        ));
-        canvas.drawRoundRect(rect, cornerPx, cornerPx, darkPaint);
+        float bBotFactor = 0.72f + 0.28f * bAlpha;
+        int bBotA = Math.round(bAlpha * bBotFactor * 255f);
+        if (bTopA > 0) {
+            Paint darkPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            darkPaint.setShader(new LinearGradient(
+                    0f, 0f, 0f, bmp.getHeight(),
+                    Color.argb(bTopA, baseR, baseG, baseB),
+                    Color.argb(bBotA, baseR, baseG, baseB),
+                    Shader.TileMode.CLAMP
+            ));
+            canvas.drawRoundRect(rect, cornerPx, cornerPx, darkPaint);
+        }
 
         if (wAlpha > 0.005f) {
             int wTopA = Math.round(wAlpha * 255f);
+            float wBotFactor = wAlpha >= 0.5f ? (wAlpha - 0.5f) * 2.0f : 0.0f;
+            int wBotA = Math.round(wAlpha * wBotFactor * 255f);
             Paint whitePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             whitePaint.setShader(new LinearGradient(
-                    0f, 0f, 0f, bmp.getHeight() * 0.72f,
+                    0f, 0f, 0f, bmp.getHeight(),
                     Color.argb(wTopA, 255, 255, 255),
-                    Color.argb(0, 255, 255, 255),
+                    Color.argb(wBotA, 255, 255, 255),
                     Shader.TileMode.CLAMP
             ));
             canvas.drawRoundRect(rect, cornerPx, cornerPx, whitePaint);
