@@ -56,5 +56,12 @@
   },
   "fuzzing": {
     "enabled": true
+  },
+  "shortTerm": {
+    "enabled": true
+  },
+  "optimizer": {
+    "threshold": 500,
+    "reoptimizeInterval": 50
   }
 }

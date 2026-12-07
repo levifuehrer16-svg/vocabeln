@@ -11,7 +11,11 @@
  */
 
 import {
+  checkParameters,
+  clipParameters,
   createEmptyCard,
+  default_relearning_steps,
+  default_w,
   fsrs,
   generatorParameters,
   Rating,
@@ -158,11 +162,17 @@ function fromFsrsCard(fsrsCard, meta) {
   };
 }
 
-export function createSchedulerService(customConfig = null, customWeights = null) {
+export function createSchedulerService(customConfig = null, initialCustomWeights = null) {
   const config = customConfig || defaultConfig;
   const minRet = config.retention?.min ?? 0.88;
   const maxRet = config.retention?.max ?? 0.92;
   const defaultRet = config.retention?.default ?? 0.9;
+  const defaultShortTerm = config.shortTerm?.enabled !== false;
+
+  let activeWeights =
+    Array.isArray(initialCustomWeights) && initialCustomWeights.length === 21
+      ? checkParameters(clipParameters(initialCustomWeights, default_relearning_steps.length, defaultShortTerm))
+      : null;
 
   function validateDesiredRetention(retention) {
     if (typeof retention !== 'number' || Number.isNaN(retention)) {
@@ -189,16 +199,18 @@ export function createSchedulerService(customConfig = null, customWeights = null
 
   function buildFsrsInstance(retention, schedulerOptions = {}) {
     const validRetention = validateDesiredRetention(retention);
+    const shortTermFlag =
+      schedulerOptions.enable_short_term !== undefined
+        ? Boolean(schedulerOptions.enable_short_term)
+        : defaultShortTerm;
     const paramsInput = {
       request_retention: validRetention,
       enable_fuzz:
         schedulerOptions.enable_fuzz !== undefined
           ? Boolean(schedulerOptions.enable_fuzz)
           : config.fuzzing?.enabled !== false,
-      ...(customWeights ? { w: customWeights } : {}),
-      ...(schedulerOptions.enable_short_term !== undefined
-        ? { enable_short_term: Boolean(schedulerOptions.enable_short_term) }
-        : {}),
+      enable_short_term: shortTermFlag,
+      ...(activeWeights ? { w: activeWeights } : {}),
       ...(schedulerOptions.maximum_interval !== undefined
         ? { maximum_interval: Number(schedulerOptions.maximum_interval) }
         : {}),
@@ -389,14 +401,46 @@ export function createSchedulerService(customConfig = null, customWeights = null
     return Number(scheduler.get_retrievability(fsrsCard, nowUtc, false)) || 0;
   }
 
+  function getActiveWeightsInfo() {
+    const active = activeWeights ? [...activeWeights] : [...default_w];
+    return {
+      isPersonalized: Boolean(activeWeights),
+      parameterCount: 21,
+      enableShortTerm: defaultShortTerm,
+      weights: active,
+      defaultWeights: [...default_w],
+      optimizerThreshold: config.optimizer?.threshold ?? 500,
+    };
+  }
+
+  function setCustomWeights(weights) {
+    if (weights === null || weights === undefined) {
+      activeWeights = null;
+      return getActiveWeightsInfo();
+    }
+    if (!Array.isArray(weights) || weights.length !== 21 || weights.some((v) => !Number.isFinite(Number(v)))) {
+      throw new Error('FSRS-6 Gewichte müssen genau 21 endliche Zahlen (w0–w20) sein.');
+    }
+    const clamped = clipParameters(
+      weights.map((v) => Number(v)),
+      default_relearning_steps.length,
+      defaultShortTerm
+    );
+    checkParameters(clamped);
+    activeWeights = clamped;
+    return getActiveWeightsInfo();
+  }
+
   function getLibraryInfo() {
-    const params = generatorParameters(customWeights ? { w: customWeights } : {});
+    const params = generatorParameters(activeWeights ? { w: activeWeights } : {});
     return {
       library: 'ts-fsrs',
       fsrsVersion: 'FSRS-6',
       parameterCount: params.w.length,
       decayParameterW20: params.w[20],
       defaultWeights: params.w,
+      isPersonalized: Boolean(activeWeights),
+      enableShortTerm: defaultShortTerm,
     };
   }
 
@@ -409,6 +453,8 @@ export function createSchedulerService(customConfig = null, customWeights = null
     getDeckRetention,
     validateDesiredRetention,
     getLibraryInfo,
+    getActiveWeightsInfo,
+    setCustomWeights,
   };
 }
 

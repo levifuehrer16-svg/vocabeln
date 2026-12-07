@@ -63,10 +63,12 @@ WEB_FILES=(
   "french-abitur-data.js"
   "french-grammar.js"
   "fsrs-config.json"
+  "fsrs-optimizer.js"
   "fsrs-scheduler.js"
   "gemini-client.js"
   "manifest.webmanifest"
   "sw.js"
+  "sweet-spot.js"
   "ux-assistant.js"
   "vocab-calendar.js"
   "vocab-podcast.js"
@@ -96,7 +98,7 @@ echo "[3/7] Linking resources and bundling assets..."
   --java "${BUILD_DIR}/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 35 \
-  --version-code 11 \
+  --version-code 12 \
   --version-name "2.4.0" \
   -o "${BUILD_DIR}/unaligned.apk" \
   "${BUILD_DIR}/compiled_res/res.zip"

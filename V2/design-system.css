@@ -1264,6 +1264,99 @@
     font-weight: 600;
     line-height: 1.4;
   }
+
+  .badge-level.C2,
+  [data-theme="dark"] .badge-level.C2 {
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-control);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .cognate-upgrade-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border-hairline);
+    background: var(--accent-soft);
+    color: var(--accent-primary);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .daily-goal-control-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+    min-width: 0;
+  }
+
+  .daily-goal-control-row .range-slider {
+    flex: 1 1 180px;
+    min-width: 120px;
+  }
+
+  .daily-goal-control-row input[type="number"] {
+    width: 78px;
+    min-height: 40px;
+    padding: 4px 8px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+    color: var(--text-primary);
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .daily-goal-meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+  }
+
+  .fsrs-opt-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+    font-size: 13px;
+  }
+
+  .fsrs-opt-track {
+    width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    overflow: hidden;
+  }
+
+  .fsrs-opt-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--accent-primary);
+    border-radius: 999px;
+    transition: width 220ms ease;
+  }
+
+  .fsrs-opt-fill.is-ready {
+    background: var(--status-success);
+  }
 }
 
 @layer overrides {

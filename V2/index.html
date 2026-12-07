@@ -201,7 +201,7 @@
               <div class="field-label-row">
                 <label class="field-label" for="daily-limit-num">Vokabeln pro Tag</label>
                 <div class="limit-num-wrap">
-                  <input type="number" id="daily-limit-num" min="1" max="50" value="10" />
+                  <input type="number" id="daily-limit-num" min="5" max="100" value="20" />
                   <span class="muted">/ Runde</span>
                 </div>
               </div>
@@ -209,12 +209,12 @@
                 type="range"
                 id="daily-limit-slider"
                 class="range-slider"
-                min="1"
-                max="50"
-                value="10"
+                min="5"
+                max="100"
+                value="20"
               />
               <div class="range-ticks">
-                <span>1</span><span>10 (Standard)</span><span>25</span><span>50</span>
+                <span>5</span><span>20 (Optimum)</span><span>50</span><span>100</span>
               </div>
             </div>
           </div>
@@ -226,10 +226,10 @@
         <!-- Runden-Fortschrittsbalken -->
         <div class="round-progress" id="round-progress">
           <div class="round-progress-meta">
-            <span id="round-progress-label">Heutige Runde: 0 / 10 abgeschlossen</span>
+            <span id="round-progress-label">Heutige Runde: 0 / 20 abgeschlossen</span>
             <div class="round-badges">
               <span class="requeue-pill hidden" id="requeue-pill">0× Nochmal am Ende</span>
-              <span class="muted" id="round-remaining">Noch 10 offen</span>
+              <span class="muted" id="round-remaining">Noch 20 offen</span>
             </div>
           </div>
           <div class="progress-track">
@@ -409,6 +409,7 @@
                 <option value="B1" selected>B1</option>
                 <option value="B2">B2</option>
                 <option value="C1">C1</option>
+                <option value="C2">C2</option>
               </select>
             </div>
             <div class="add-word-grid two-col">
@@ -724,6 +725,61 @@
           </div>
 
           <div class="settings-section">
+            <h3>Tagesziel &amp; Streak-Sicherung</h3>
+            <p class="muted" style="margin:0 0 8px;">
+              Der Streak zählt erst hoch, wenn dein Tagesziel erreicht ist. <strong>20 Karten/Tag</strong> ist das wissenschaftlich begründete Optimum.
+            </p>
+            <div class="daily-goal-control-row">
+              <input
+                type="range"
+                id="setting-daily-goal-slider"
+                class="range-slider"
+                min="5"
+                max="100"
+                step="1"
+                value="20"
+                aria-label="Tagesziel Karten pro Tag"
+              />
+              <input
+                type="number"
+                id="setting-daily-goal"
+                min="5"
+                max="100"
+                value="20"
+                aria-label="Tagesziel Anzahl"
+              />
+            </div>
+            <div class="daily-goal-meta-row">
+              <span class="clean-word-meta mono-metric" id="setting-daily-goal-status">Heute: 0 / 20</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="reset-daily-goal-optimum-btn">
+                Optimum (20) wiederherstellen
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <h3>FSRS-6 Algorithmus &amp; Personalisierung</h3>
+            <div class="fsrs-opt-header">
+              <span>Lokal gesammelte Reviews (Schwelle: 500)</span>
+              <strong class="mono-metric" id="fsrs-opt-progress-text">0 / 500</strong>
+            </div>
+            <div class="fsrs-opt-track">
+              <div class="fsrs-opt-fill" id="fsrs-opt-progress-fill" style="width:0%"></div>
+            </div>
+            <p class="muted" id="fsrs-opt-status-text" style="margin:8px 0 0;">
+              Aktuell aktiv: Offizielle FSRS-6 Standard-Gewichte (Same-Day-Review aktiv). Noch 500 Reviews bis zur lokalen Anpassung der 21 Parameter (w₀–w₂₀).
+            </p>
+            <div class="btn-row mt-8">
+              <button type="button" class="btn btn-secondary btn-sm" id="fsrs-opt-run-btn" disabled>
+                Parameter lokal optimieren
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm hidden" id="fsrs-opt-reset-btn">
+                Standard-Gewichte wiederherstellen
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-section">
             <h3>API-Schlüssel (nur auf diesem Gerät gespeichert)</h3>
             <div class="key-grid">
               <label class="input-group">
@@ -928,6 +984,7 @@
                 <option value="B1">B1</option>
                 <option value="B2">B2</option>
                 <option value="C1">C1</option>
+                <option value="C2">C2</option>
               </select>
             </label>
           </div>

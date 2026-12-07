@@ -29,9 +29,10 @@ public class StreakWidgetProvider extends AppWidgetProvider {
     public static final String KEY_STREAK_SECURED = "streak_secured";
     public static final String KEY_STREAK_SECURED_DATE = "streak_secured_date";
 
-    private static final int COLOR_NUMBER_SECURED = Color.parseColor("#F2EFE9");
-    private static final int COLOR_NUMBER_FOMO = Color.parseColor("#2A170A");
-    private static final int COLOR_SUBTITLE_SECURED = Color.parseColor("#8A8B8E");
+    private static final int COLOR_NUMBER_SECURED = Color.parseColor("#F7F5F0");
+    private static final int COLOR_NUMBER_FOMO = Color.parseColor("#FFF9F0");
+    private static final int COLOR_SUBTITLE_SECURED = Color.parseColor("#C4C7CE");
+    private static final int COLOR_COUNTDOWN_FOMO = Color.parseColor("#FFE6C4");
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
@@ -72,7 +73,7 @@ public class StreakWidgetProvider extends AppWidgetProvider {
         views.setTextViewText(R.id.streak_number, String.valueOf(streak));
 
         if (isEveningFomo) {
-            // Zustand Offen / Abend-FOMO (ab 18:00 Uhr)
+            // Zustand Offen / Abend-FOMO (ab 18:00 Uhr) — Liquid-Glass Bernstein
             views.setInt(R.id.streak_widget_root, "setBackgroundResource", R.drawable.widget_streak_bg_fomo);
             views.setViewVisibility(R.id.streak_status_dot, View.GONE);
             views.setTextColor(R.id.streak_number, COLOR_NUMBER_FOMO);
@@ -85,12 +86,13 @@ public class StreakWidgetProvider extends AppWidgetProvider {
             views.setViewVisibility(R.id.streak_subtitle, View.GONE);
             views.setViewVisibility(R.id.streak_countdown, View.VISIBLE);
             views.setTextViewText(R.id.streak_countdown, countdown);
+            views.setTextColor(R.id.streak_countdown, COLOR_COUNTDOWN_FOMO);
 
             int elapsedEveningMinutes = Math.max(0, Math.min(360, (hour - 18) * 60 + minute));
             views.setViewVisibility(R.id.streak_fomo_progress, View.VISIBLE);
             views.setProgressBar(R.id.streak_fomo_progress, 360, elapsedEveningMinutes, false);
         } else {
-            // Zustand Gesichert (oder tagsüber vor 18:00 Uhr ohne Abend-FOMO)
+            // Zustand Gesichert (oder tagsüber vor 18:00 Uhr ohne Abend-FOMO) — Liquid-Glass Obsidian
             views.setInt(R.id.streak_widget_root, "setBackgroundResource", R.drawable.widget_streak_bg_secured);
             views.setViewVisibility(R.id.streak_status_dot, isSecuredToday ? View.VISIBLE : View.GONE);
             views.setTextColor(R.id.streak_number, COLOR_NUMBER_SECURED);

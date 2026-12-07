@@ -31,7 +31,7 @@
             android:fontFamily="serif"
             android:includeFontPadding="false"
             android:text="0"
-            android:textColor="#F2EFE9"
+            android:textColor="#F7F5F0"
             android:textSize="54sp" />
 
         <TextView
@@ -42,7 +42,7 @@
             android:fontFamily="sans-serif"
             android:letterSpacing="0.16"
             android:text="TAGE"
-            android:textColor="#8A8B8E"
+            android:textColor="#C4C7CE"
             android:textSize="11sp"
             android:textStyle="bold" />
 
@@ -53,7 +53,7 @@
             android:layout_marginTop="4dp"
             android:fontFamily="monospace"
             android:text="2h 15m"
-            android:textColor="#2A170A"
+            android:textColor="#FFE6C4"
             android:textSize="13sp"
             android:textStyle="bold"
             android:visibility="gone" />

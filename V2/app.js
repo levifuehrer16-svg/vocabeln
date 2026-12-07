@@ -18,6 +18,8 @@ import { createBookReaderController } from './book-reader.js';
 import { createVocabCalendarController, recordLearnedWordOnCalendar, formatGermanDate } from './vocab-calendar.js';
 import { createUxAssistantController, APP_VERSION } from './ux-assistant.js';
 import { defaultSchedulerService } from './fsrs-scheduler.js';
+import { createFsrsOptimizerController } from './fsrs-optimizer.js';
+import { getEffectiveLevel, isCardDueToday, selectSweetSpotDailyPackage } from './sweet-spot.js';
 import { FRENCH_ABITUR_SEED_CARDS } from './french-abitur-data.js';
 import {
   initCrossTranslationIndex,
@@ -43,9 +45,18 @@ import {
 
 const STORAGE_KEY = 'oxford5000_ai_router_app_v1';
 const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1'];
+const OPTIMAL_DAILY_GOAL = 20;
+const MIN_DAILY_GOAL = 5;
+const MAX_DAILY_GOAL = 100;
+
+function clampDailyGoal(val) {
+  const num = Math.round(Number(val));
+  if (!Number.isFinite(num) || num <= 0) return OPTIMAL_DAILY_GOAL;
+  return Math.max(MIN_DAILY_GOAL, Math.min(MAX_DAILY_GOAL, num));
+}
 
 const DEFAULT_SETTINGS = {
-  dailyLimit: 10,
+  dailyLimit: OPTIMAL_DAILY_GOAL,
   selectedLevels: [...CEFR_LEVELS],
   prioritizeLearning: true,
   geminiApiKey: '',
@@ -122,33 +133,27 @@ function buildDailyDeckIds(
 
   const candidates = vocabList.filter((w) => {
     if (progress[w.id]?.status === 'mastered') return false;
-    if (!lvlSet.has(w.level)) return false;
+    const eff = getEffectiveLevel(w);
+    const levelMatch =
+      lvlSet.has(w.level) ||
+      (w.level === 'C2' && lvlSet.has('C1')) ||
+      ((lvlSet.has('B1') || lvlSet.has('A2')) && eff.isCognateUpgrade);
+    if (!levelMatch) return false;
     if (allowedFolders && !allowedFolders.has(w.folderId)) return false;
     return true;
   });
-  const count = Math.max(1, Math.min(Number(limit) || 10, candidates.length));
 
-  if (prioritizeLearning) {
-    const today = getTodayKey();
-    const duePool = fisherYatesShuffle(
-      candidates.filter((w) => {
-        const p = progress[w.id];
-        return p?.status === 'learning' && p?.nextDueAt && p.nextDueAt <= today;
-      })
-    );
-    const dueIds = new Set(duePool.map((w) => w.id));
-    const learningPool = fisherYatesShuffle(
-      candidates.filter((w) => progress[w.id]?.status === 'learning' && !dueIds.has(w.id))
-    );
-    const freshPool = fisherYatesShuffle(
-      candidates.filter((w) => (progress[w.id]?.status || 'new') === 'new')
-    );
-    const combined = [...duePool, ...learningPool, ...freshPool].slice(0, count);
-    return Array.from(new Set(fisherYatesShuffle(combined).map((w) => w.id)));
-  }
-
-  const shuffled = fisherYatesShuffle(candidates);
-  return Array.from(new Set(shuffled.slice(0, count).map((w) => w.id)));
+  if (candidates.length === 0) return [];
+  const count = Math.max(1, Math.min(clampDailyGoal(limit), candidates.length));
+  const pkg = selectSweetSpotDailyPackage({
+    candidates,
+    progress,
+    dailyGoal: count,
+    todayKey: getTodayKey(),
+    prioritizeLearning,
+    shuffleFn: fisherYatesShuffle,
+  });
+  return pkg.ids;
 }
 
 function escapeHtml(str = '') {
@@ -571,47 +576,153 @@ function speakLanguageText(text, langTag = 'en-GB', rate = 0.95) {
   routeTTS(clean, { ...state.settings, speechLang: targetLang, speechRate: safeRate }).catch(() => {});
 }
 
-function bumpStreak() {
-  const today = getTodayKey();
+function getYesterdayKey() {
   const y = new Date();
   y.setDate(y.getDate() - 1);
-  const yesterday = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(
+  return `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(
     y.getDate()
   ).padStart(2, '0')}`;
+}
 
-  const reviewedToday =
-    state.streak.todayDate === today ? (state.streak.reviewedToday || 0) + 1 : 1;
-  let count = state.streak.count || 0;
-  if (state.streak.lastActiveDate !== today) {
-    count = state.streak.lastActiveDate === yesterday ? count + 1 : 1;
+function awardStreakIfGoalReached(streakObj, goal, today, yesterday, { announce = false } = {}) {
+  const reviewedToday = streakObj.todayDate === today ? Number(streakObj.reviewedToday || 0) : 0;
+  let count = Number(streakObj.count || 0);
+  let lastActiveDate = streakObj.lastActiveDate || null;
+  let streakAwardedDate = streakObj.streakAwardedDate || null;
+
+  if (reviewedToday >= goal && streakAwardedDate !== today) {
+    const hadYesterday = lastActiveDate === yesterday || streakAwardedDate === yesterday;
+    count = hadYesterday ? count + 1 : 1;
+    lastActiveDate = today;
+    streakAwardedDate = today;
+    if (announce && typeof showToast === 'function') {
+      showToast(
+        `Tagesziel erreicht (${reviewedToday}/${goal}) · Streak: ${count} ${count === 1 ? 'Tag' : 'Tage'} gesichert`
+      );
+    }
   }
-  state.streak = { count, lastActiveDate: today, reviewedToday, todayDate: today };
+
+  return {
+    count,
+    lastActiveDate,
+    streakAwardedDate,
+    reviewedToday,
+    todayDate: today,
+  };
+}
+
+function bumpStreak(increment = 1) {
+  const today = getTodayKey();
+  const yesterday = getYesterdayKey();
+  const goal = clampDailyGoal(state.settings?.dailyLimit);
+  const prevReviewed = state.streak?.todayDate === today ? Number(state.streak?.reviewedToday || 0) : 0;
+  const nextReviewed = Math.max(0, prevReviewed + Math.max(0, Number(increment) || 0));
+
+  state.streak = awardStreakIfGoalReached(
+    {
+      ...state.streak,
+      reviewedToday: nextReviewed,
+      todayDate: today,
+    },
+    goal,
+    today,
+    yesterday,
+    { announce: increment > 0 }
+  );
+}
+
+function reconcileStreakWithDailyGoal({ announce = false } = {}) {
+  const today = getTodayKey();
+  const yesterday = getYesterdayKey();
+  const goal = clampDailyGoal(state.settings?.dailyLimit);
+  state.streak = awardStreakIfGoalReached(
+    { ...(state.streak || {}) },
+    goal,
+    today,
+    yesterday,
+    { announce }
+  );
 }
 
 function getUnifiedStreakSnapshot() {
   const today = getTodayKey();
-  const appStreak = Number(state.streak?.count || 0);
+  const goal = clampDailyGoal(state.settings?.dailyLimit);
+  const streakDays = Number(state.streak?.count || 0);
   const loopStats = typeof dailyLoopController !== 'undefined' ? dailyLoopController.getStats() : null;
-  const loopStreak = Number(loopStats?.streakCount || 0);
-  const streakDays = Math.max(appStreak, loopStreak);
   const reviewedToday = state.streak?.todayDate === today ? Number(state.streak?.reviewedToday || 0) : 0;
   const doneInLoop = Number(loopStats?.doneToday || 0);
-  const completedToday =
-    reviewedToday >= 1 ||
-    doneInLoop >= 1 ||
-    Boolean(loopStats?.closedToday) ||
-    state.streak?.lastActiveDate === today;
+  const completedToday = reviewedToday >= goal;
   const loopRemaining = Number(loopStats?.remainingToday || 0);
   const deckFallback = Array.isArray(state.dailyDeck?.queue) ? state.dailyDeck.queue.length : 0;
   const remainingCards = loopRemaining > 0 ? loopRemaining : deckFallback;
-  const cardsNeededForStreak = completedToday ? 0 : Math.max(1, remainingCards > 0 ? 1 : 1);
+  const cardsNeededForStreak = completedToday ? 0 : Math.max(1, goal - reviewedToday);
   return {
     streakDays,
     completedToday,
     remainingCards,
     cardsNeededForStreak,
     reviewedToday,
+    dailyGoal: goal,
     doneInLoop,
+  };
+}
+
+function getWidgetDailyWordsSnapshot() {
+  const unified = getUnifiedStreakSnapshot();
+  const vocabMap = new Map(getAllVocab().map((w) => [w.id, w]));
+  const items = [];
+  const seenWords = new Set();
+
+  const pushEntry = (w, done) => {
+    if (!w || !w.word) return;
+    const key = String(w.word).trim().toLowerCase();
+    if (!key || seenWords.has(key)) return;
+    seenWords.add(key);
+    const eff = getEffectiveLevel(w);
+    items.push({
+      word: w.word,
+      translation: w.translation || '',
+      done: Boolean(done),
+      level: eff.effectiveLevel,
+      upgraded: eff.isCognateUpgrade,
+    });
+  };
+
+  if (typeof dailyLoopController !== 'undefined') {
+    const dlSnap = dailyLoopController.getSnapshot?.();
+    const doneSet = new Set(dlSnap?.session?.doneIds || []);
+    const loopItems = dailyLoopController.getTodayLoopItems?.() || [];
+    for (const li of loopItems) {
+      pushEntry(li, doneSet.has(li.id));
+    }
+  }
+
+  const deck = state.dailyDeck;
+  if (deck) {
+    for (const id of deck.queue || []) {
+      pushEntry(vocabMap.get(id), false);
+    }
+    for (const id of deck.completedIds || []) {
+      pushEntry(vocabMap.get(id), true);
+    }
+  }
+
+  if (items.length === 0) {
+    for (const w of getAllVocab().slice(0, 10)) {
+      pushEntry(w, false);
+    }
+  }
+
+  const nextOpen = items.find((it) => !it.done) || items[0] || null;
+  const progressText = unified.completedToday
+    ? `Tagesziel ${unified.reviewedToday}/${unified.dailyGoal} ✓ · ${unified.streakDays}T Serie`
+    : `Heute ${unified.reviewedToday}/${unified.dailyGoal} · Noch ${unified.cardsNeededForStreak} · ${unified.streakDays}T`;
+
+  return {
+    activeWord: nextOpen ? nextOpen.word : 'Vocabeln V2',
+    activeTranslation: nextOpen ? nextOpen.translation : 'Tippe zum Starten',
+    progressText,
+    words: items.slice(0, 15),
   };
 }
 
@@ -861,7 +972,7 @@ function rateDailyCard(wordId, rating, sourceMode = null) {
         mode,
         nextDueAt,
       },
-    ].slice(-50),
+    ].slice(-100),
   };
 
   const deck = state.dailyDeck;
@@ -881,6 +992,9 @@ function rateDailyCard(wordId, rating, sourceMode = null) {
   ui.cardShownForId = null;
   ui.cardShownAtMs = 0;
   bumpStreak();
+  if (typeof fsrsOptimizerController !== 'undefined') {
+    fsrsOptimizerController.notifyReviewRecorded();
+  }
   ui.isFlipped = false;
   ui.showContextHint = false;
   ui.listeningRevealed = false;
@@ -1155,17 +1269,26 @@ function renderHeaderStats() {
   if (streakStatusEl) {
     streakStatusEl.textContent = unified.completedToday
       ? '· Heute gesichert ✓'
-      : `· Noch ${unified.cardsNeededForStreak} ${unified.cardsNeededForStreak === 1 ? 'Karte' : 'Karten'}`;
+      : `· ${unified.reviewedToday}/${unified.dailyGoal}`;
   }
   if (streakChipEl) {
     streakChipEl.classList.toggle('is-secured', unified.completedToday);
     streakChipEl.title = unified.completedToday
-      ? `Heute gesichert ✓ (${streakCount} ${streakCount === 1 ? 'Tag' : 'Tage'})`
-      : `Noch ${unified.cardsNeededForStreak} ${unified.cardsNeededForStreak === 1 ? 'Karte' : 'Karten'} bis Streak-Sicherung`;
+      ? `Heute gesichert ✓ (${streakCount} ${streakCount === 1 ? 'Tag' : 'Tage'} · ${unified.reviewedToday}/${unified.dailyGoal})`
+      : `Noch ${unified.cardsNeededForStreak} ${unified.cardsNeededForStreak === 1 ? 'Karte' : 'Karten'} bis Streak-Sicherung (${unified.reviewedToday}/${unified.dailyGoal})`;
   }
-  if (typeof window !== 'undefined' && window.AndroidWidget) {
+  if (typeof window !== 'undefined' && window.AndroidWidget && vocab.length > 0) {
     try {
       const todayKey = getTodayKey();
+      const widgetSnap = getWidgetDailyWordsSnapshot();
+      if (typeof window.AndroidWidget.updateWidget === 'function') {
+        window.AndroidWidget.updateWidget(
+          widgetSnap.activeWord,
+          widgetSnap.activeTranslation,
+          widgetSnap.progressText,
+          JSON.stringify(widgetSnap.words)
+        );
+      }
       if (typeof window.AndroidWidget.updateStreakWidget === 'function') {
         window.AndroidWidget.updateStreakWidget(streakCount, unified.completedToday, unified.completedToday ? todayKey : '');
       } else if (typeof window.AndroidWidget.syncStreakState === 'function') {
@@ -1227,12 +1350,15 @@ function renderDailyControls() {
       ? getDescendantIds(folders, folderId)
       : null;
 
-  const avail = vocab.filter(
-    (w) =>
-      state.progress[w.id]?.status !== 'mastered' &&
-      lvlSet.has(w.level) &&
-      (!allowedFolders || allowedFolders.has(w.folderId))
-  ).length;
+  const avail = vocab.filter((w) => {
+    if (state.progress[w.id]?.status === 'mastered') return false;
+    const eff = getEffectiveLevel(w);
+    const levelMatch =
+      lvlSet.has(w.level) ||
+      (w.level === 'C2' && lvlSet.has('C1')) ||
+      ((lvlSet.has('B1') || lvlSet.has('A2')) && eff.isCognateUpgrade);
+    return levelMatch && (!allowedFolders || allowedFolders.has(w.folderId));
+  }).length;
 
   const folderSuffix =
     folderId !== 'ALL' && folderId !== rootId
@@ -1241,7 +1367,7 @@ function renderDailyControls() {
 
   document.getElementById(
     'deck-subtitle'
-  ).textContent = `Zufällige Reihenfolge ohne Wiederholung · ${avail} ungelehrte Vokabeln im Filter (${vocab.length} gesamt)${folderSuffix}`;
+  ).textContent = `Sweet-Spot-Auswahl (Fällige bis B1 & Kognaten-Upgrades zuerst) · ${avail} offene Vokabeln (${vocab.length} gesamt)${folderSuffix}`;
 
   const chipsEl = document.getElementById('daily-level-chips');
   chipsEl.innerHTML = CEFR_LEVELS.map((lvl) => {
@@ -1292,16 +1418,14 @@ function renderDailyControls() {
     micLbl.textContent = on ? 'Mikrofon: An' : 'Mikrofon: Aus';
   }
 
-  document.getElementById('daily-limit-num').value = state.settings.dailyLimit;
-  document.getElementById('daily-limit-slider').value = Math.min(50, state.settings.dailyLimit);
+  const dailyGoal = clampDailyGoal(state.settings.dailyLimit);
+  document.getElementById('daily-limit-num').value = dailyGoal;
+  document.getElementById('daily-limit-slider').value = dailyGoal;
   const prioEl = document.getElementById('daily-prioritize-learning');
   if (prioEl) prioEl.checked = !!state.settings.prioritizeLearning;
 
   const todayKey = getTodayKey();
-  const dueCount = vocab.filter((w) => {
-    const p = state.progress[w.id];
-    return p?.status === 'learning' && p?.nextDueAt && p.nextDueAt <= todayKey;
-  }).length;
+  const dueCount = vocab.filter((w) => isCardDueToday(state.progress[w.id], todayKey)).length;
   const dueBtn = document.getElementById('practice-due-btn');
   if (dueBtn) {
     dueBtn.classList.toggle('hidden', dueCount === 0);
@@ -1364,7 +1488,7 @@ function renderDailyMissionBar() {
   if (!bar) return;
   const today = getTodayKey();
   const reviewedToday = state.streak?.todayDate === today ? state.streak.reviewedToday || 0 : 0;
-  const target = state.settings.dailyLimit || 10;
+  const target = clampDailyGoal(state.settings.dailyLimit);
   const todayStart = new Date(`${today}T00:00:00`).getTime();
   const triagedToday = (Array.isArray(state.recentTriage) ? state.recentTriage : []).filter(
     (x) => (x.at || 0) >= todayStart
@@ -1635,6 +1759,8 @@ function renderDailyStage() {
        </div>`
     : '';
 
+  const effLevel = getEffectiveLevel(vocab);
+
   stage.innerHTML = `
     <div class="flip-scene">
       <div class="flip-card ${ui.isFlipped ? 'flipped' : ''}" id="active-flashcard">
@@ -1643,6 +1769,13 @@ function renderDailyStage() {
           <div class="face-top">
             <div class="btn-row">
               <span class="badge-level ${escapeHtml(vocab.level)}">${escapeHtml(vocab.level)}</span>
+              ${
+                effLevel.isCognateUpgrade
+                  ? `<span class="cognate-upgrade-pill" title="Aus dem Deutschen leicht ableitbar · im Tages-Paket als A2–B1 eingestuft">${escapeHtml(
+                      vocab.level
+                    )} → B1</span>`
+                  : ''
+              }
               <span class="badge-pos" title="Ordner-Pfad">${escapeHtml(
                 getFolderById(getAllFolders(), vocab.folderId)?.name || 'Root'
               )}</span>
@@ -2900,6 +3033,83 @@ async function populateEnglishVoiceSelect(lang) {
       .join('');
 }
 
+function renderFsrsOptimizerSettingsUi() {
+  const txtEl = document.getElementById('fsrs-opt-progress-text');
+  const fillEl = document.getElementById('fsrs-opt-progress-fill');
+  const statusEl = document.getElementById('fsrs-opt-status-text');
+  const runBtn = document.getElementById('fsrs-opt-run-btn');
+  const resetBtn = document.getElementById('fsrs-opt-reset-btn');
+  if (!txtEl || !fillEl || !statusEl) return;
+
+  const st =
+    typeof fsrsOptimizerController !== 'undefined'
+      ? fsrsOptimizerController.getStatus()
+      : { totalReviews: 0, threshold: 500, pct: 0, isPersonalized: false, isRunning: false, status: 'below_threshold' };
+
+  txtEl.textContent = `${st.totalReviews} / ${st.threshold}`;
+  fillEl.style.width = `${st.pct}%`;
+  fillEl.classList.toggle('is-ready', st.totalReviews >= st.threshold || st.isPersonalized);
+
+  if (runBtn) {
+    runBtn.disabled = st.totalReviews < st.threshold || st.isRunning;
+    runBtn.textContent = st.isRunning ? 'Optimiert im Hintergrund…' : 'Parameter lokal optimieren';
+  }
+  if (resetBtn) {
+    resetBtn.classList.toggle('hidden', !st.isPersonalized);
+  }
+
+  if (st.isRunning) {
+    statusEl.textContent = `Lokaler FSRS-6-Optimizer berechnet persönliche Parameter (w₀–w₂₀) aus ${st.totalReviews} Reviews…`;
+  } else if (st.totalReviews < st.threshold) {
+    const remaining = Math.max(0, st.threshold - st.totalReviews);
+    statusEl.textContent = `Aktiv: Offizielle FSRS-6 Standard-Gewichte (Same-Day-Review aktiv). Noch ${remaining} Reviews bis zur automatischen Optimierung aller 21 Parameter.`;
+  } else if (st.isPersonalized) {
+    const lossNote =
+      st.baseLoss && st.optimizedLoss
+        ? ` · Log-Loss ${st.baseLoss.toFixed(4)} → ${st.optimizedLoss.toFixed(4)}`
+        : '';
+    statusEl.textContent = `Aktiv: Persönliche FSRS-6 Parameter (w₀–w₂₀), lokal aus ${st.lastOptimizedReviewCount || st.totalReviews} Reviews optimiert${lossNote}.`;
+  } else {
+    statusEl.textContent = `Schwelle (${st.threshold}+) erreicht (${st.totalReviews} Reviews): Offizielle Standard-Gewichte bieten aktuell die beste Vorhersagegenauigkeit.`;
+  }
+}
+
+function updateDailyGoalInputsUi() {
+  const goal = clampDailyGoal(state.settings.dailyLimit);
+  const unified = getUnifiedStreakSnapshot();
+  const sSlider = document.getElementById('setting-daily-goal-slider');
+  const sNum = document.getElementById('setting-daily-goal');
+  const sStatus = document.getElementById('setting-daily-goal-status');
+  if (sSlider) sSlider.value = String(goal);
+  if (sNum) sNum.value = String(goal);
+  if (sStatus) {
+    sStatus.textContent = unified.completedToday
+      ? `Heute: ${unified.reviewedToday} / ${goal} ✓ (Streak gesichert)`
+      : `Heute: ${unified.reviewedToday} / ${goal} (noch ${unified.cardsNeededForStreak})`;
+  }
+  const dNum = document.getElementById('daily-limit-num');
+  const dSlider = document.getElementById('daily-limit-slider');
+  if (dNum) dNum.value = String(goal);
+  if (dSlider) dSlider.value = String(goal);
+}
+
+function applyDailyGoalChange(val, { rebuildDeck = true, silent = false } = {}) {
+  const prevGoal = clampDailyGoal(state.settings.dailyLimit);
+  const nextGoal = clampDailyGoal(val);
+  state.settings.dailyLimit = nextGoal;
+  if (typeof dailyLoopController !== 'undefined' && typeof dailyLoopController.setDailyCap === 'function') {
+    dailyLoopController.setDailyCap(nextGoal);
+  }
+  reconcileStreakWithDailyGoal({ announce: !silent });
+  updateDailyGoalInputsUi();
+  if (rebuildDeck && prevGoal !== nextGoal) {
+    ensureDailyDeck(true);
+  }
+  persistState();
+  if (!silent) renderAll();
+  return nextGoal;
+}
+
 function openSettingsModal() {
   document.getElementById('key-gemini').value = state.settings.geminiApiKey || '';
   const aiVoiceEl = document.getElementById('setting-ai-voice');
@@ -2915,6 +3125,8 @@ function openSettingsModal() {
       ? `Gemini-Key gespeichert (${state.settings.geminiApiKey.slice(0, 6)}…) · Stimme: ${getSelectedVoiceId()}`
       : 'Keys werden beim Einfügen automatisch gespeichert.';
   }
+  updateDailyGoalInputsUi();
+  renderFsrsOptimizerSettingsUi();
   document.getElementById('setting-simulate').value = state.settings.simulateFailure || 'none';
   document.getElementById('setting-speech-lang').value = state.settings.speechLang || 'en-GB';
   document.getElementById('setting-speech-rate').value = state.settings.speechRate || 0.95;
@@ -2946,6 +3158,10 @@ function saveSettingsFromModal({ silent = false } = {}) {
   if (prevGemini !== state.settings.geminiApiKey) {
     clearCachedGeminiSurface(state.settings.geminiApiKey);
     ui._shownCloudTtsFallbackHint = false;
+  }
+  const goalInputVal = document.getElementById('setting-daily-goal')?.value;
+  if (goalInputVal !== undefined && goalInputVal !== '') {
+    applyDailyGoalChange(goalInputVal, { rebuildDeck: true, silent: true });
   }
   state.settings.simulateFailure = document.getElementById('setting-simulate').value;
   state.settings.speechLang = document.getElementById('setting-speech-lang').value;
@@ -3057,6 +3273,7 @@ function openStatsModal() {
   const cachedImgs = Object.keys(state.imageCache || {}).length;
   const customMnCount = Object.keys(state.customMnemonics || {}).length;
   const today = getTodayKey();
+  const dailyGoal = clampDailyGoal(state.settings.dailyLimit);
   const reviewedToday = state.streak?.todayDate === today ? state.streak.reviewedToday || 0 : 0;
 
   // 7-Tage FSRS-6 Wiederholungs-Vorschau (Heute inkl. überfällig + nächste 6 Tage)
@@ -3103,7 +3320,7 @@ function openStatsModal() {
       </div>
       <div class="stats-kpi-card">
         <strong>${state.streak?.count || 0} ${(state.streak?.count || 0) === 1 ? 'Tag' : 'Tage'}</strong>
-        <small>Heute: ${reviewedToday} · ${learning} am Lernen</small>
+        <small>Heute: ${reviewedToday}/${dailyGoal} · ${learning} am Lernen</small>
       </div>
       <div class="stats-kpi-card">
         <strong>${falseFriendsMastered}/${falseFriends}</strong>
@@ -3565,13 +3782,14 @@ const abiturController = createAbiturController({
       remainingB2C1,
       reviewedToday,
       triagedToday,
-      dailyLimit: state.settings.dailyLimit || 10,
+      dailyLimit: clampDailyGoal(state.settings.dailyLimit),
     };
   },
   applyStudyPlan: ({ dailyLimit, levels }) => {
-    state.settings.dailyLimit = Math.max(5, Math.min(50, Number(dailyLimit) || 25));
+    state.settings.dailyLimit = clampDailyGoal(Number(dailyLimit) || 25);
     state.settings.selectedLevels = levels?.length ? levels : ['B2', 'C1'];
     ui.triageLevels = [...state.settings.selectedLevels];
+    dailyLoopController?.setDailyCap?.(state.settings.dailyLimit);
     ensureDailyDeck(true);
     persistState();
     renderAll();
@@ -3692,6 +3910,9 @@ function applyUnifiedBackupSnapshot(parsed, sourceLabel = 'Backup') {
   if (parsed.vocabCalendar && typeof parsed.vocabCalendar === 'object') {
     vocabCalendarController.loadSnapshot(parsed.vocabCalendar);
   }
+  if (typeof fsrsOptimizerController !== 'undefined') {
+    fsrsOptimizerController.init();
+  }
   persistState();
   ensureDailyDeck(true);
   renderAll();
@@ -3725,6 +3946,16 @@ const uxAssistantController = createUxAssistantController({
   showToast,
 });
 
+const fsrsOptimizerController = createFsrsOptimizerController({
+  schedulerService: defaultSchedulerService,
+  getProgressMap: () => state.progress || {},
+  getDailyLoopSrsMap: () =>
+    typeof dailyLoopController !== 'undefined' ? dailyLoopController.getSnapshot()?.srsById || {} : {},
+  onStateChange: () => {
+    renderFsrsOptimizerSettingsUi();
+  },
+});
+
 const dailyLoopController = createDailyLoopController({
   getAllVocab,
   getFrenchVocab,
@@ -3742,8 +3973,10 @@ const dailyLoopController = createDailyLoopController({
   onAutoSaveBackup: (opts) => backupSyncController.saveLearningState(opts),
   showToast,
   getUnifiedStreak: getUnifiedStreakSnapshot,
+  getWidgetDailyWords: getWidgetDailyWordsSnapshot,
   onCardReviewed: () => {
     bumpStreak();
+    fsrsOptimizerController.notifyReviewRecorded();
     persistState();
   },
   onStateChanged: () => renderHeaderStats(),
@@ -3824,6 +4057,36 @@ function resolveMainTab(viewId, engineMode = 'classic') {
   return 'today';
 }
 
+function prepareDailyReviewSession() {
+  const todayKey = getTodayKey();
+  const vocab = getAllVocab();
+  const dueCandidates = vocab.filter((w) => isCardDueToday(state.progress[w.id], todayKey));
+  if (dueCandidates.length > 0) {
+    const pkg = selectSweetSpotDailyPackage({
+      candidates: dueCandidates,
+      progress: state.progress,
+      dailyGoal: dueCandidates.length,
+      todayKey,
+      prioritizeLearning: true,
+      shuffleFn: fisherYatesShuffle,
+    });
+    if (pkg.ids.length > 0) {
+      state.dailyDeck = {
+        date: todayKey,
+        queue: pkg.ids,
+        completedIds: [],
+        reQueuedIds: [],
+        totalInitial: pkg.ids.length,
+        sessionStats: { again: 0, good: 0, perfect: 0 },
+      };
+      ui.isFlipped = false;
+      persistState();
+      return;
+    }
+  }
+  ensureDailyDeck(false);
+}
+
 function switchToTab(target) {
   let nextView = ui.activeTab;
   let nextMode = ui.dailyEngineMode;
@@ -3835,6 +4098,11 @@ function switchToTab(target) {
     } else {
       nextView = 'loop';
     }
+  } else if (target === 'daily-review') {
+    prepareDailyReviewSession();
+    nextView = 'daily';
+    nextMode = 'classic';
+    ui.lastTodayView = 'daily-classic';
   } else if (target === 'daily-classic') {
     nextView = 'daily';
     nextMode = 'classic';
@@ -3882,7 +4150,7 @@ if (typeof window !== 'undefined') {
   window.__openAppTab = (tabName) => {
     const allowed = new Set([
       'today', 'learn', 'reader', 'podcast', 'abitur',
-      'daily', 'daily-classic', 'daily-ash', 'triage', 'folders', 'manager', 'loop', 'feed',
+      'daily', 'daily-classic', 'daily-review', 'daily-ash', 'triage', 'folders', 'manager', 'loop', 'feed',
     ]);
     if (allowed.has(tabName)) {
       switchToTab(tabName);
@@ -4212,9 +4480,7 @@ function wireStaticEvents() {
   });
 
   const handleLimitChange = (val) => {
-    state.settings.dailyLimit = Math.max(1, Math.min(50, Number(val) || 10));
-    ensureDailyDeck(true);
-    renderAll();
+    applyDailyGoalChange(val, { rebuildDeck: true, silent: false });
   };
   document.getElementById('daily-limit-num').addEventListener('change', (e) => {
     handleLimitChange(e.target.value);
@@ -4516,7 +4782,7 @@ function wireStaticEvents() {
           word: String(item.word).trim(),
           phonetic: item.phonetic || '',
           pos: item.pos || 'Nomen',
-          level: CEFR_LEVELS.includes(item.level) ? item.level : 'B1',
+          level: [...CEFR_LEVELS, 'C2'].includes(item.level) ? item.level : 'B1',
           translation: String(item.translation).trim(),
           example: item.example || '',
           mnemonic: item.mnemonic || '',
@@ -4916,6 +5182,43 @@ function wireStaticEvents() {
   });
   modal.addEventListener('click', (e) => {
     if (e.target === modal) modal.classList.add('hidden');
+  });
+  document.getElementById('setting-daily-goal-slider')?.addEventListener('input', (e) => {
+    const val = clampDailyGoal(e.target.value);
+    const numEl = document.getElementById('setting-daily-goal');
+    if (numEl) numEl.value = String(val);
+    const stEl = document.getElementById('setting-daily-goal-status');
+    const today = getTodayKey();
+    const rev = state.streak?.todayDate === today ? Number(state.streak?.reviewedToday || 0) : 0;
+    if (stEl) {
+      stEl.textContent = rev >= val
+        ? `Heute: ${rev} / ${val} ✓ (Streak gesichert)`
+        : `Heute: ${rev} / ${val} (noch ${val - rev})`;
+    }
+  });
+  document.getElementById('setting-daily-goal-slider')?.addEventListener('change', (e) => {
+    applyDailyGoalChange(e.target.value, { rebuildDeck: true, silent: false });
+  });
+  document.getElementById('setting-daily-goal')?.addEventListener('change', (e) => {
+    applyDailyGoalChange(e.target.value, { rebuildDeck: true, silent: false });
+  });
+  document.getElementById('reset-daily-goal-optimum-btn')?.addEventListener('click', () => {
+    applyDailyGoalChange(OPTIMAL_DAILY_GOAL, { rebuildDeck: true, silent: false });
+    showToast('Tagesziel auf Optimum (20 Karten/Tag) zurückgesetzt');
+  });
+  document.getElementById('fsrs-opt-run-btn')?.addEventListener('click', async () => {
+    const res = await fsrsOptimizerController.runOptimization({ force: true });
+    renderFsrsOptimizerSettingsUi();
+    if (res.isPersonalized) {
+      showToast('Persönliche FSRS-6 Parameter (w₀–w₂₀) lokal aktiviert');
+    } else if (res.totalReviews >= res.threshold) {
+      showToast('FSRS-6 Prüfung abgeschlossen — Standard-Gewichte weiterhin optimal');
+    }
+  });
+  document.getElementById('fsrs-opt-reset-btn')?.addEventListener('click', () => {
+    fsrsOptimizerController.resetToDefaults();
+    renderFsrsOptimizerSettingsUi();
+    showToast('Offizielle FSRS-6 Standard-Gewichte wiederhergestellt');
   });
   document.getElementById('setting-speech-rate').addEventListener('input', (e) => {
     document.getElementById('speech-rate-val').textContent = `${Number(e.target.value).toFixed(2)}×`;
@@ -5340,6 +5643,7 @@ async function init() {
         state.settings = { ...softcodeDefaultSettings, ...(state.settings || {}) };
       }
     }
+    state.settings.dailyLimit = clampDailyGoal(state.settings.dailyLimit);
 
     migrateLegacyFolders();
     const mergedFolders = getAllFolders();
@@ -5349,14 +5653,30 @@ async function init() {
 
     ensureDailyDeck(false);
 
-    // Honor deep-link tab when launched from the Samsung One UI Home-Screen Widget (?tab=loop or ?tab=podcast)
+    // Complete pending "Jetzt aktualisieren" auto-migration if triggered, else auto-restore on fresh install
+    const migrated = uxAssistantController.completePendingMigrationAfterReload();
+    if (!migrated) {
+      await backupSyncController.tryAutoRestoreOnStartup().catch(() => {});
+    }
+
+    state.settings.dailyLimit = clampDailyGoal(state.settings.dailyLimit);
+    dailyLoopController.setDailyCap?.(state.settings.dailyLimit);
+    reconcileStreakWithDailyGoal({ announce: false });
+    fsrsOptimizerController.init();
+
+    // Honor deep-link tab when launched from the Samsung One UI Home-Screen Widget (?tab=loop, ?tab=daily-review, ?tab=podcast)
     try {
       const params = new URLSearchParams(window.location.search);
       const deepTab = params.get('tab') || (window.location.hash || '').replace(/^#/, '');
-      if (['today', 'learn', 'reader', 'podcast', 'abitur', 'daily', 'daily-classic', 'daily-ash', 'triage', 'folders', 'manager', 'loop', 'feed'].includes(deepTab)) {
+      if (['today', 'learn', 'reader', 'podcast', 'abitur', 'daily', 'daily-classic', 'daily-review', 'daily-ash', 'triage', 'folders', 'manager', 'loop', 'feed'].includes(deepTab)) {
         if (deepTab === 'today' || deepTab === 'loop') ui.activeTab = 'loop';
         else if (deepTab === 'learn') ui.activeTab = ui.lastLearnView || 'manager';
-        else if (deepTab === 'daily' || deepTab === 'daily-classic') {
+        else if (deepTab === 'daily-review') {
+          prepareDailyReviewSession();
+          ui.activeTab = 'daily';
+          ui.dailyEngineMode = 'classic';
+          ui.lastTodayView = 'daily-classic';
+        } else if (deepTab === 'daily' || deepTab === 'daily-classic') {
           ui.activeTab = 'daily';
           ui.dailyEngineMode = 'classic';
         } else if (deepTab === 'daily-ash') {
@@ -5368,12 +5688,6 @@ async function init() {
       }
     } catch {
       // ignore
-    }
-
-    // Complete pending "Jetzt aktualisieren" auto-migration if triggered, else auto-restore on fresh install
-    const migrated = uxAssistantController.completePendingMigrationAfterReload();
-    if (!migrated) {
-      await backupSyncController.tryAutoRestoreOnStartup().catch(() => {});
     }
 
     renderAll();

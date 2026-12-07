@@ -9,6 +9,7 @@
  */
 
 import { renderCrossMiniBadgeHtml, hydrateCrossTranslations } from './cross-translate.js';
+import { getEffectiveLevel, isCardDueToday } from './sweet-spot.js';
 
 export const VOCAB_CALENDAR_STORAGE_KEY = 'vocabeln_calendar_log_v1';
 
@@ -65,11 +66,20 @@ export function recordLearnedWordOnCalendar({ id, word, translation, language = 
 }
 
 /**
- * Pattern-recognition 20-card daily deck builder:
- *  - Up to 15 due/active review words
- *  - Max 5 new/hard words selected by detecting error patterns (lapses, recurring POS/level, recent book taps)
+ * Kuratierte Tagespaket-Auswahl:
+ *  - Fällige Wiederholungen im Sweet-Spot-Bereich (bis B1 + C1/C2-Kognaten) zuerst
+ *  - Danach übrige fällige Wiederholungen
+ *  - Anschließend neue Sweet-Spot-Wörter & ableitbare C1/C2-Upgrades bis zum Tagesziel
  */
-export function buildTwentyCardDailySet({ allEnVocab = [], allFrVocab = [], progressMap = {}, bookCards = [], optedInLoopIds = [] }) {
+export function buildTwentyCardDailySet({
+  allEnVocab = [],
+  allFrVocab = [],
+  progressMap = {},
+  bookCards = [],
+  optedInLoopIds = [],
+  dailyGoal = 20,
+}) {
+  const goal = Math.max(5, Math.min(100, Math.round(Number(dailyGoal) || 20)));
   const combined = [...allFrVocab, ...allEnVocab, ...bookCards];
   const byId = new Map();
   for (const w of combined) {
@@ -77,26 +87,35 @@ export function buildTwentyCardDailySet({ allEnVocab = [], allFrVocab = [], prog
   }
 
   const now = Date.now();
+  const todayKey = getTodayKey();
   const reviews = [];
   const hardPatterns = { posCounts: {}, levelCounts: {}, langCounts: {} };
 
-  // 1. Analyze error/difficulty patterns from existing progress
+  // 1. Analyze error/difficulty patterns from existing progress + rank due sweet-spot reviews first
   for (const [id, p] of Object.entries(progressMap || {})) {
     const w = byId.get(id);
-    if (!w) continue;
+    if (!w || p.status === 'mastered') continue;
+    const eff = getEffectiveLevel(w);
     const isHard = (p.timesAgain || 0) > 0 || (p.easeFactor && p.easeFactor < 2.2);
     if (isHard) {
       const pos = w.pos || 'Nomen';
-      const lvl = w.level || 'B2';
+      const lvl = eff.effectiveLevel || w.level || 'B1';
       const lang = w.language === 'fr' ? 'fr' : 'en';
       hardPatterns.posCounts[pos] = (hardPatterns.posCounts[pos] || 0) + (p.timesAgain || 1);
       hardPatterns.levelCounts[lvl] = (hardPatterns.levelCounts[lvl] || 0) + (p.timesAgain || 1);
       hardPatterns.langCounts[lang] = (hardPatterns.langCounts[lang] || 0) + (p.timesAgain || 1);
     }
     if (p.status === 'learning') {
-      const dueMs = p.nextReview ? Date.parse(p.nextReview) : 0;
-      const urgency = isHard ? 100 : dueMs <= now ? 80 : 40;
-      reviews.push({ item: w, score: urgency + (p.timesAgain || 0) * 15, bucket: 'review' });
+      const isDue = isCardDueToday(p, todayKey, now);
+      const sweetBoost = eff.isSweetSpot ? 120 : 0;
+      const dueBoost = isDue ? 90 : 20;
+      const hardBoost = isHard ? 35 : 0;
+      reviews.push({
+        item: w,
+        eff,
+        score: sweetBoost + dueBoost + hardBoost + (p.timesAgain || 0) * 10,
+        bucket: 'review',
+      });
     }
   }
 
@@ -104,36 +123,52 @@ export function buildTwentyCardDailySet({ allEnVocab = [], allFrVocab = [], prog
   const reviewIds = new Set(reviews.map((r) => r.item.id));
   for (const id of optedInLoopIds || []) {
     if (!reviewIds.has(id) && byId.has(id)) {
-      reviews.push({ item: byId.get(id), score: 95, bucket: 'review' });
+      const w = byId.get(id);
+      const eff = getEffectiveLevel(w);
+      reviews.push({
+        item: w,
+        eff,
+        score: (eff.isSweetSpot ? 140 : 85),
+        bucket: 'review',
+      });
       reviewIds.add(id);
     }
   }
 
   reviews.sort((a, b) => b.score - a.score);
-  const pickedReviews = reviews.slice(0, 15);
+  const reviewCap = Math.max(1, Math.round(goal * 0.75));
+  const pickedReviews = reviews.slice(0, reviewCap);
   const pickedIds = new Set(pickedReviews.map((r) => r.item.id));
 
-  // 2. Select max 5 new/hard words using pattern recognition
+  // 2. Fill remaining slots up to dailyGoal with new sweet-spot & C1/C2 cognate upgrade words
   const topPos = Object.entries(hardPatterns.posCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
-  const topLevel = Object.entries(hardPatterns.levelCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || 'B2';
+  const topLevel = Object.entries(hardPatterns.levelCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || 'B1';
 
   const newCandidates = [];
   for (const w of combined) {
     if (!w?.id || pickedIds.has(w.id)) continue;
     const p = progressMap[w.id];
     if (p?.status === 'mastered') continue;
-    let score = 10;
-    if (w.source === 'book_reader' || w.source === 'book_longpress') score += 60; // Prioritize real book words!
-    if ((p?.timesAgain || 0) > 0) score += 45;
-    if (topPos && w.pos === topPos) score += 22;
-    if (w.level === topLevel || w.level === 'B2' || w.level === 'C1') score += 18;
+    const eff = getEffectiveLevel(w);
+    let score = eff.isSweetSpot ? 80 : 12;
+    if (eff.isCognateUpgrade) score += 28;
+    if (w.source === 'book_reader' || w.source === 'book_longpress') score += 55;
+    if ((p?.timesAgain || 0) > 0) score += 40;
+    if (topPos && w.pos === topPos) score += 18;
+    if (eff.effectiveLevel === 'B1' || eff.effectiveLevel === 'A2') score += 16;
     if (w.language === 'fr') score += 10;
-    newCandidates.push({ item: w, score, bucket: (p?.timesAgain || 0) > 0 ? 'hard_pattern' : 'new_pattern' });
+    newCandidates.push({
+      item: w,
+      eff,
+      score,
+      bucket: (p?.timesAgain || 0) > 0 ? 'hard_pattern' : 'new_pattern',
+    });
   }
 
   newCandidates.sort((a, b) => b.score - a.score);
-  const pickedNew = newCandidates.slice(0, 5);
-  const deck = [...pickedReviews, ...pickedNew].slice(0, 20);
+  const remainingSlots = Math.max(0, goal - pickedReviews.length);
+  const pickedNew = newCandidates.slice(0, remainingSlots);
+  const deck = [...pickedReviews, ...pickedNew].slice(0, goal);
 
   const posPluralMap = {
     Verb: 'Verben',
@@ -143,14 +178,18 @@ export function buildTwentyCardDailySet({ allEnVocab = [], allFrVocab = [], prog
     Konnektor: 'Konnektoren',
   };
   const topPosLabel = topPos ? posPluralMap[topPos] || topPos : '';
+  const cognateCount = deck.filter((d) => d.eff?.isCognateUpgrade).length;
 
   return {
     deck,
     reviewCount: pickedReviews.length,
     newOrHardCount: pickedNew.length,
-    patternHint: topPosLabel
-      ? `Empfohlener Fokus: ${topPosLabel} · Niveau ${topLevel}`
-      : `Empfohlener Fokus: Buch-Markierungen · Niveau ${topLevel}`,
+    cognateCount,
+    patternHint: cognateCount > 0
+      ? `Sweet-Spot bis B1 · ${cognateCount} C1/C2-Kognaten-Upgrade${cognateCount === 1 ? '' : 's'}${topPosLabel ? ` · Fokus ${topPosLabel}` : ''}`
+      : topPosLabel
+        ? `Sweet-Spot bis B1 · Fokus: ${topPosLabel} (${topLevel})`
+        : `Sweet-Spot-Auswahl bis B1 (${goal} Karten/Tag)`,
   };
 }
 
@@ -222,12 +261,14 @@ export function createVocabCalendarController({
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const todayKey = getTodayKey();
 
+    const dailyGoal = Math.max(5, Math.min(100, Number(getSettings?.()?.dailyLimit) || 20));
     const twenty = buildTwentyCardDailySet({
       allEnVocab: getAllVocab?.() || [],
       allFrVocab: getFrenchVocab?.() || [],
       progressMap: getUserProgress?.() || {},
       bookCards: getBookCards?.() || [],
       optedInLoopIds: getOptedInLoopIds?.() || [],
+      dailyGoal,
     });
 
     const cells = [];

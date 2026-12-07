@@ -39,7 +39,7 @@ function escapeHtml(str) {
 function createDefaultStore() {
   return {
     version: 2,
-    dailyCap: 10,
+    dailyCap: 20,
     autoSpeak: true,
     optedInIds: [],
     customLoopWords: [],
@@ -71,6 +71,7 @@ export function createDailyLoopController({
   onAutoSaveBackup,
   showToast,
   getUnifiedStreak,
+  getWidgetDailyWords,
   onCardReviewed,
   onStateChanged,
 }) {
@@ -399,7 +400,7 @@ export function createDailyLoopController({
         lapses: nextFsrsCard.lapses,
         lastOutcome: 'again',
         fsrs: nextFsrsCard,
-        reviewLog: [...(prevSrs.reviewLog || []), fsrsLog].slice(-50),
+        reviewLog: [...(prevSrs.reviewLog || []), fsrsLog].slice(-100),
       };
       showToast?.('Kommt in dieser Runde gleich nochmal — bis es sitzt');
     } else {
@@ -410,7 +411,7 @@ export function createDailyLoopController({
         lapses: nextFsrsCard.lapses,
         lastOutcome: outcome,
         fsrs: nextFsrsCard,
-        reviewLog: [...(prevSrs.reviewLog || []), fsrsLog].slice(-50),
+        reviewLog: [...(prevSrs.reviewLog || []), fsrsLog].slice(-100),
       };
       if (!store.session.doneIds.includes(currentId)) {
         store.session.doneIds.push(currentId);
@@ -432,20 +433,21 @@ export function createDailyLoopController({
     if (!store.session.closed) {
       store.session.closed = true;
       store.session.closedAt = new Date().toISOString();
-      const prevDate = store.loopStreak.lastClosedDate;
-      if (prevDate !== today) {
-        const yesterday = new Date(Date.now() - 86400000);
-        const yKey = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(
-          yesterday.getDate()
-        ).padStart(2, '0')}`;
-        store.loopStreak.count = prevDate === yKey ? (store.loopStreak.count || 0) + 1 : 1;
+      store.loopStreak.totalLoopsClosed = (store.loopStreak.totalLoopsClosed || 0) + 1;
+      const unifiedAfter = getUnifiedStreak?.();
+      if (unifiedAfter?.completedToday && store.loopStreak.lastClosedDate !== today) {
+        store.loopStreak.count = unifiedAfter.streakDays;
         store.loopStreak.lastClosedDate = today;
-        store.loopStreak.totalLoopsClosed = (store.loopStreak.totalLoopsClosed || 0) + 1;
       }
       saveStore();
       onAutoSaveBackup?.({ silent: true, reason: 'daily_loop_closed' });
-      const streakShown = getUnifiedStreak?.()?.streakDays ?? store.loopStreak.count;
-      showToast?.(`Tages-Loop geschlossen · Serie: ${streakShown} ${streakShown === 1 ? 'Tag' : 'Tage'}`);
+      const streakShown = unifiedAfter?.streakDays ?? store.loopStreak.count ?? 0;
+      const needed = unifiedAfter?.cardsNeededForStreak ?? 0;
+      showToast?.(
+        needed > 0
+          ? `Tages-Loop geschlossen · Noch ${needed} ${needed === 1 ? 'Karte' : 'Karten'} bis Streak-Sicherung`
+          : `Tages-Loop geschlossen · Serie: ${streakShown} ${streakShown === 1 ? 'Tag' : 'Tage'}`
+      );
     }
     if (hostEl) render(hostEl);
   }
@@ -465,27 +467,37 @@ export function createDailyLoopController({
       const map = buildVocabLookupMap();
       const nextId = store.session.queueIds[0];
       const activeItem = (nextId && map.get(nextId)) || todayItems[0] || (getFrenchVocab?.() || [])[0] || (getAllVocab?.() || [])[0];
+      const doneSet = new Set(store.session.doneIds || []);
       const totalToday = store.session.doneIds.length + store.session.queueIds.length;
       const doneToday = store.session.doneIds.length;
       const unified = getUnifiedStreak?.();
       const streak = unified ? unified.streakDays : (store.loopStreak?.count || 0);
-      const completedToday = unified ? unified.completedToday : (doneToday >= 1 || Boolean(store.session.closed));
+      const completedToday = unified ? unified.completedToday : false;
       const remainingCards = unified ? unified.remainingCards : store.session.queueIds.length;
+      const reviewedToday = unified ? unified.reviewedToday : doneToday;
+      const dailyGoal = unified ? unified.dailyGoal : store.dailyCap || 20;
 
-      const statusText = store.session.closed
-        ? `Loop fertig (${doneToday}/${totalToday}) · ${streak}T Serie`
-        : totalToday > 0
-          ? `Daily Loop ${doneToday}/${totalToday} · ${streak}T Serie`
-          : `${store.optedInIds.length} im Loop · ${streak}T Serie`;
+      const customWidget = getWidgetDailyWords?.();
+      const statusText = customWidget?.progressText
+        || (store.session.closed
+          ? `Tagesziel ${reviewedToday}/${dailyGoal} · ${streak}T Serie`
+          : `Heute ${reviewedToday}/${dailyGoal} · ${streak}T Serie${totalToday > 0 ? ` (${doneToday}/${totalToday} Loop)` : ''}`);
 
-      const widgetQueue = (todayItems.length ? todayItems : (getFrenchVocab?.() || getAllVocab?.() || []).slice(0, 12))
-        .slice(0, 15)
-        .map((w) => ({ word: w.word, translation: w.translation }));
+      const widgetQueue = Array.isArray(customWidget?.words) && customWidget.words.length > 0
+        ? customWidget.words.slice(0, 15)
+        : (todayItems.length ? todayItems : (getFrenchVocab?.() || getAllVocab?.() || []).slice(0, 12))
+            .slice(0, 15)
+            .map((w) => ({
+              word: w.word,
+              translation: w.translation,
+              done: doneSet.has(w.id),
+              level: w.level || 'B1',
+            }));
 
       if (typeof window.AndroidWidget.updateWidget === 'function') {
         window.AndroidWidget.updateWidget(
-          activeItem ? activeItem.word : 'Vocabeln V2',
-          activeItem ? activeItem.translation : 'Tippe für deinen Daily Loop',
+          customWidget?.activeWord || (activeItem ? activeItem.word : 'Vocabeln V2'),
+          customWidget?.activeTranslation || (activeItem ? activeItem.translation : 'Tippe für deinen Daily Loop'),
           statusText,
           JSON.stringify(widgetQueue)
         );
@@ -527,8 +539,10 @@ export function createDailyLoopController({
 
     const unified = getUnifiedStreak?.();
     const displayStreak = unified ? unified.streakDays : (store.loopStreak.count || 0);
-    const securedToday = unified ? unified.completedToday : (doneCount >= 1 || Boolean(store.session.closed));
-    const neededCards = unified ? unified.cardsNeededForStreak : (securedToday ? 0 : 1);
+    const dailyGoal = unified ? unified.dailyGoal : (store.dailyCap || 20);
+    const reviewedToday = unified ? unified.reviewedToday : doneCount;
+    const securedToday = unified ? unified.completedToday : reviewedToday >= dailyGoal;
+    const neededCards = unified ? unified.cardsNeededForStreak : Math.max(0, dailyGoal - reviewedToday);
 
     container.innerHTML = `
       <div class="dl-shell">
@@ -537,13 +551,13 @@ export function createDailyLoopController({
             <div>
               <h1 style="margin:0;">Tagesrunde</h1>
               <p class="muted" style="margin:0.2rem 0 0;">
-                Deine persönlich ausgewählten Wörter (EN &amp; FR) · ${doneCount}/${totalSession} heute · Serie ${displayStreak} ${displayStreak === 1 ? 'Tag' : 'Tage'}
+                Deine persönlich ausgewählten Wörter (EN &amp; FR) · ${doneCount}/${totalSession} im Loop · Serie ${displayStreak} ${displayStreak === 1 ? 'Tag' : 'Tage'}
               </p>
               <div id="dl-streak-status-banner" class="dl-streak-banner ${securedToday ? 'is-secured' : ''}">
                 ${
                   securedToday
-                    ? `Heute gesichert ✓ (${displayStreak} ${displayStreak === 1 ? 'Tag' : 'Tage'})`
-                    : `Noch ${neededCards} ${neededCards === 1 ? 'Karte' : 'Karten'} bis Streak-Sicherung`
+                    ? `Heute gesichert ✓ (${displayStreak} ${displayStreak === 1 ? 'Tag' : 'Tage'} · ${reviewedToday}/${dailyGoal})`
+                    : `Noch ${neededCards} ${neededCards === 1 ? 'Karte' : 'Karten'} bis Streak-Sicherung (${reviewedToday}/${dailyGoal})`
                 }
               </div>
             </div>
@@ -737,7 +751,8 @@ export function createDailyLoopController({
             <div class="vocab-col-header">
               <span class="vocab-col-title">Deine Loop-Auswahl (${optedInItems.length})</span>
               <select id="dl-cap-select" class="select-sm" aria-label="Tageslimit">
-                ${[5, 10, 15, 20, 30]
+                ${Array.from(new Set([5, 10, 15, 20, 30, 50, 100, store.dailyCap || 20]))
+                  .sort((a, b) => a - b)
                   .map((n) => `<option value="${n}" ${store.dailyCap === n ? 'selected' : ''}>${n}/Tag</option>`)
                   .join('')}
               </select>
@@ -848,7 +863,7 @@ export function createDailyLoopController({
       addCustomWordToLoop({ word: w, translation: t, example: ex, language: lang });
     });
     container.querySelector('#dl-cap-select')?.addEventListener('change', (e) => {
-      store.dailyCap = Number(e.target.value) || 10;
+      store.dailyCap = Math.max(5, Math.min(100, Math.round(Number(e.target.value) || 20)));
       saveStore();
       render(container);
     });
@@ -863,8 +878,17 @@ export function createDailyLoopController({
     });
   }
 
+  function setDailyCap(cap) {
+    const nextCap = Math.max(5, Math.min(100, Math.round(Number(cap) || 20)));
+    store.dailyCap = nextCap;
+    saveStore();
+    if (hostEl) render(hostEl);
+    return nextCap;
+  }
+
   return {
     render,
+    setDailyCap,
     isOptedIn,
     toggleOptIn,
     bulkAddToLoop,
