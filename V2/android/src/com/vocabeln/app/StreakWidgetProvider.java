@@ -104,17 +104,17 @@ public class StreakWidgetProvider extends AppWidgetProvider {
         views.setTextViewTextSize(R.id.streak_number, TypedValue.COMPLEX_UNIT_SP, numberSizeSp);
 
         boolean flameSwap = prefs.getBoolean(VocabelnWidgetProvider.KEY_SMALL_FLAME_SWAP, false);
+        boolean useAmber = flameSwap ? !isSecuredToday : isSecuredToday;
 
         views.setImageViewBitmap(
                 R.id.streak_widget_bg_image,
                 VocabelnWidgetProvider.buildGlassBgBitmap(
                         180, 180, 32f,
                         widgetOpacity, whiteAlpha, blackAlpha,
-                        false, false
+                        useAmber, false
                 )
         );
 
-        boolean useAmber = flameSwap ? !isSecuredToday : isSecuredToday;
         int flameColor = useAmber
                 ? Color.parseColor("#F59E0B")
                 : Color.parseColor("#111111");

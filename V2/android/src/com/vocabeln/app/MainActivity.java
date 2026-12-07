@@ -431,6 +431,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStop() {
+        super.onStop();
+        applyPendingLauncherIconVariant();
+    }
+
+    @Override
     protected void onDestroy() {
         if (quickShareManager != null) {
             quickShareManager.shutdown();
@@ -637,7 +643,6 @@ public class MainActivity extends Activity {
                         .apply();
                 VocabelnWidgetProvider.updateAllWidgets(MainActivity.this);
                 StreakWidgetProvider.updateAllWidgets(MainActivity.this);
-                applyLauncherIconVariant(clampedVariant);
             } catch (Exception ignored) {
             }
         }
@@ -648,7 +653,6 @@ public class MainActivity extends Activity {
                 int clampedVariant = Math.max(1, Math.min(3, iconVariant));
                 SharedPreferences prefs = getSharedPreferences(VocabelnWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
                 prefs.edit().putInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, clampedVariant).apply();
-                applyLauncherIconVariant(clampedVariant);
             } catch (Exception ignored) {
             }
         }
@@ -661,6 +665,15 @@ public class MainActivity extends Activity {
                 StreakWidgetProvider.updateAllWidgets(MainActivity.this);
             } catch (Exception ignored) {
             }
+        }
+    }
+
+    private void applyPendingLauncherIconVariant() {
+        try {
+            SharedPreferences prefs = getSharedPreferences(VocabelnWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
+            int variant = prefs.getInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, 1);
+            applyLauncherIconVariant(variant);
+        } catch (Exception ignored) {
         }
     }
 

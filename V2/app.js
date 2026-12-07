@@ -3196,7 +3196,7 @@ function getWidgetAppearance() {
   };
 }
 
-function buildPreviewGlassGradient(cfg) {
+function buildPreviewGlassGradient(cfg, isAmber = false) {
   const master = cfg.opacity / 100;
   const wAlpha = (cfg.whiteAlpha / 100) * master;
   const bAlpha = (cfg.blackAlpha / 100) * master;
@@ -3204,7 +3204,8 @@ function buildPreviewGlassGradient(cfg) {
   const wBot = (wAlpha * (wAlpha >= 0.5 ? (wAlpha - 0.5) * 2 : 0)).toFixed(3);
   const bTop = bAlpha.toFixed(3);
   const bBot = (bAlpha * (0.72 + 0.28 * bAlpha)).toFixed(3);
-  return `linear-gradient(180deg, rgba(255,255,255,${wTop}) 0%, rgba(255,255,255,${wBot}) 100%), linear-gradient(180deg, rgba(20,24,32,${bTop}) 0%, rgba(20,24,32,${bBot}) 100%)`;
+  const rgb = isAmber ? '180,108,22' : '20,24,32';
+  return `linear-gradient(180deg, rgba(255,255,255,${wTop}) 0%, rgba(255,255,255,${wBot}) 100%), linear-gradient(180deg, rgba(${rgb},${bTop}) 0%, rgba(${rgb},${bBot}) 100%)`;
 }
 
 function renderWidgetGlassSettingsUi() {
@@ -3243,8 +3244,8 @@ function renderWidgetGlassSettingsUi() {
 
   const largePreview = document.getElementById('preview-large-widget');
   const streakPreview = document.getElementById('preview-streak-widget');
-  if (largePreview) largePreview.style.background = buildPreviewGlassGradient(cfg.large);
-  if (streakPreview) streakPreview.style.background = buildPreviewGlassGradient(cfg.small);
+  if (largePreview) largePreview.style.background = buildPreviewGlassGradient(cfg.large, false);
+  if (streakPreview) streakPreview.style.background = buildPreviewGlassGradient(cfg.small, !cfg.small.flameSwap);
 
   const flamePreview = document.getElementById('preview-streak-flame');
   if (flamePreview) {
@@ -3253,8 +3254,8 @@ function renderWidgetGlassSettingsUi() {
   const swapBtn = document.getElementById('toggle-small-flame-swap-btn');
   if (swapBtn) {
     swapBtn.textContent = cfg.small.flameSwap
-      ? 'Flamme getauscht: Schwarz ↔ Bernstein'
-      : 'Flamme: Bernstein ↔ Schwarz';
+      ? 'Getauscht: Schwarz (aktiv) / Bernstein (aus)'
+      : 'Standard: Bernstein (aktiv) / Schwarz (aus)';
   }
 }
 
@@ -5385,13 +5386,15 @@ function wireStaticEvents() {
     btn.addEventListener('click', () => {
       const v = Number(btn.dataset.iconVariant) || 1;
       applyWidgetAppearanceChange({ iconVariant: v });
-      showToast(`App-Icon Variante ${v} aktiviert`);
+      showToast(`App-Icon Variante ${v} gewählt — wechselt beim Verlassen der App`);
     });
   });
   document.getElementById('toggle-small-flame-swap-btn')?.addEventListener('click', () => {
     const cur = getWidgetAppearance();
     applyWidgetAppearanceChange({ flameSwap: !cur.small.flameSwap }, { pushAndroid: true, target: 'small' });
-    showToast(cur.small.flameSwap ? 'Flamme: Bernstein aktiv / Schwarz aus' : 'Flamme getauscht: Schwarz aktiv / Bernstein aus');
+    showToast(cur.small.flameSwap
+      ? 'Kleines Widget: Bernstein (aktiv) / Schwarz (aus)'
+      : 'Kleines Widget getauscht: Schwarz (aktiv) / Bernstein (aus)');
   });
   document.querySelectorAll('#widget-glass-target-tabs .widget-target-tab').forEach((btn) => {
     btn.addEventListener('click', () => {

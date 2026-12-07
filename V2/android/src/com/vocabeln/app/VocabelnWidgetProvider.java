@@ -165,9 +165,9 @@ public class VocabelnWidgetProvider extends AppWidgetProvider {
         float wAlpha = Math.max(0f, Math.min(1f, (whiteAlphaPct / 100f) * master));
         float bAlpha = Math.max(0f, Math.min(1f, (blackAlphaPct / 100f) * master));
 
-        int baseR = isFomo ? 122 : 22;
-        int baseG = isFomo ? 68 : 28;
-        int baseB = isFomo ? 30 : 38;
+        int baseR = isFomo ? 180 : 22;
+        int baseG = isFomo ? 108 : 28;
+        int baseB = isFomo ? 22 : 38;
 
         int bTopA = Math.round(bAlpha * 255f);
         float bBotFactor = 0.72f + 0.28f * bAlpha;
