@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_streak_bg_secured"
-    android:padding="14dp">
+    android:padding="8dp">
 
     <!-- Ruhiger Statuspunkt (8dp) oben rechts im Zustand Gesichert -->
     <ImageView
@@ -29,6 +29,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:fontFamily="serif"
+            android:gravity="center"
             android:includeFontPadding="false"
             android:text="0"
             android:textColor="#F7F5F0"
@@ -40,6 +41,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:fontFamily="sans-serif"
+            android:gravity="center"
             android:letterSpacing="0.16"
             android:text="TAGE"
             android:textColor="#C4C7CE"

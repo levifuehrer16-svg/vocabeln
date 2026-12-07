@@ -67,20 +67,21 @@
         android:textColor="#CBD4DF"
         android:textSize="13sp" />
 
-    <!-- Compact Daily Word Selection List (Liquid-Glass Shelf) -->
+    <!-- Compact Daily Word Selection List (flat directly on Liquid-Glass) -->
     <LinearLayout
         android:id="@+id/widget_daily_list_container"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:background="@drawable/widget_list_bg"
         android:orientation="vertical"
-        android:padding="8dp">
+        android:paddingTop="4dp"
+        android:paddingBottom="2dp">
 
         <TextView
             android:id="@+id/widget_list_header"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="start"
             android:letterSpacing="0.08"
             android:text="HEUTIGE AUSWAHL"
             android:textColor="#A8B7C9"
@@ -109,7 +110,9 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:ellipsize="end"
+                android:gravity="start"
                 android:maxLines="1"
+                android:singleLine="true"
                 android:textColor="#F7F5F0"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -117,11 +120,12 @@
                 android:id="@+id/widget_list_trans_1"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="8dp"
                 android:layout_weight="1.15"
                 android:ellipsize="end"
-                android:gravity="end"
+                android:gravity="start"
                 android:maxLines="1"
+                android:singleLine="true"
                 android:textColor="#BFC8D6"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -148,7 +152,9 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:ellipsize="end"
+                android:gravity="start"
                 android:maxLines="1"
+                android:singleLine="true"
                 android:textColor="#F7F5F0"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -156,11 +162,12 @@
                 android:id="@+id/widget_list_trans_2"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="8dp"
                 android:layout_weight="1.15"
                 android:ellipsize="end"
-                android:gravity="end"
+                android:gravity="start"
                 android:maxLines="1"
+                android:singleLine="true"
                 android:textColor="#BFC8D6"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -187,7 +194,9 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:ellipsize="end"
+                android:gravity="start"
                 android:maxLines="1"
+                android:singleLine="true"
                 android:textColor="#F7F5F0"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -195,11 +204,12 @@
                 android:id="@+id/widget_list_trans_3"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="8dp"
                 android:layout_weight="1.15"
                 android:ellipsize="end"
-                android:gravity="end"
+                android:gravity="start"
                 android:maxLines="1"
+                android:singleLine="true"
                 android:textColor="#BFC8D6"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -226,7 +236,9 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:ellipsize="end"
+                android:gravity="start"
                 android:maxLines="1"
+                android:singleLine="true"
                 android:textColor="#F7F5F0"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -234,11 +246,12 @@
                 android:id="@+id/widget_list_trans_4"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="8dp"
                 android:layout_weight="1.15"
                 android:ellipsize="end"
-                android:gravity="end"
+                android:gravity="start"
                 android:maxLines="1"
+                android:singleLine="true"
                 android:textColor="#BFC8D6"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -248,7 +261,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
+            android:ellipsize="end"
             android:fontFamily="monospace"
+            android:gravity="start"
+            android:maxLines="1"
             android:textColor="#9FB4CC"
             android:textSize="10sp"
             android:visibility="gone" />

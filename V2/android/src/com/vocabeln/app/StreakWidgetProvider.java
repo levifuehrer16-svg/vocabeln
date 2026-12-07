@@ -8,6 +8,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -18,11 +20,13 @@ import java.util.Locale;
 /**
  * Schlichtes Streak-Widget ohne Hintergrundbilder.
  *
- * 1. Zustand Gesichert: Mattes Obsidian-Dunkel (#141518), 20dp Rundung,
- *    Statuspunkt (#B8B9A8) oben rechts, Serif-Zahl (#F2EFE9), "TAGE" (#8A8B8E).
- * 2. Zustand Offen / Abend-FOMO (ab 18:00 Uhr): Warmes Bernstein-Terrakotta (#B56527),
- *    20dp Rundung, Serif-Zahl (#2A170A), Monospace-Countdown ("Xh Ym") und
- *    schmale Fortschrittsleiste mit hellem Bernstein-Indikator am unteren Rand.
+ * 1. Zustand Gesichert: Liquid-Glass Obsidian, 20dp Rundung,
+ *    Statuspunkt oben rechts, Serif-Zahl (#F7F5F0), "TAGE" (#C4C7CE).
+ * 2. Zustand Offen / Abend-FOMO (ab 18:00 Uhr): Liquid-Glass Bernstein,
+ *    20dp Rundung, Serif-Zahl (#FFF9F0), Monospace-Countdown ("Xh Ym") und
+ *    schmale Fortschrittsleiste am unteren Rand.
+ * 3. Auf kleinen 1x1-Flächen (40–99dp): Zahl skaliert und sauber zentriert,
+ *    TAGE / Countdown bei zu wenig Platz ausgeblendet.
  */
 public class StreakWidgetProvider extends AppWidgetProvider {
     public static final String KEY_STREAK_COUNT = "streak_count";
@@ -39,6 +43,17 @@ public class StreakWidgetProvider extends AppWidgetProvider {
         for (int appWidgetId : appWidgetIds) {
             updateSingleWidget(context, appWidgetManager, appWidgetId);
         }
+    }
+
+    @Override
+    public void onAppWidgetOptionsChanged(
+            Context context,
+            AppWidgetManager appWidgetManager,
+            int appWidgetId,
+            Bundle newOptions
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions);
+        updateSingleWidget(context, appWidgetManager, appWidgetId);
     }
 
     public static void updateAllWidgets(Context context) {
@@ -69,8 +84,16 @@ public class StreakWidgetProvider extends AppWidgetProvider {
         int minute = now.get(Calendar.MINUTE);
         boolean isEveningFomo = !isSecuredToday && hour >= 18;
 
+        Bundle opts = mgr.getAppWidgetOptions(appWidgetId);
+        int minW = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110) : 110;
+        int minH = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110) : 110;
+        boolean isCompact1x1 = minW < 100 || minH < 100;
+        boolean isUltraTiny = minW < 65 || minH < 65;
+
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_streak);
         views.setTextViewText(R.id.streak_number, String.valueOf(streak));
+        float numberSizeSp = isUltraTiny ? 26f : (isCompact1x1 ? 34f : 54f);
+        views.setTextViewTextSize(R.id.streak_number, TypedValue.COMPLEX_UNIT_SP, numberSizeSp);
 
         if (isEveningFomo) {
             // Zustand Offen / Abend-FOMO (ab 18:00 Uhr) — Liquid-Glass Bernstein
@@ -78,15 +101,20 @@ public class StreakWidgetProvider extends AppWidgetProvider {
             views.setViewVisibility(R.id.streak_status_dot, View.GONE);
             views.setTextColor(R.id.streak_number, COLOR_NUMBER_FOMO);
 
-            int totalMinutesRemaining = Math.max(0, (24 * 60) - (hour * 60 + minute));
-            int remHours = totalMinutesRemaining / 60;
-            int remMins = totalMinutesRemaining % 60;
-            String countdown = String.format(Locale.US, "%dh %02dm", remHours, remMins);
-
             views.setViewVisibility(R.id.streak_subtitle, View.GONE);
-            views.setViewVisibility(R.id.streak_countdown, View.VISIBLE);
-            views.setTextViewText(R.id.streak_countdown, countdown);
-            views.setTextColor(R.id.streak_countdown, COLOR_COUNTDOWN_FOMO);
+            if (isUltraTiny || minH < 85 || minW < 85) {
+                views.setViewVisibility(R.id.streak_countdown, View.GONE);
+            } else {
+                int totalMinutesRemaining = Math.max(0, (24 * 60) - (hour * 60 + minute));
+                int remHours = totalMinutesRemaining / 60;
+                int remMins = totalMinutesRemaining % 60;
+                String countdown = String.format(Locale.US, "%dh %02dm", remHours, remMins);
+
+                views.setViewVisibility(R.id.streak_countdown, View.VISIBLE);
+                views.setTextViewText(R.id.streak_countdown, countdown);
+                views.setTextViewTextSize(R.id.streak_countdown, TypedValue.COMPLEX_UNIT_SP, isCompact1x1 ? 10f : 13f);
+                views.setTextColor(R.id.streak_countdown, COLOR_COUNTDOWN_FOMO);
+            }
 
             int elapsedEveningMinutes = Math.max(0, Math.min(360, (hour - 18) * 60 + minute));
             views.setViewVisibility(R.id.streak_fomo_progress, View.VISIBLE);
@@ -97,9 +125,13 @@ public class StreakWidgetProvider extends AppWidgetProvider {
             views.setViewVisibility(R.id.streak_status_dot, isSecuredToday ? View.VISIBLE : View.GONE);
             views.setTextColor(R.id.streak_number, COLOR_NUMBER_SECURED);
 
-            views.setViewVisibility(R.id.streak_subtitle, View.VISIBLE);
-            views.setTextViewText(R.id.streak_subtitle, "TAGE");
-            views.setTextColor(R.id.streak_subtitle, COLOR_SUBTITLE_SECURED);
+            if (isCompact1x1) {
+                views.setViewVisibility(R.id.streak_subtitle, View.GONE);
+            } else {
+                views.setViewVisibility(R.id.streak_subtitle, View.VISIBLE);
+                views.setTextViewText(R.id.streak_subtitle, "TAGE");
+                views.setTextColor(R.id.streak_subtitle, COLOR_SUBTITLE_SECURED);
+            }
 
             views.setViewVisibility(R.id.streak_countdown, View.GONE);
             views.setViewVisibility(R.id.streak_fomo_progress, View.GONE);
