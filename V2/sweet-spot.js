@@ -276,6 +276,25 @@ function defaultShuffle(arr) {
   return copy;
 }
 
+/**
+ * Erkennt gravierende FSRS-Sorgenkinder (hohe Lapses, Leech-Status oder schwache Stabilität/hohe Schwierigkeit).
+ */
+export function isSevereFsrsTroublemaker(entry) {
+  if (!entry || entry.status !== 'learning') return false;
+  const fsrs = entry.fsrs || {};
+  const lapses = Math.max(Number(fsrs.lapses || 0), Number(entry.lapses || 0), Number(entry.timesAgain || 0));
+  const reps = Math.max(Number(fsrs.reps || 0), Number(entry.repetitions || 0), Number(entry.timesSeen || 0));
+  const stability = typeof fsrs.stability === 'number' ? fsrs.stability : null;
+  const difficulty = typeof fsrs.difficulty === 'number' ? fsrs.difficulty : null;
+  const ease = typeof entry.easeFactor === 'number' ? entry.easeFactor : null;
+
+  if (fsrs.leech) return true;
+  if (lapses >= 3) return true;
+  if (reps >= 2 && stability !== null && stability < 1.5 && (difficulty === null || difficulty >= 7.0)) return true;
+  if (lapses >= 2 && ((difficulty !== null && difficulty >= 8.0) || (ease !== null && ease < 1.8))) return true;
+  return false;
+}
+
 function getDueUrgencyScore(progressEntry, nowMs) {
   let urgency = 0;
   if (progressEntry?.fsrs?.due) {
@@ -286,6 +305,7 @@ function getDueUrgencyScore(progressEntry, nowMs) {
   }
   urgency += (progressEntry?.timesAgain || 0) * 2;
   if (progressEntry?.fsrs?.leech) urgency += 5;
+  if (isSevereFsrsTroublemaker(progressEntry)) urgency += 6;
   return urgency;
 }
 

@@ -6,6 +6,7 @@ import {
   isGermanCognateUpgrade,
   getEffectiveLevel,
   selectSweetSpotDailyPackage,
+  isSevereFsrsTroublemaker,
 } from '../sweet-spot.js';
 import { buildNewOnlyCalendarMap } from '../vocab-calendar.js';
 
@@ -184,4 +185,40 @@ test('Kalender zeigt strikt nur neue Vokabeln an, niemals FSRS-Wiederholungen', 
     ['rep_2']
   );
 });
+
+test('Gravierende FSRS-Sorgenkinder erscheinen heute klar markiert im Kalender, normale Wiederholungen nicht', () => {
+  const progress = {
+    normal_rep: {
+      status: 'learning',
+      repetitions: 3,
+      lapses: 0,
+      fsrs: { lapses: 0, reps: 3, stability: 8.5, difficulty: 4.5 },
+      reviewLog: [{ at: '2026-12-01T09:00:00.000Z', rating: 3 }],
+    },
+    trouble_card: {
+      status: 'learning',
+      repetitions: 4,
+      lapses: 4,
+      timesAgain: 4,
+      fsrs: { lapses: 4, reps: 4, stability: 0.6, difficulty: 8.8 },
+      reviewLog: [{ at: '2026-12-02T09:00:00.000Z', rating: 1 }],
+    },
+  };
+  assert.equal(isSevereFsrsTroublemaker(progress.normal_rep), false);
+  assert.equal(isSevereFsrsTroublemaker(progress.trouble_card), true);
+
+  const lookup = new Map([
+    ['normal_rep', { id: 'normal_rep', word: 'prepare', translation: 'vorbereiten', language: 'en' }],
+    ['trouble_card', { id: 'trouble_card', word: 'ubiquitous', translation: 'allgegenwärtig', language: 'en' }],
+  ]);
+
+  const map = buildNewOnlyCalendarMap({}, progress, lookup, '2026-12-07');
+  const todayList = map['2026-12-07'] || [];
+  assert.equal(todayList.length, 1);
+  assert.equal(todayList[0].id, 'trouble_card');
+  assert.equal(todayList[0].isTroublemaker, true);
+  assert.equal(todayList[0].source, 'fsrs_troublemaker');
+  assert.match(todayList[0].troubleReason, /4 Lapses/);
+});
+
 

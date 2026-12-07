@@ -9,7 +9,7 @@
  */
 
 import { renderCrossMiniBadgeHtml, hydrateCrossTranslations } from './cross-translate.js';
-import { getEffectiveLevel, isCardDueToday } from './sweet-spot.js';
+import { getEffectiveLevel, isCardDueToday, isSevereFsrsTroublemaker } from './sweet-spot.js';
 
 export const VOCAB_CALENDAR_STORAGE_KEY = 'vocabeln_calendar_log_v1';
 
@@ -107,13 +107,15 @@ export function buildTwentyCardDailySet({
     }
     if (p.status === 'learning') {
       const isDue = isCardDueToday(p, todayKey, now);
+      const isTroublemaker = isSevereFsrsTroublemaker(p);
       const sweetBoost = eff.isSweetSpot ? 120 : 0;
       const dueBoost = isDue ? 90 : 20;
       const hardBoost = isHard ? 35 : 0;
+      const troubleBoost = isTroublemaker ? 65 : 0;
       reviews.push({
         item: w,
         eff,
-        score: sweetBoost + dueBoost + hardBoost + (p.timesAgain || 0) * 10,
+        score: sweetBoost + dueBoost + hardBoost + troubleBoost + (p.timesAgain || 0) * 10,
         bucket: 'review',
       });
     }
@@ -232,13 +234,25 @@ export function formatGermanDate(isoKey) {
   }).format(d);
 }
 
-export function buildNewOnlyCalendarMap(log = {}, progress = {}, lookup = new Map()) {
+export function buildNewOnlyCalendarMap(
+  log = {},
+  progress = {},
+  lookup = new Map(),
+  todayKey = getTodayKey()
+) {
   const merged = {};
   const seenIds = new Set();
 
   for (const [k, arr] of Object.entries(log || {})) {
     if (!Array.isArray(arr)) continue;
-    const onlyNew = arr.filter((entry) => entry && entry.id && entry.source !== 'learning' && entry.source !== 'review');
+    const onlyNew = arr.filter(
+      (entry) =>
+        entry &&
+        entry.id &&
+        entry.source !== 'learning' &&
+        entry.source !== 'review' &&
+        entry.source !== 'fsrs_troublemaker'
+    );
     if (onlyNew.length > 0) {
       merged[k] = [...onlyNew];
       for (const entry of onlyNew) seenIds.add(entry.id);
@@ -266,6 +280,39 @@ export function buildNewOnlyCalendarMap(log = {}, progress = {}, lookup = new Ma
     seenIds.add(id);
   }
 
+  // Gravierende FSRS-Sorgenkinder bei Bedarf für heute zusätzlich einblenden (klar markiert)
+  if (todayKey && /^\d{4}-\d{2}-\d{2}$/.test(todayKey)) {
+    const todayIds = new Set((merged[todayKey] || []).map((x) => x.id));
+    for (const [id, entry] of Object.entries(progress || {})) {
+      if (todayIds.has(id)) continue;
+      if (!isSevereFsrsTroublemaker(entry)) continue;
+      const w = lookup.get(id);
+      if (!w) continue;
+      const lapses = Math.max(
+        Number(entry?.fsrs?.lapses || 0),
+        Number(entry?.lapses || 0),
+        Number(entry?.timesAgain || 0)
+      );
+      const stability = typeof entry?.fsrs?.stability === 'number' ? entry.fsrs.stability : null;
+      const troubleReason = lapses >= 2
+        ? `${lapses} Lapses`
+        : stability !== null && stability < 1.5
+          ? `Stabilität ${stability.toFixed(1)}d`
+          : 'FSRS-Schwierig';
+      if (!merged[todayKey]) merged[todayKey] = [];
+      merged[todayKey].push({
+        id,
+        word: w.word,
+        translation: w.translation,
+        language: w.language === 'fr' ? 'fr' : 'en',
+        source: 'fsrs_troublemaker',
+        isTroublemaker: true,
+        troubleReason,
+      });
+      todayIds.add(id);
+    }
+  }
+
   return merged;
 }
 
@@ -289,7 +336,7 @@ export function createVocabCalendarController({
     for (const w of [...(getAllVocab?.() || []), ...(getFrenchVocab?.() || []), ...(getBookCards?.() || [])]) {
       if (w?.id) lookup.set(w.id, w);
     }
-    return buildNewOnlyCalendarMap(log, progress, lookup);
+    return buildNewOnlyCalendarMap(log, progress, lookup, getTodayKey());
   }
 
   function render(container) {
@@ -329,6 +376,8 @@ export function createVocabCalendarController({
     }
 
     const dayWords = calMap[selectedDateKey] || [];
+    const troubleCount = dayWords.filter((w) => w.isTroublemaker || w.source === 'fsrs_troublemaker').length;
+    const newWordsCount = dayWords.length - troubleCount;
     const formattedSelectedDate = formatGermanDate(selectedDateKey);
 
     container.innerHTML = `
@@ -357,28 +406,36 @@ export function createVocabCalendarController({
         <div class="vcal-day-detail">
           <div class="vocab-col-header">
             <span class="vocab-col-title">Gelernt am ${escapeHtml(formattedSelectedDate)}</span>
-            <span class="clean-word-meta mono-metric">${dayWords.length} Wörter</span>
+            <span class="clean-word-meta mono-metric">${newWordsCount} Neu${
+              troubleCount > 0 ? ` · ${troubleCount} Sorgenkind${troubleCount === 1 ? '' : 'er'}` : ''
+            }</span>
           </div>
           ${
             dayWords.length === 0
               ? `<p class="muted" style="font-size:0.84rem;padding:0.4rem 0;">An diesem Tag noch keine neuen Wörter geloggt.</p>`
               : `<div class="clean-vocab-list" style="max-height:220px;overflow-y:auto;">
                   ${dayWords
-                    .map(
-                      (w) => `
-                    <div class="clean-word-row" style="padding:0.45rem 0.1rem;">
+                    .map((w) => {
+                      const isTrouble = w.isTroublemaker || w.source === 'fsrs_troublemaker';
+                      return `
+                    <div class="clean-word-row" style="padding:0.45rem 0.1rem;${isTrouble ? 'opacity:0.62;' : ''}">
                       <div class="clean-word-top">
                         <div>
                           <span class="lang-code-tag ${w.language === 'fr' ? 'fr' : ''}">${w.language === 'fr' ? 'FR' : 'EN'}</span>
-                          <strong style="margin-left:0.35rem;">${escapeHtml(w.word)}</strong>
+                          <strong style="margin-left:0.35rem;${isTrouble ? 'color:var(--text-muted,#6b7280);' : ''}">${escapeHtml(w.word)}</strong>
                           <span class="muted" style="font-size:0.82rem;"> · ${escapeHtml(w.translation)}</span>
+                          ${
+                            isTrouble
+                              ? `<span class="muted" style="font-size:0.74rem;margin-left:0.35rem;">· FSRS-Sorgenkind${w.troubleReason ? ` (${escapeHtml(w.troubleReason)})` : ''}</span>`
+                              : ''
+                          }
                           ${renderCrossMiniBadgeHtml(w.word, w.language === 'fr' ? 'fr' : 'en', { compact: true })}
                         </div>
                         <button type="button" class="glass-icon-btn vcal-speak-btn" data-word="${escapeHtml(w.word)}" data-lang="${w.language === 'fr' ? 'fr-FR' : 'en-GB'}">Hören</button>
                       </div>
                     </div>
-                  `
-                    )
+                  `;
+                    })
                     .join('')}
                 </div>`
           }
