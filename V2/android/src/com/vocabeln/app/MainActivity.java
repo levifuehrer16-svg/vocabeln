@@ -655,13 +655,25 @@ public class MainActivity extends Activity {
                     pkg + ".LauncherAlias3"
             };
             int targetIdx = Math.max(0, Math.min(2, variant - 1));
+            // 1. Gewünschten Alias zuerst aktivieren
+            ComponentName targetCn = new ComponentName(pkg, aliases[targetIdx]);
+            if (pm.getComponentEnabledSetting(targetCn) != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+                pm.setComponentEnabledSetting(
+                        targetCn,
+                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                        PackageManager.DONT_KILL_APP
+                );
+            }
+            // 2. Alle anderen Aliase danach deaktivieren
             for (int i = 0; i < aliases.length; i++) {
+                if (i == targetIdx) continue;
                 ComponentName cn = new ComponentName(pkg, aliases[i]);
-                int desired = (i == targetIdx)
-                        ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                        : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
-                if (pm.getComponentEnabledSetting(cn) != desired) {
-                    pm.setComponentEnabledSetting(cn, desired, PackageManager.DONT_KILL_APP);
+                if (pm.getComponentEnabledSetting(cn) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+                    pm.setComponentEnabledSetting(
+                            cn,
+                            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                            PackageManager.DONT_KILL_APP
+                    );
                 }
             }
         } catch (Exception ignored) {

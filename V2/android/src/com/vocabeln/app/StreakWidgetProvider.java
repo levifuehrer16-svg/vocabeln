@@ -112,9 +112,14 @@ public class StreakWidgetProvider extends AppWidgetProvider {
                 )
         );
 
+        int flameColor = isSecuredToday
+                ? Color.parseColor("#F59E0B")
+                : Color.parseColor("#111111");
+        views.setViewVisibility(R.id.small_widget_flame_icon, View.VISIBLE);
+        views.setInt(R.id.small_widget_flame_icon, "setColorFilter", flameColor);
+
         if (isEveningFomo) {
             // Zustand Offen / Abend-FOMO (ab 18:00 Uhr) — ruhige Schiefer-Bernstein-Fläche
-            views.setViewVisibility(R.id.streak_status_dot, View.GONE);
             views.setTextColor(R.id.streak_number, COLOR_NUMBER_FOMO);
 
             views.setViewVisibility(R.id.streak_subtitle, View.GONE);
@@ -141,7 +146,6 @@ public class StreakWidgetProvider extends AppWidgetProvider {
             }
         } else {
             // Zustand Gesichert (oder tagsüber vor 18:00 Uhr ohne Abend-FOMO) — ruhige Schiefer-Fläche
-            views.setViewVisibility(R.id.streak_status_dot, (isSecuredToday && !isUltraTiny) ? View.VISIBLE : View.GONE);
             views.setTextColor(R.id.streak_number, COLOR_NUMBER_SECURED);
 
             if (isCompact1x1) {

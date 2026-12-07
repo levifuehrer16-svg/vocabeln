@@ -22,15 +22,15 @@
             android:layout_height="match_parent"
             android:padding="6dp">
 
-            <!-- Ruhiger Statuspunkt (7dp) oben rechts im Zustand Gesichert -->
+            <!-- Fester Flammen-Status (Bernstein = aktiv, Schwarz = aus) oben rechts -->
             <ImageView
-                android:id="@+id/streak_status_dot"
-                android:layout_width="7dp"
-                android:layout_height="7dp"
+                android:id="@+id/small_widget_flame_icon"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
                 android:layout_alignParentTop="true"
                 android:layout_alignParentEnd="true"
                 android:contentDescription="@null"
-                android:src="@drawable/widget_streak_dot" />
+                android:src="@drawable/ic_streak_flame" />
 
         <!-- Zentrierte Streak-Zahl (Serif) + Untertitel / Monospace-Countdown -->
         <LinearLayout
