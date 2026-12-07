@@ -604,14 +604,33 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void updateWidgetAppearance(int widgetOpacity, int whiteAlpha, int blackAlpha, int iconVariant, int iconOpacity) {
+            updateWidgetAppearanceSplit(
+                    widgetOpacity, whiteAlpha, blackAlpha,
+                    widgetOpacity, whiteAlpha, blackAlpha,
+                    iconVariant, iconOpacity
+            );
+        }
+
+        @JavascriptInterface
+        public void updateWidgetAppearanceSplit(
+                int largeOpacity, int largeWhite, int largeBlack,
+                int smallOpacity, int smallWhite, int smallBlack,
+                int iconVariant, int iconOpacity
+        ) {
             try {
                 SharedPreferences prefs = getSharedPreferences(VocabelnWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
                 prefs.edit()
-                        .putInt(VocabelnWidgetProvider.KEY_WIDGET_OPACITY, Math.max(10, Math.min(100, widgetOpacity)))
-                        .putInt(VocabelnWidgetProvider.KEY_WIDGET_WHITE_ALPHA, Math.max(0, Math.min(100, whiteAlpha)))
-                        .putInt(VocabelnWidgetProvider.KEY_WIDGET_BLACK_ALPHA, Math.max(0, Math.min(100, blackAlpha)))
+                        .putInt(VocabelnWidgetProvider.KEY_WIDGET_OPACITY, Math.max(0, Math.min(100, largeOpacity)))
+                        .putInt(VocabelnWidgetProvider.KEY_WIDGET_WHITE_ALPHA, Math.max(0, Math.min(100, largeWhite)))
+                        .putInt(VocabelnWidgetProvider.KEY_WIDGET_BLACK_ALPHA, Math.max(0, Math.min(100, largeBlack)))
+                        .putInt(VocabelnWidgetProvider.KEY_LARGE_OPACITY, Math.max(0, Math.min(100, largeOpacity)))
+                        .putInt(VocabelnWidgetProvider.KEY_LARGE_WHITE_ALPHA, Math.max(0, Math.min(100, largeWhite)))
+                        .putInt(VocabelnWidgetProvider.KEY_LARGE_BLACK_ALPHA, Math.max(0, Math.min(100, largeBlack)))
+                        .putInt(VocabelnWidgetProvider.KEY_SMALL_OPACITY, Math.max(0, Math.min(100, smallOpacity)))
+                        .putInt(VocabelnWidgetProvider.KEY_SMALL_WHITE_ALPHA, Math.max(0, Math.min(100, smallWhite)))
+                        .putInt(VocabelnWidgetProvider.KEY_SMALL_BLACK_ALPHA, Math.max(0, Math.min(100, smallBlack)))
                         .putInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, Math.max(1, Math.min(3, iconVariant)))
-                        .putInt(VocabelnWidgetProvider.KEY_ICON_OPACITY, Math.max(10, Math.min(100, iconOpacity)))
+                        .putInt(VocabelnWidgetProvider.KEY_ICON_OPACITY, Math.max(0, Math.min(100, iconOpacity)))
                         .apply();
                 VocabelnWidgetProvider.updateAllWidgets(MainActivity.this);
                 StreakWidgetProvider.updateAllWidgets(MainActivity.this);

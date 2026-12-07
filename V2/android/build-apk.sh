@@ -81,6 +81,9 @@ for f in "${WEB_FILES[@]}"; do
 done
 cp -r "${V2_DIR}/data" "${ASSETS_WWW}/data"
 cp -r "${V2_DIR}/icons" "${ASSETS_WWW}/icons"
+if [[ -d "${V2_DIR}/assets" ]]; then
+  cp -r "${V2_DIR}/assets" "${ASSETS_WWW}/assets"
+fi
 if [[ -d "${V2_DIR}/vendor" ]]; then
   cp -r "${V2_DIR}/vendor" "${ASSETS_WWW}/vendor"
 fi

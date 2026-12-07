@@ -35,7 +35,7 @@
             android:maxLines="1"
             android:text="Heute 0/20 · 0T Serie"
             android:textColor="#C8D7E8"
-            android:textSize="11sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <TextView
@@ -49,7 +49,7 @@
             android:paddingBottom="4dp"
             android:text="Glas"
             android:textColor="#9FB4CC"
-            android:textSize="10sp" />
+            android:textSize="11sp" />
 
         <TextView
             android:id="@+id/widget_next_btn"
@@ -62,7 +62,7 @@
             android:paddingBottom="4dp"
             android:text="Weiter ↻"
             android:textColor="#F4F3EF"
-            android:textSize="11sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -71,32 +71,32 @@
         android:id="@+id/widget_word"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="8dp"
         android:ellipsize="end"
         android:fontFamily="serif"
         android:maxLines="1"
         android:text="Vocabeln V2"
         android:textColor="#F7F5F0"
-        android:textSize="19sp"
+        android:textSize="22sp"
         android:textStyle="bold" />
 
     <TextView
         android:id="@+id/widget_translation"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_marginTop="3dp"
         android:ellipsize="end"
         android:maxLines="1"
         android:text="Tippe zum Lernen starten"
         android:textColor="#CBD4DF"
-        android:textSize="13sp" />
+        android:textSize="14sp" />
 
     <!-- Compact Daily Word Selection List (flat directly on Liquid-Glass) -->
     <LinearLayout
         android:id="@+id/widget_daily_list_container"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="10dp"
         android:orientation="vertical"
         android:paddingTop="4dp"
         android:paddingBottom="2dp">
@@ -109,7 +109,7 @@
             android:letterSpacing="0.08"
             android:text="HEUTIGE AUSWAHL"
             android:textColor="#A8B7C9"
-            android:textSize="10sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
         <LinearLayout
@@ -126,7 +126,7 @@
                 android:fontFamily="monospace"
                 android:text="○"
                 android:textColor="#9FB4CC"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_list_word_1"
@@ -138,7 +138,7 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:textColor="#F7F5F0"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_list_trans_1"
@@ -151,7 +151,7 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:textColor="#BFC8D6"
-                android:textSize="11sp" />
+                android:textSize="13sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -168,7 +168,7 @@
                 android:fontFamily="monospace"
                 android:text="○"
                 android:textColor="#9FB4CC"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_list_word_2"
@@ -180,7 +180,7 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:textColor="#F7F5F0"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_list_trans_2"
@@ -193,7 +193,7 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:textColor="#BFC8D6"
-                android:textSize="11sp" />
+                android:textSize="13sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -210,7 +210,7 @@
                 android:fontFamily="monospace"
                 android:text="○"
                 android:textColor="#9FB4CC"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_list_word_3"
@@ -222,7 +222,7 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:textColor="#F7F5F0"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_list_trans_3"
@@ -235,7 +235,7 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:textColor="#BFC8D6"
-                android:textSize="11sp" />
+                android:textSize="13sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -252,7 +252,7 @@
                 android:fontFamily="monospace"
                 android:text="○"
                 android:textColor="#9FB4CC"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_list_word_4"
@@ -264,7 +264,7 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:textColor="#F7F5F0"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_list_trans_4"
@@ -277,7 +277,7 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:textColor="#BFC8D6"
-                android:textSize="11sp" />
+                android:textSize="13sp" />
         </LinearLayout>
 
         <TextView

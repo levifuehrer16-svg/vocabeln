@@ -778,24 +778,33 @@
               </button>
             </div>
 
+            <div class="widget-glass-target-tabs" id="widget-glass-target-tabs" role="tablist" aria-label="Widget auswählen">
+              <button type="button" class="widget-target-tab active" data-widget-target="large" role="tab" aria-selected="true">
+                Großes Widget
+              </button>
+              <button type="button" class="widget-target-tab" data-widget-target="small" role="tab" aria-selected="false">
+                Kleines Streak-Widget
+              </button>
+            </div>
+
             <div class="widget-glass-sliders">
               <label class="widget-glass-slider-row">
                 <span>Icon-Glas-Deckkraft</span>
-                <input type="range" id="setting-icon-glass-opacity" class="range-slider" min="10" max="100" step="1" value="88" />
+                <input type="range" id="setting-icon-glass-opacity" class="range-slider" min="0" max="100" step="1" value="88" />
                 <span class="mono-metric" id="setting-icon-glass-opacity-val">88%</span>
               </label>
               <label class="widget-glass-slider-row">
-                <span>Widget Gesamt-Deckkraft</span>
-                <input type="range" id="setting-widget-opacity" class="range-slider" min="10" max="100" step="1" value="72" />
+                <span>Gesamt-Transparenz</span>
+                <input type="range" id="setting-widget-opacity" class="range-slider" min="0" max="100" step="1" value="72" />
                 <span class="mono-metric" id="setting-widget-opacity-val">72%</span>
               </label>
               <label class="widget-glass-slider-row">
-                <span>Weiß → Transparent</span>
+                <span>Weiß (0–100 %)</span>
                 <input type="range" id="setting-widget-white-alpha" class="range-slider" min="0" max="100" step="1" value="14" />
                 <span class="mono-metric" id="setting-widget-white-alpha-val">14%</span>
               </label>
               <label class="widget-glass-slider-row">
-                <span>Schwarz → Transparent</span>
+                <span>Schwarz / Grau (0–100 %)</span>
                 <input type="range" id="setting-widget-black-alpha" class="range-slider" min="0" max="100" step="1" value="72" />
                 <span class="mono-metric" id="setting-widget-black-alpha-val">72%</span>
               </label>

@@ -688,15 +688,7 @@ function getWidgetDailyWordsSnapshot() {
     });
   };
 
-  if (typeof dailyLoopController !== 'undefined') {
-    const dlSnap = dailyLoopController.getSnapshot?.();
-    const doneSet = new Set(dlSnap?.session?.doneIds || []);
-    const loopItems = dailyLoopController.getTodayLoopItems?.() || [];
-    for (const li of loopItems) {
-      pushEntry(li, doneSet.has(li.id));
-    }
-  }
-
+  // Ausschließlich die heutigen Tagesvokabeln (fällige Wiederholungen + feste Neuwörter-Auswahl)
   const deck = state.dailyDeck;
   if (deck) {
     for (const id of deck.queue || []) {
@@ -707,9 +699,10 @@ function getWidgetDailyWordsSnapshot() {
     }
   }
 
-  if (items.length === 0) {
-    for (const w of getAllVocab().slice(0, 10)) {
-      pushEntry(w, false);
+  if (items.length === 0 && typeof buildDailyDeckIds === 'function') {
+    const ids = buildDailyDeckIds();
+    for (const id of ids) {
+      pushEntry(vocabMap.get(id), false);
     }
   }
 
@@ -3168,10 +3161,11 @@ function openSettingsModal() {
 const DEFAULT_WIDGET_APPEARANCE = {
   iconVariant: 1,
   iconOpacity: 88,
-  widgetOpacity: 72,
-  whiteAlpha: 14,
-  blackAlpha: 72,
+  large: { opacity: 72, whiteAlpha: 14, blackAlpha: 72 },
+  small: { opacity: 72, whiteAlpha: 10, blackAlpha: 75 },
 };
+
+let activeWidgetGlassTarget = 'large';
 
 function getWidgetAppearance() {
   const raw = state.settings?.widgetAppearance || {};
@@ -3180,21 +3174,49 @@ function getWidgetAppearance() {
     return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : def;
   };
   const variantNum = Number(raw.iconVariant);
+  const legacyOpacity = raw.widgetOpacity !== undefined ? raw.widgetOpacity : DEFAULT_WIDGET_APPEARANCE.large.opacity;
+  const legacyWhite = raw.whiteAlpha !== undefined ? raw.whiteAlpha : DEFAULT_WIDGET_APPEARANCE.large.whiteAlpha;
+  const legacyBlack = raw.blackAlpha !== undefined ? raw.blackAlpha : DEFAULT_WIDGET_APPEARANCE.large.blackAlpha;
+  const rawLarge = raw.large || {};
+  const rawSmall = raw.small || {};
   return {
     iconVariant: [1, 2, 3].includes(variantNum) ? variantNum : 1,
-    iconOpacity: Math.max(10, clampPct(raw.iconOpacity, DEFAULT_WIDGET_APPEARANCE.iconOpacity)),
-    widgetOpacity: Math.max(10, clampPct(raw.widgetOpacity, DEFAULT_WIDGET_APPEARANCE.widgetOpacity)),
-    whiteAlpha: clampPct(raw.whiteAlpha, DEFAULT_WIDGET_APPEARANCE.whiteAlpha),
-    blackAlpha: clampPct(raw.blackAlpha, DEFAULT_WIDGET_APPEARANCE.blackAlpha),
+    iconOpacity: clampPct(raw.iconOpacity, DEFAULT_WIDGET_APPEARANCE.iconOpacity),
+    large: {
+      opacity: clampPct(rawLarge.opacity, legacyOpacity),
+      whiteAlpha: clampPct(rawLarge.whiteAlpha, legacyWhite),
+      blackAlpha: clampPct(rawLarge.blackAlpha, legacyBlack),
+    },
+    small: {
+      opacity: clampPct(rawSmall.opacity, legacyOpacity),
+      whiteAlpha: clampPct(rawSmall.whiteAlpha, DEFAULT_WIDGET_APPEARANCE.small.whiteAlpha),
+      blackAlpha: clampPct(rawSmall.blackAlpha, legacyBlack),
+    },
   };
+}
+
+function buildPreviewGlassGradient(cfg) {
+  const master = cfg.opacity / 100;
+  const wTop = ((cfg.whiteAlpha / 100) * master).toFixed(3);
+  const bTop = ((cfg.blackAlpha / 100) * master).toFixed(3);
+  const bBot = ((cfg.blackAlpha / 100) * master * 0.72).toFixed(3);
+  return `linear-gradient(180deg, rgba(255,255,255,${wTop}) 0%, rgba(255,255,255,0) 68%), linear-gradient(180deg, rgba(20,24,32,${bTop}) 0%, rgba(20,24,32,${bBot}) 100%)`;
 }
 
 function renderWidgetGlassSettingsUi() {
   const cfg = getWidgetAppearance();
+  const targetCfg = activeWidgetGlassTarget === 'small' ? cfg.small : cfg.large;
+
   document.querySelectorAll('#widget-icon-variant-group .widget-icon-option').forEach((btn) => {
     const isSelected = Number(btn.dataset.iconVariant) === cfg.iconVariant;
     btn.classList.toggle('active', isSelected);
     btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+  });
+
+  document.querySelectorAll('#widget-glass-target-tabs .widget-target-tab').forEach((btn) => {
+    const isSel = btn.dataset.widgetTarget === activeWidgetGlassTarget;
+    btn.classList.toggle('active', isSel);
+    btn.setAttribute('aria-selected', isSel ? 'true' : 'false');
   });
 
   const bindVal = (sliderId, valId, pct) => {
@@ -3204,9 +3226,9 @@ function renderWidgetGlassSettingsUi() {
     if (v) v.textContent = `${pct}%`;
   };
   bindVal('setting-icon-glass-opacity', 'setting-icon-glass-opacity-val', cfg.iconOpacity);
-  bindVal('setting-widget-opacity', 'setting-widget-opacity-val', cfg.widgetOpacity);
-  bindVal('setting-widget-white-alpha', 'setting-widget-white-alpha-val', cfg.whiteAlpha);
-  bindVal('setting-widget-black-alpha', 'setting-widget-black-alpha-val', cfg.blackAlpha);
+  bindVal('setting-widget-opacity', 'setting-widget-opacity-val', targetCfg.opacity);
+  bindVal('setting-widget-white-alpha', 'setting-widget-white-alpha-val', targetCfg.whiteAlpha);
+  bindVal('setting-widget-black-alpha', 'setting-widget-black-alpha-val', targetCfg.blackAlpha);
 
   const iconImg = document.getElementById('preview-app-icon-img');
   if (iconImg) {
@@ -3215,43 +3237,55 @@ function renderWidgetGlassSettingsUi() {
     iconImg.style.opacity = String(cfg.iconOpacity / 100);
   }
 
-  const master = cfg.widgetOpacity / 100;
-  const wTop = ((cfg.whiteAlpha / 100) * master).toFixed(3);
-  const bTop = ((cfg.blackAlpha / 100) * master).toFixed(3);
-  const bBot = ((cfg.blackAlpha / 100) * master * 0.65).toFixed(3);
-  const bg = `linear-gradient(180deg, rgba(255,255,255,${wTop}) 0%, rgba(255,255,255,0) 68%), linear-gradient(180deg, rgba(18,22,30,${bTop}) 0%, rgba(18,22,30,${bBot}) 100%)`;
-
   const largePreview = document.getElementById('preview-large-widget');
   const streakPreview = document.getElementById('preview-streak-widget');
-  if (largePreview) largePreview.style.background = bg;
-  if (streakPreview) streakPreview.style.background = bg;
+  if (largePreview) largePreview.style.background = buildPreviewGlassGradient(cfg.large);
+  if (streakPreview) streakPreview.style.background = buildPreviewGlassGradient(cfg.small);
 }
 
-function applyWidgetAppearanceChange(patch = {}, { pushAndroid = true } = {}) {
+function applyWidgetAppearanceChange(patch = {}, { pushAndroid = true, target = null } = {}) {
   const current = getWidgetAppearance();
-  state.settings.widgetAppearance = {
-    ...current,
-    ...patch,
+  const next = {
+    iconVariant: patch.iconVariant !== undefined ? patch.iconVariant : current.iconVariant,
+    iconOpacity: patch.iconOpacity !== undefined ? patch.iconOpacity : current.iconOpacity,
+    large: { ...current.large },
+    small: { ...current.small },
   };
-  const next = getWidgetAppearance();
+  const tgt = target || activeWidgetGlassTarget;
+  if (patch.opacity !== undefined) next[tgt].opacity = patch.opacity;
+  if (patch.whiteAlpha !== undefined) next[tgt].whiteAlpha = patch.whiteAlpha;
+  if (patch.blackAlpha !== undefined) next[tgt].blackAlpha = patch.blackAlpha;
+  if (patch.large) next.large = { ...next.large, ...patch.large };
+  if (patch.small) next.small = { ...next.small, ...patch.small };
+
   state.settings.widgetAppearance = next;
+  const normalized = getWidgetAppearance();
+  state.settings.widgetAppearance = normalized;
   persistState();
   renderWidgetGlassSettingsUi();
 
-  if (
-    pushAndroid &&
-    typeof window !== 'undefined' &&
-    window.AndroidWidget &&
-    typeof window.AndroidWidget.updateWidgetAppearance === 'function'
-  ) {
+  if (pushAndroid && typeof window !== 'undefined' && window.AndroidWidget) {
     try {
-      window.AndroidWidget.updateWidgetAppearance(
-        next.widgetOpacity,
-        next.whiteAlpha,
-        next.blackAlpha,
-        next.iconVariant,
-        next.iconOpacity
-      );
+      if (typeof window.AndroidWidget.updateWidgetAppearanceSplit === 'function') {
+        window.AndroidWidget.updateWidgetAppearanceSplit(
+          normalized.large.opacity,
+          normalized.large.whiteAlpha,
+          normalized.large.blackAlpha,
+          normalized.small.opacity,
+          normalized.small.whiteAlpha,
+          normalized.small.blackAlpha,
+          normalized.iconVariant,
+          normalized.iconOpacity
+        );
+      } else if (typeof window.AndroidWidget.updateWidgetAppearance === 'function') {
+        window.AndroidWidget.updateWidgetAppearance(
+          normalized.large.opacity,
+          normalized.large.whiteAlpha,
+          normalized.large.blackAlpha,
+          normalized.iconVariant,
+          normalized.iconOpacity
+        );
+      }
     } catch {
       // ignore bridge errors in browser mode
     }
@@ -5330,6 +5364,12 @@ function wireStaticEvents() {
       applyWidgetAppearanceChange({ iconVariant: Number(btn.dataset.iconVariant) || 1 });
     });
   });
+  document.querySelectorAll('#widget-glass-target-tabs .widget-target-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeWidgetGlassTarget = btn.dataset.widgetTarget === 'small' ? 'small' : 'large';
+      renderWidgetGlassSettingsUi();
+    });
+  });
   const bindGlassSlider = (id, key) => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -5341,11 +5381,19 @@ function wireStaticEvents() {
     });
   };
   bindGlassSlider('setting-icon-glass-opacity', 'iconOpacity');
-  bindGlassSlider('setting-widget-opacity', 'widgetOpacity');
+  bindGlassSlider('setting-widget-opacity', 'opacity');
   bindGlassSlider('setting-widget-white-alpha', 'whiteAlpha');
   bindGlassSlider('setting-widget-black-alpha', 'blackAlpha');
   document.getElementById('reset-widget-glass-btn')?.addEventListener('click', () => {
-    applyWidgetAppearanceChange({ ...DEFAULT_WIDGET_APPEARANCE }, { pushAndroid: true });
+    applyWidgetAppearanceChange(
+      {
+        iconVariant: DEFAULT_WIDGET_APPEARANCE.iconVariant,
+        iconOpacity: DEFAULT_WIDGET_APPEARANCE.iconOpacity,
+        large: { ...DEFAULT_WIDGET_APPEARANCE.large },
+        small: { ...DEFAULT_WIDGET_APPEARANCE.small },
+      },
+      { pushAndroid: true }
+    );
     showToast('Standard-Glas für Icon & Widgets wiederhergestellt');
   });
   document.getElementById('fsrs-opt-run-btn')?.addEventListener('click', async () => {

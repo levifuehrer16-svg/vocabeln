@@ -90,13 +90,17 @@ public class StreakWidgetProvider extends AppWidgetProvider {
         boolean isCompact1x1 = minW < 100 || minH < 100;
         boolean isUltraTiny = minW < 65 || minH < 65;
 
-        int widgetOpacity = prefs.getInt(VocabelnWidgetProvider.KEY_WIDGET_OPACITY, 72);
-        int whiteAlpha = prefs.getInt(VocabelnWidgetProvider.KEY_WIDGET_WHITE_ALPHA, 14);
-        int blackAlpha = prefs.getInt(VocabelnWidgetProvider.KEY_WIDGET_BLACK_ALPHA, 72);
+        int fallbackOpacity = prefs.getInt(VocabelnWidgetProvider.KEY_WIDGET_OPACITY, 72);
+        int fallbackWhite = prefs.getInt(VocabelnWidgetProvider.KEY_WIDGET_WHITE_ALPHA, 10);
+        int fallbackBlack = prefs.getInt(VocabelnWidgetProvider.KEY_WIDGET_BLACK_ALPHA, 75);
+
+        int widgetOpacity = prefs.getInt(VocabelnWidgetProvider.KEY_SMALL_OPACITY, fallbackOpacity);
+        int whiteAlpha = prefs.getInt(VocabelnWidgetProvider.KEY_SMALL_WHITE_ALPHA, fallbackWhite);
+        int blackAlpha = prefs.getInt(VocabelnWidgetProvider.KEY_SMALL_BLACK_ALPHA, fallbackBlack);
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_streak);
         views.setTextViewText(R.id.streak_number, String.valueOf(streak));
-        float numberSizeSp = isUltraTiny ? 22f : (isCompact1x1 ? 30f : 48f);
+        float numberSizeSp = isUltraTiny ? 24f : (isCompact1x1 ? 32f : 52f);
         views.setTextViewTextSize(R.id.streak_number, TypedValue.COMPLEX_UNIT_SP, numberSizeSp);
 
         views.setImageViewBitmap(

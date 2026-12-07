@@ -37,6 +37,12 @@ public class VocabelnWidgetProvider extends AppWidgetProvider {
     public static final String KEY_WIDGET_OPACITY = "widget_opacity";
     public static final String KEY_WIDGET_WHITE_ALPHA = "widget_white_alpha";
     public static final String KEY_WIDGET_BLACK_ALPHA = "widget_black_alpha";
+    public static final String KEY_LARGE_OPACITY = "large_widget_opacity";
+    public static final String KEY_LARGE_WHITE_ALPHA = "large_widget_white_alpha";
+    public static final String KEY_LARGE_BLACK_ALPHA = "large_widget_black_alpha";
+    public static final String KEY_SMALL_OPACITY = "small_widget_opacity";
+    public static final String KEY_SMALL_WHITE_ALPHA = "small_widget_white_alpha";
+    public static final String KEY_SMALL_BLACK_ALPHA = "small_widget_black_alpha";
     public static final String KEY_ICON_VARIANT = "icon_variant";
     public static final String KEY_ICON_OPACITY = "icon_opacity";
 
@@ -154,7 +160,7 @@ public class VocabelnWidgetProvider extends AppWidgetProvider {
         Bitmap bmp = Bitmap.createBitmap(Math.max(40, widthPx), Math.max(40, heightPx), Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bmp);
         RectF rect = new RectF(0f, 0f, bmp.getWidth(), bmp.getHeight());
-        float master = Math.max(0.10f, Math.min(1.0f, widgetOpacityPct / 100f));
+        float master = Math.max(0.0f, Math.min(1.0f, widgetOpacityPct / 100f));
         float wAlpha = Math.max(0f, Math.min(1f, (whiteAlphaPct / 100f) * master));
         float bAlpha = Math.max(0f, Math.min(1f, (blackAlphaPct / 100f) * master));
 
@@ -163,7 +169,7 @@ public class VocabelnWidgetProvider extends AppWidgetProvider {
         int baseB = isFomo ? 30 : 38;
 
         int bTopA = Math.round(bAlpha * 255f);
-        int bBotA = Math.round(bAlpha * 0.65f * 255f);
+        int bBotA = Math.round(bAlpha * 0.72f * 255f);
         Paint darkPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         darkPaint.setShader(new LinearGradient(
                 0f, 0f, 0f, bmp.getHeight(),
@@ -185,7 +191,7 @@ public class VocabelnWidgetProvider extends AppWidgetProvider {
             canvas.drawRoundRect(rect, cornerPx, cornerPx, whitePaint);
         }
 
-        if (withBorder) {
+        if (withBorder && master > 0.02f) {
             Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             strokePaint.setStyle(Paint.Style.STROKE);
             strokePaint.setStrokeWidth(2f);
@@ -203,9 +209,13 @@ public class VocabelnWidgetProvider extends AppWidgetProvider {
         String progress = prefs.getString(KEY_PROGRESS, "Heute 0/20 · 0T Serie");
         String wordsJson = prefs.getString(KEY_WORDS_JSON, "[]");
 
-        int widgetOpacity = prefs.getInt(KEY_WIDGET_OPACITY, 72);
-        int whiteAlpha = prefs.getInt(KEY_WIDGET_WHITE_ALPHA, 14);
-        int blackAlpha = prefs.getInt(KEY_WIDGET_BLACK_ALPHA, 72);
+        int fallbackOpacity = prefs.getInt(KEY_WIDGET_OPACITY, 72);
+        int fallbackWhite = prefs.getInt(KEY_WIDGET_WHITE_ALPHA, 14);
+        int fallbackBlack = prefs.getInt(KEY_WIDGET_BLACK_ALPHA, 72);
+
+        int widgetOpacity = prefs.getInt(KEY_LARGE_OPACITY, fallbackOpacity);
+        int whiteAlpha = prefs.getInt(KEY_LARGE_WHITE_ALPHA, fallbackWhite);
+        int blackAlpha = prefs.getInt(KEY_LARGE_BLACK_ALPHA, fallbackBlack);
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_vocabeln);
         views.setImageViewBitmap(

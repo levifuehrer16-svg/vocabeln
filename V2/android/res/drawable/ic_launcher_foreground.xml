@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Centered inside 66x66dp safe-zone (x: 21..87, y: 21..87) -->
+    <!-- Back / tray card -->
+    <path
+        android:fillColor="#3A4A60"
+        android:pathData="M31,52 L44,52 C45.5,52 46.5,53 47.5,54.5 L49,57 C50,58.5 51.5,59 54,59 C56.5,59 58,58.5 59,57 L60.5,54.5 C61.5,53 62.5,52 64,52 L77,52 C79.2,52 81,53.8 81,56 L81,74 C81,76.2 79.2,78 77,78 L31,78 C28.8,78 27,76.2 27,74 L27,56 C27,53.8 28.8,52 31,52 Z" />
+    <!-- Elevated glass flashcard -->
+    <path
+        android:fillColor="#F4F3EF"
+        android:pathData="M36,30 L72,30 C74.8,30 77,32.2 77,35 L77,55 C77,57.8 74.8,60 72,60 L36,60 C33.2,60 31,57.8 31,55 L31,35 C31,32.2 33.2,30 36,30 Z" />
+    <!-- Editorial text lines on card -->
+    <path
+        android:fillColor="#1E4D7B"
+        android:pathData="M38,39 L64,39 C64.8,39 65.5,39.7 65.5,40.5 C65.5,41.3 64.8,42 64,42 L38,42 C37.2,42 36.5,41.3 36.5,40.5 C36.5,39.7 37.2,39 38,39 Z" />
+    <path
+        android:fillColor="#6B7280"
+        android:pathData="M38,46 L56,46 C56.8,46 57.5,46.7 57.5,47.5 C57.5,48.3 56.8,49 56,49 L38,49 C37.2,49 36.5,48.3 36.5,47.5 C36.5,46.7 37.2,46 38,46 Z" />
+    <path
+        android:fillColor="#6B7280"
+        android:pathData="M38,52 L60,52 C60.8,52 61.5,52.7 61.5,53.5 C61.5,54.3 60.8,55 60,55 L38,55 C37.2,55 36.5,54.3 36.5,53.5 C36.5,52.7 37.2,52 38,52 Z" />
+</vector>
