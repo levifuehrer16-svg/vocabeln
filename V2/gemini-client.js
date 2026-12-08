@@ -21,6 +21,13 @@ export const GEMINI_TEXT_MODELS = [
   'gemini-2.5-flash-lite',
 ];
 
+export const GEMINI_FAST_TEXT_MODELS = [
+  'gemini-2.5-flash-lite',
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-2.5-flash',
+];
+
 export const GEMINI_TTS_MODELS = [
   'gemini-3.8-flash-tts',
   'gemini-3.8-flash-lite-tts',
@@ -284,6 +291,86 @@ export async function geminiGenerateContent({
     status: lastStatus,
     error: lastError || 'Gemini Anfrage fehlgeschlagen',
   };
+}
+
+/**
+ * Streams text chunks from Gemini SSE (`streamGenerateContent?alt=sse`) when supported,
+ * with automatic fallback to standard `geminiGenerateContent`.
+ */
+export async function geminiStreamText({
+  apiKey,
+  model = GEMINI_FAST_TEXT_MODELS[0],
+  fallbackModels = GEMINI_FAST_TEXT_MODELS.slice(1),
+  body,
+  onChunk = null,
+  timeoutMs = 18000,
+}) {
+  const cleanKey = normalizeApiKey(apiKey);
+  if (!cleanKey) {
+    return { ok: false, status: 0, error: 'Kein Gemini API-Key hinterlegt' };
+  }
+
+  const routes = buildGeminiCandidateRoutes(cleanKey, model, fallbackModels);
+  const firstRoute = routes[0];
+  if (firstRoute && typeof fetch === 'function') {
+    const base = firstRoute.surface === 'vertex' ? VERTEX_BASE : STUDIO_BASE;
+    const url = `${base}/${encodeURIComponent(firstRoute.model)}:streamGenerateContent?alt=sse`;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': cleanKey,
+        },
+        body: JSON.stringify(body),
+        signal: controller ? controller.signal : undefined,
+      });
+      if (timer) clearTimeout(timer);
+      if (res.ok && res.body && typeof res.body.getReader === 'function') {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let fullText = '';
+        let finishReason = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith('data:')) continue;
+            const jsonStr = trimmed.slice(5).trim();
+            if (!jsonStr || jsonStr === '[DONE]') continue;
+            try {
+              const chunk = JSON.parse(jsonStr);
+              const piece = extractGeminiResponseText(chunk);
+              if (piece) {
+                fullText += piece;
+                onChunk?.(fullText);
+              }
+              const fr = chunk?.candidates?.[0]?.finishReason;
+              if (fr) finishReason = fr;
+            } catch {
+              // ignore partial SSE JSON frame
+            }
+          }
+        }
+        if (fullText.trim()) {
+          setCachedSurface(cleanKey, firstRoute.surface);
+          return { ok: true, status: res.status, text: fullText, finishReason, model: firstRoute.model };
+        }
+      }
+    } catch {
+      if (timer) clearTimeout(timer);
+      // Fall back cleanly to standard generateContent
+    }
+  }
+
+  return geminiGenerateContent({ apiKey: cleanKey, model, fallbackModels, body, timeoutMs });
 }
 
 /**

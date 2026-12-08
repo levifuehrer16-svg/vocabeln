@@ -141,7 +141,7 @@ function buildDailyDeckIds(
       : null;
 
   const candidates = (vocabList || []).filter((w) => {
-    if (progress?.[w.id]?.status === 'mastered') return false;
+    if ((progress?.[w.id]?.status || 'new') !== 'new') return false;
     const eff = getEffectiveLevel(w);
     const levelMatch =
       lvlSet.has(w.level) ||
@@ -1874,7 +1874,8 @@ function renderDailyStage() {
 
   stage.innerHTML = `
     <div class="flip-scene">
-      <div class="flip-card ${ui.isFlipped ? 'flipped' : ''}" id="active-flashcard">
+      <div class="swipe-preview-badge" id="swipe-preview-badge" aria-hidden="true"></div>
+      <div class="flip-card ${ui.isFlipped ? 'flipped is-flipped-swipeable' : ''}" id="active-flashcard">
         <!-- VORDERSEITE -->
         <div class="flip-face flip-front" id="card-front">
           <div class="face-top">
@@ -2132,6 +2133,11 @@ function renderDailyStage() {
         <small>${nextEasyHint}<span class="kbd-only"> · <kbd>4</kbd></span></small>
       </button>
     </div>
+    ${
+      ui.isFlipped
+        ? '<div class="swipe-hint-touch">Wischen: Links = Nochmal · Unten = Schwer · Rechts = Gut · Oben = Einfach</div>'
+        : ''
+    }
   `;
 
   // Event Bindings
@@ -2328,6 +2334,86 @@ function renderDailyStage() {
   document
     .getElementById('rate-perfect')
     ?.addEventListener('click', () => rateDailyCard(vocab.id, 'perfect'));
+
+  if (ui.isFlipped) {
+    const cardEl = document.getElementById('active-flashcard');
+    const badgeEl = document.getElementById('swipe-preview-badge');
+    if (cardEl && badgeEl) {
+      let startX = 0;
+      let startY = 0;
+      let activePointerId = null;
+      let dragging = false;
+      const THRESHOLD = 68;
+      const META = {
+        again: 'Nochmal',
+        hard: 'Schwer',
+        good: 'Gut',
+        perfect: 'Einfach',
+      };
+      const detectDir = (dx, dy) => {
+        if (Math.abs(dx) < 18 && Math.abs(dy) < 18) return null;
+        if (Math.abs(dx) >= Math.abs(dy)) return dx < 0 ? 'again' : 'good';
+        return dy > 0 ? 'hard' : 'perfect';
+      };
+      const resetSwipe = () => {
+        activePointerId = null;
+        dragging = false;
+        cardEl.classList.remove('is-swiping');
+        cardEl.classList.add('is-swipe-snapback');
+        cardEl.style.transform = '';
+        badgeEl.classList.remove('is-visible');
+        badgeEl.removeAttribute('data-rating');
+      };
+      cardEl.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (e.target.closest('button, input, textarea, select, a, label, .wortast-node')) return;
+        activePointerId = e.pointerId;
+        startX = e.clientX;
+        startY = e.clientY;
+        dragging = false;
+        cardEl.classList.remove('is-swipe-snapback');
+      });
+      cardEl.addEventListener('pointermove', (e) => {
+        if (activePointerId !== e.pointerId) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (!dragging && Math.hypot(dx, dy) > 10) {
+          dragging = true;
+          cardEl.classList.add('is-swiping');
+          try {
+            cardEl.setPointerCapture(e.pointerId);
+          } catch {
+            // ignore
+          }
+        }
+        if (!dragging) return;
+        const clampDx = Math.max(-140, Math.min(140, dx));
+        const clampDy = Math.max(-140, Math.min(140, dy));
+        cardEl.style.transform = `rotateY(180deg) translate3d(${-clampDx * 0.45}px, ${clampDy * 0.45}px, 0)`;
+        const dir = detectDir(dx, dy);
+        if (dir) {
+          badgeEl.dataset.rating = dir;
+          badgeEl.textContent = META[dir];
+          badgeEl.classList.add('is-visible');
+        } else {
+          badgeEl.classList.remove('is-visible');
+        }
+      });
+      const finishSwipe = (e) => {
+        if (activePointerId !== e.pointerId) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        const dist = Math.max(Math.abs(dx), Math.abs(dy));
+        const dir = dragging && dist >= THRESHOLD ? detectDir(dx, dy) : null;
+        resetSwipe();
+        if (dir) {
+          rateDailyCard(vocab.id, dir);
+        }
+      };
+      cardEl.addEventListener('pointerup', finishSwipe);
+      cardEl.addEventListener('pointercancel', resetSwipe);
+    }
+  }
   hydrateCrossTranslations(stage, { settings: state.settings });
 }
 
@@ -4361,7 +4447,9 @@ function resolveMainTab(viewId, engineMode = 'classic') {
 function prepareDailyReviewSession() {
   const todayKey = getTodayKey();
   const vocab = getAllVocab();
-  const dueCandidates = vocab.filter((w) => isCardDueToday(state.progress[w.id], todayKey));
+  const dueCandidates = vocab.filter(
+    (w) => state.progress[w.id]?.status === 'learning' && isCardDueToday(state.progress[w.id], todayKey)
+  );
   if (dueCandidates.length > 0) {
     const pkg = selectSweetSpotDailyPackage({
       candidates: dueCandidates,
@@ -4374,6 +4462,7 @@ function prepareDailyReviewSession() {
     if (pkg.ids.length > 0) {
       state.dailyDeck = {
         date: todayKey,
+        mode: 'srs-review',
         queue: pkg.ids,
         completedIds: [],
         reQueuedIds: [],
@@ -4385,7 +4474,17 @@ function prepareDailyReviewSession() {
       return;
     }
   }
-  ensureDailyDeck(false);
+  state.dailyDeck = {
+    date: todayKey,
+    mode: 'srs-review',
+    queue: [],
+    completedIds: [],
+    reQueuedIds: [],
+    totalInitial: 0,
+    sessionStats: { again: 0, good: 0, perfect: 0 },
+  };
+  ui.isFlipped = false;
+  persistState();
 }
 
 function switchToTab(target) {
@@ -4405,6 +4504,11 @@ function switchToTab(target) {
     nextMode = 'classic';
     ui.lastTodayView = 'daily-classic';
   } else if (target === 'daily-classic') {
+    if (state.dailyDeck?.mode === 'srs-review') {
+      ensureDailyDeck(true);
+    } else {
+      ensureDailyDeck(false);
+    }
     nextView = 'daily';
     nextMode = 'classic';
     ui.lastTodayView = 'daily-classic';

@@ -434,6 +434,18 @@ export function createVocabCalendarController({
     const dayWords = calMap[selectedDateKey] || [];
     const troubleCount = dayWords.filter((w) => w.isTroublemaker || w.source === 'fsrs_troublemaker').length;
     const newWordsCount = dayWords.length - troubleCount;
+    let srsReviewedCount = 0;
+    const currentProgress = typeof getProgress === 'function' ? getProgress() || {} : {};
+    for (const entry of Object.values(currentProgress)) {
+      const rLog = Array.isArray(entry?.reviewLog) ? entry.reviewLog : [];
+      if (rLog.length <= 1) continue;
+      const hasRepeatOnDay = rLog.some((item, idx) => {
+        if (idx === 0) return false;
+        const ts = String(item?.at || item?.timestamp || '').slice(0, 10);
+        return ts === selectedDateKey;
+      });
+      if (hasRepeatOnDay) srsReviewedCount++;
+    }
     const isFutureDay = selectedDateKey > todayKey;
     const formattedSelectedDate = formatGermanDate(selectedDateKey);
 
@@ -458,9 +470,19 @@ export function createVocabCalendarController({
                 ? `Geplant für ${escapeHtml(formattedSelectedDate)}`
                 : `Tagesvokabeln am ${escapeHtml(formattedSelectedDate)}`
             }</span>
-            <span class="clean-word-meta mono-metric">${newWordsCount} ${isFutureDay ? 'Geplant' : 'Neu'}${
-              troubleCount > 0 ? ` · ${troubleCount} Sorgenkind${troubleCount === 1 ? '' : 'er'}` : ''
-            }</span>
+            <div class="vcal-honest-stats">
+              <span class="vcal-honest-stat"><strong>${newWordsCount}</strong> ${isFutureDay ? 'Geplant' : 'Neu gelernt'}</span>
+              ${
+                !isFutureDay
+                  ? `<span class="vcal-honest-stat"><strong>${srsReviewedCount}</strong> Wiederholt (SRS gepflegt)</span>`
+                  : ''
+              }
+              ${
+                troubleCount > 0
+                  ? `<span class="vcal-honest-stat"><strong>${troubleCount}</strong> Sorgenkind${troubleCount === 1 ? '' : 'er'}</span>`
+                  : ''
+              }
+            </div>
           </div>
           ${
             dayWords.length === 0

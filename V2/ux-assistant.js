@@ -10,7 +10,12 @@
  * 3. Auto-Migration bei Updates („Jetzt aktualisieren“).
  */
 
-import { geminiGenerateContent, GEMINI_TEXT_MODELS } from './gemini-client.js';
+import {
+  geminiGenerateContent,
+  geminiStreamText,
+  GEMINI_TEXT_MODELS,
+  GEMINI_FAST_TEXT_MODELS,
+} from './gemini-client.js';
 
 export const APP_VERSION = 'v2.4.0';
 const AUTO_MIGRATION_KEY = 'vocabeln_pending_update_migration_v1';
@@ -206,8 +211,15 @@ export function createUxAssistantController({
     };
   }
 
+  function openChatTextOnly() {
+    chatOpen = true;
+    renderChatDrawer();
+    const inp = document.getElementById('ux-chat-input');
+    inp?.focus();
+  }
+
   async function openChatWithAutoScreenshot() {
-    showToast?.('Screenshot im Hintergrund erfasst — KI-Chat öffnet…');
+    showToast?.('Screenshot wird aufgenommen…');
     pendingScreenshot = await captureCurrentScreenScreenshot();
     chatOpen = true;
     renderChatDrawer();
@@ -220,7 +232,7 @@ export function createUxAssistantController({
     maxDistancePx: 180,
     cooldownMs: 1100,
     onTrigger: () => {
-      openChatWithAutoScreenshot();
+      openChatTextOnly();
     },
   });
 
@@ -262,7 +274,7 @@ export function createUxAssistantController({
         }
         const target = e.target;
         if (target?.closest?.('#ux-ai-chat-drawer')) return;
-        if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+        if (target?.closest?.('button, a, label, input, textarea, select, [contenteditable="true"], .flip-card, #card-front, #card-back')) return;
         tripleTapDetector.recordTap(e.clientX, e.clientY, Date.now());
       },
       { passive: true }
@@ -383,11 +395,34 @@ Wenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stell
 
     let reply = '';
     let lastError = '';
+    let streamingText = '';
     try {
       if (settings.geminiApiKey?.trim()) {
         const callGemini = async (withImage) => {
           const parts = [{ text: fullTextPrompt }];
           if (withImage && shotB64) parts.push({ inline_data: { mime_type: shotMime, data: shotB64 } });
+          if (!withImage) {
+            const res = await geminiStreamText({
+              apiKey: settings.geminiApiKey,
+              model: GEMINI_FAST_TEXT_MODELS[0],
+              fallbackModels: GEMINI_FAST_TEXT_MODELS.slice(1),
+              body: { contents: [{ role: 'user', parts }] },
+              timeoutMs: 18000,
+              onChunk: (partial) => {
+                streamingText = partial;
+                const liveEl = document.getElementById('ux-chat-streaming-bubble');
+                if (liveEl) {
+                  liveEl.innerHTML = formatChatMarkdown(streamingText);
+                  const msgBox = document.getElementById('ux-chat-messages');
+                  if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
+                }
+              },
+            });
+            if (!res.ok) return { ok: false, error: res.error || 'Gemini-Fehler' };
+            const text = res.text || '';
+            const refused = isCopyrightRefusalReply(text, res.finishReason || '');
+            return { ok: Boolean(text.trim()) && !refused, refused, text, error: refused ? 'Inhaltsfilter' : '' };
+          }
           const res = await geminiGenerateContent({
             apiKey: settings.geminiApiKey,
             model: GEMINI_TEXT_MODELS[0],
@@ -472,15 +507,50 @@ Wenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stell
       const hasKey = Boolean(settings.geminiApiKey?.trim() || settings.openaiApiKey?.trim() || settings.anthropicApiKey?.trim());
       reply = hasKey
         ? `Kontext erkannt (${activeContext.title}): Keine KI-Antwort erhalten${lastError ? ` (${lastError})` : ''} — bitte Key in Einstellungen prüfen oder kurz erneut versuchen.`
-        : `Screenshot & Bildschirm-Kontext erfasst (${activeContext.title}):\n${(visibleText || activeContext.summary).slice(
+        : `Kontext erfasst (${activeContext.title}):\n${(visibleText || activeContext.summary).slice(
             0,
             240
-          )}\n\nTipp: Hinterlege deinen Gemini-, OpenAI- oder Claude-Key in Einstellungen, damit Screenshots automatisch direkt beantwortet werden!`;
+          )}\n\nTipp: Hinterlege deinen Gemini-, OpenAI- oder Claude-Key in Einstellungen für direkte Antworten.`;
     }
 
     isSending = false;
     chatHistory.push({ role: 'assistant', text: reply });
     renderChatDrawer();
+  }
+
+  function formatChatMarkdown(rawText) {
+    const escaped = escapeHtml(String(rawText || ''));
+    const formatInline = (line) =>
+      line
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>');
+
+    const blocks = escaped.split(/\n{2,}/);
+    return blocks
+      .map((block) => {
+        const lines = block.split('\n').map((l) => l.trimEnd());
+        const isList = lines.every((l) => /^\s*([-*•]|\d+\.)\s+/.test(l));
+        if (isList) {
+          const items = lines
+            .map((l) => l.replace(/^\s*([-*•]|\d+\.)\s+/, ''))
+            .map((l) => `<li>${formatInline(l)}</li>`)
+            .join('');
+          return `<ul class="ux-md-list">${items}</ul>`;
+        }
+        const formatted = lines
+          .map((l) => {
+            if (/^#{1,3}\s+/.test(l)) {
+              return `<div class="ux-md-h">${formatInline(l.replace(/^#{1,3}\s+/, ''))}</div>`;
+            }
+            if (/^\s*[-*•]\s+/.test(l)) {
+              return `<div class="ux-md-bullet">• ${formatInline(l.replace(/^\s*[-*•]\s+/, ''))}</div>`;
+            }
+            return formatInline(l);
+          })
+          .join('<br/>');
+        return `<p class="ux-md-p">${formatted}</p>`;
+      })
+      .join('');
   }
 
   function renderChatDrawer() {
@@ -501,7 +571,7 @@ Wenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stell
           <div class="clean-word-meta" id="ux-chat-context-badge">Kontext: ${escapeHtml(activeContext.title)}</div>
         </div>
         <div style="display:flex;gap:0.35rem;align-items:center;">
-          <button type="button" class="glass-icon-btn" id="ux-chat-shot-btn" title="Screenshot des aktuellen Inhalts aufnehmen" aria-label="Screenshot aufnehmen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+          <button type="button" class="glass-icon-btn" id="ux-chat-shot-btn" title="Screenshot optional anhängen" aria-label="Screenshot aufnehmen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
           <button type="button" class="glass-icon-btn" id="ux-chat-close-btn">✕</button>
         </div>
       </div>
@@ -511,8 +581,8 @@ Wenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stell
         <div class="ux-shot-strip">
           <img class="ux-shot-thumb" id="ux-shot-thumb-preview" src="${pendingScreenshot.dataUrl}" alt="Erfasster Screenshot" title="Screenshot vergrößern / speichern" />
           <div style="flex:1;min-width:0;">
-            <div style="font-size:0.78rem;font-weight:700;">Screenshot im Hintergrund erfasst</div>
-            <div class="clean-word-meta">Wird automatisch mit deiner Frage gesendet</div>
+            <div style="font-size:0.78rem;font-weight:700;">Screenshot angehängt</div>
+            <div class="clean-word-meta">Wird mit der nächsten Frage gesendet</div>
           </div>
           <button type="button" class="glass-icon-btn" id="ux-chat-resnap-btn" title="Neu aufnehmen">↻</button>
           <button type="button" class="glass-icon-btn" id="ux-chat-clear-shot-btn" title="Screenshot entfernen">✕</button>
@@ -523,25 +593,25 @@ Wenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stell
       <div class="ux-chat-messages" id="ux-chat-messages">
         ${
           chatHistory.length === 0
-            ? `<div class="ux-chat-msg assistant">Ich sehe automatisch deine aktuelle Stelle (<strong>${escapeHtml(
+            ? `<div class="ux-chat-msg assistant">Ich sehe deinen aktuellen Lernbereich (<strong>${escapeHtml(
                 activeContext.title
-              )}</strong>).<br/><small>Tipp: <strong>3× schnell irgendwo tippen</strong> macht im Hintergrund einen Screenshot und öffnet dieses Fenster direkt.</small></div>`
+              )}</strong>).<br/><small><strong>3× schnell tippen</strong> öffnet den Chat sofort als Text-Chat. Über das Kamera-Symbol oben kannst du bei Bedarf einen Screenshot anhängen.</small></div>`
             : chatHistory
                 .map(
                   (m) => `
               <div class="ux-chat-msg ${m.role}">
                 ${m.screenshotUrl ? `<img class="ux-chat-msg-shot" src="${m.screenshotUrl}" alt="Screenshot" />` : ''}
-                <div>${escapeHtml(m.text).replace(/\n/g, '<br/>')}</div>
+                <div class="ux-md-body">${m.role === 'assistant' ? formatChatMarkdown(m.text) : escapeHtml(m.text).replace(/\n/g, '<br/>')}</div>
               </div>`
                 )
                 .join('')
         }
-        ${isSending ? `<div class="ux-chat-msg assistant ux-chat-typing">KI analysiert Screenshot &amp; Frage…</div>` : ''}
+        ${isSending ? `<div class="ux-chat-msg assistant ux-chat-typing"><div class="ux-md-body" id="ux-chat-streaming-bubble">Antwort wird generiert…</div></div>` : ''}
       </div>
       <div class="ux-quick-chips">
         <button type="button" class="ux-quick-chip" data-q="Erkläre mir diese Stelle einfach.">Erklären</button>
         <button type="button" class="ux-quick-chip" data-q="Übersetze den sichtbaren Inhalt kurz ins Deutsche.">Übersetzen</button>
-        <button type="button" class="ux-quick-chip" data-q="Nenne die 5 wichtigsten schwierigen Vokabeln aus diesem Bild.">Vokabeln</button>
+        <button type="button" class="ux-quick-chip" data-q="Nenne die 5 wichtigsten schwierigen Vokabeln aus diesem Bereich.">Vokabeln</button>
       </div>
       <form class="ux-chat-form" id="ux-chat-form">
         <button type="button" class="glass-icon-btn" id="ux-chat-mic-btn" title="Frage einsprechen" aria-label="Frage einsprechen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg></button>

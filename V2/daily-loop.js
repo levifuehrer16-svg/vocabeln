@@ -701,19 +701,57 @@ export function createDailyLoopController({
 
             ${
               revealAnswer
-                ? `
+                ? (() => {
+                    const prevSrs = store.srsById[currentItem.id] || {};
+                    const isAbi =
+                      String(currentItem.id).startsWith('fr_abi_') ||
+                      String(currentItem.id).startsWith('abi_');
+                    const deckId = isAbi ? 'abitur' : 'oxford5000';
+                    const now = new Date();
+                    const baseCard =
+                      prevSrs.fsrs ||
+                      defaultSchedulerService.createCard({
+                        word_type: 'noun',
+                        deck_id: deckId,
+                        now,
+                      });
+                    const fmtHint = (rating) => {
+                      try {
+                        const { card } = defaultSchedulerService.reviewCard(baseCard, rating, {
+                          now,
+                          deck_id: deckId,
+                        });
+                        const diffMin = Math.round((new Date(card.due).getTime() - now.getTime()) / 60000);
+                        if (diffMin < 60) return `< ${Math.max(1, diffMin)} Min`;
+                        const diffHours = Math.round(diffMin / 60);
+                        if (diffHours < 24) return `${diffHours} Std`;
+                        const days = Math.max(1, Math.round(card.scheduled_days || diffHours / 24));
+                        return days === 1 ? '1 Tag' : `${days} Tage`;
+                      } catch {
+                        return '';
+                      }
+                    };
+                    return `
               <div class="dl-rate-row">
-                <button type="button" class="btn btn-danger-soft" id="dl-rate-again">
-                  Nochmal (bleibt im Loop)
+                <button type="button" class="btn btn-danger-soft dl-rate-btn" id="dl-rate-again">
+                  <span>Nochmal</span>
+                  <span class="dl-rate-interval">${fmtHint('Again')}</span>
                 </button>
-                <button type="button" class="btn btn-primary" id="dl-rate-good">
-                  Sitzt (weiter)
+                <button type="button" class="btn btn-amber-soft dl-rate-btn" id="dl-rate-hard">
+                  <span>Schwer</span>
+                  <span class="dl-rate-interval">${fmtHint('Hard')}</span>
                 </button>
-                <button type="button" class="btn btn-emerald-soft" id="dl-rate-easy">
-                  Perfekt (längeres Intervall)
+                <button type="button" class="btn btn-primary dl-rate-btn" id="dl-rate-good">
+                  <span>Gut</span>
+                  <span class="dl-rate-interval">${fmtHint('Good')}</span>
+                </button>
+                <button type="button" class="btn btn-emerald-soft dl-rate-btn" id="dl-rate-easy">
+                  <span>Einfach</span>
+                  <span class="dl-rate-interval">${fmtHint('Easy')}</span>
                 </button>
               </div>
-            `
+            `;
+                  })()
                 : ''
             }
           </div>
@@ -858,6 +896,7 @@ export function createDailyLoopController({
       render(container);
     });
     container.querySelector('#dl-rate-again')?.addEventListener('click', () => answerCurrentCard('again'));
+    container.querySelector('#dl-rate-hard')?.addEventListener('click', () => answerCurrentCard('hard'));
     container.querySelector('#dl-rate-good')?.addEventListener('click', () => answerCurrentCard('good'));
     container.querySelector('#dl-rate-easy')?.addEventListener('click', () => answerCurrentCard('easy'));
     container.querySelector('#dl-close-loop-btn')?.addEventListener('click', () => closeDailyLoop());
