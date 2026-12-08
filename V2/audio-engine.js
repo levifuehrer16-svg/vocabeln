@@ -661,6 +661,18 @@ export async function speakSegmentWithCascade(
   const clean = stripSsmlToPlainText(text) || String(text || '').trim();
   if (!clean) return { provider: 'empty', fromCache: false, cacheKey: null };
 
+  const routing = settings?.ttsRouting || {};
+  const lid = String(lessonId || '');
+  const scopeStandard =
+    Boolean(settings?.forceStandardTts) ||
+    (lid.startsWith('podcast') && routing.podcast === 'standard') ||
+    (lid.startsWith('reader') && routing.reader === 'standard');
+
+  if (scopeStandard) {
+    const localRes = await speakLocalNativeOrNatural(clean, { lang, rate });
+    return { provider: `${localRes.provider} (Standard)`, fromCache: false, usedCloud: false, fallbackReason: '', cacheKey: null, trace: ['Standard-Stimme per Einstellung gewählt'] };
+  }
+
   const voiceMeta = getVoiceMeta(voiceId);
   const cacheKey = buildAudioCacheKey({ lessonId, blockId, voice: voiceMeta.id, lang, text: clean });
 

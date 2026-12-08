@@ -494,7 +494,9 @@ export async function routeTTS(text, settings = {}) {
   const rate = Number(settings.speechRate) || 0.95;
 
   // Stufe 1: Premium KI-TTS (Google Chirp 3 HD -> ElevenLabs -> Gemini 3.8 TTS -> OpenAI gpt-4o-mini-tts)
-  if (sim === 'stage1' || sim === 'stage1_2' || sim === 'all_offline') {
+  if (settings.forceStandardTts) {
+    trace.push('Stufe 1 übersprungen: Standard-Stimme per Einstellung aktiv');
+  } else if (sim === 'stage1' || sim === 'stage1_2' || sim === 'all_offline') {
     trace.push('Stufe 1 (Premium KI-TTS): Simulierter HTTP 429 Quota-Fehler → Downgrade');
   } else {
     if (settings.googleTtsApiKey?.trim()) {

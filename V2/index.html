@@ -647,379 +647,456 @@
           </button>
         </div>
 
-        <div class="modal-body">
-          <div class="settings-section">
-            <h3>Schnellwerkzeuge &amp; Darstellung</h3>
-            <div class="settings-quick-tools">
-              <button
-                type="button"
-                class="icon-btn"
-                id="theme-toggle"
-                aria-label="Design umschalten (Hell/Dunkel)"
-                title="Hell / Dunkel umschalten"
-              >
-                <svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-                <span>Design: Hell / Dunkel</span>
-              </button>
-              <button
-                type="button"
-                class="glass-pill-btn"
-                id="quick-save-progress-btn"
-                title="Lernstand direkt auf dem Gerät sichern"
-              >
-                <svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-                <span>Lernstand speichern</span>
-              </button>
-              <button
-                type="button"
-                class="icon-btn"
-                id="live-dictation-btn"
-                aria-label="Live-Diktat ins aktive Textfeld"
-                title="Live-Diktat direkt ins aktive Eingabefeld"
-              >
-                <svg class="lg-svg sm" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="8" y1="21" x2="16" y2="21"/></svg>
-                <span>Diktat-Mikrofon</span>
-              </button>
-              <button
-                type="button"
-                class="mastery-chip mastery-chip-btn"
-                id="mastery-chip"
-                title="Lernstatistik &amp; Fortschritt öffnen"
-              >
-                <div class="mini-bar"><div class="mini-bar-fill" id="mastery-bar-fill"></div></div>
-                <span id="mastery-counter">0/0</span>
-              </button>
-              <button
-                type="button"
-                class="icon-btn timer-btn"
-                id="timer-toggle-btn"
-                title="Fokus-Timer starten / pausieren (Klick) · Doppelklick = Reset"
-              >
-                <svg class="lg-svg sm" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg>
-                <span id="timer-display">00:00</span>
-              </button>
-              <button
-                type="button"
-                class="btn btn-secondary btn-sm hidden pwa-install-pill"
-                id="pwa-install-btn"
-                title="Als eigenständige App installieren"
-              >
-                App installieren
-              </button>
-            </div>
-            <div class="router-strip" id="router-strip" aria-live="polite" style="display:block;border:1px solid var(--border-hairline);border-radius:8px;padding:8px 10px;background:var(--bg-subtle);">
-              <div class="router-strip-inner" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <span class="status-dot" id="router-dot"></span>
-                <span class="router-badge-text" id="router-status-badge" style="font-size:13px;">
-                  Sprach- &amp; Lern-Engine bereit
-                </span>
-                <span class="sim-indicator hidden" id="sim-indicator">TEST-MODUS</span>
-                <button type="button" class="router-trace-btn" id="open-json-editor-btn" title="Live-JSON &amp; Daten-Editor">
-                  Daten-Editor
-                </button>
-                <button type="button" class="router-trace-btn" id="toggle-trace-btn">
-                  Protokoll
-                </button>
+        <div class="modal-body settings-folder-list">
+          <details class="settings-folder" open>
+            <summary class="settings-folder-summary">
+              <span class="settings-folder-title">Ordner 1 · Lernziele &amp; FSRS-6</span>
+              <span class="settings-folder-hint">Tageskontingent, Streak &amp; Algorithmus</span>
+            </summary>
+            <div class="settings-folder-body">
+              <div class="settings-section">
+                <h3>Tagesziel &amp; Streak-Sicherung</h3>
+                <p class="muted" style="margin:0 0 8px;">
+                  Der Streak zählt erst hoch, wenn dein Tagesziel erreicht ist. <strong>20 Karten/Tag</strong> ist das wissenschaftlich begründete Optimum.
+                </p>
+                <div class="daily-goal-control-row">
+                  <input
+                    type="range"
+                    id="setting-daily-goal-slider"
+                    class="range-slider"
+                    min="5"
+                    max="100"
+                    step="1"
+                    value="20"
+                    aria-label="Tagesziel Karten pro Tag"
+                  />
+                  <input
+                    type="number"
+                    id="setting-daily-goal"
+                    min="5"
+                    max="100"
+                    value="20"
+                    aria-label="Tagesziel Anzahl"
+                  />
+                </div>
+                <div class="daily-goal-meta-row">
+                  <span class="clean-word-meta mono-metric" id="setting-daily-goal-status">Heute: 0 / 20</span>
+                  <button type="button" class="btn btn-secondary btn-sm" id="reset-daily-goal-optimum-btn">
+                    Optimum (20) wiederherstellen
+                  </button>
+                </div>
+                <div class="key-grid" style="margin-top:10px;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
+                  <label class="input-group">
+                    <span style="font-size:12px;">Anspruchsvolle Neuwörter/Tag (B2–C2)</span>
+                    <input type="number" id="setting-new-challenging-quota" min="0" max="20" value="5" />
+                  </label>
+                  <label class="input-group">
+                    <span style="font-size:12px;">Leichte / Ableitbare/Tag (A2–B1)</span>
+                    <input type="number" id="setting-new-light-quota" min="0" max="20" value="3" />
+                  </label>
+                </div>
               </div>
-              <div class="router-trace-panel hidden" id="router-trace-panel"></div>
-            </div>
-          </div>
 
-          <div class="settings-section">
-            <h3>Tagesziel &amp; Streak-Sicherung</h3>
-            <p class="muted" style="margin:0 0 8px;">
-              Der Streak zählt erst hoch, wenn dein Tagesziel erreicht ist. <strong>20 Karten/Tag</strong> ist das wissenschaftlich begründete Optimum.
-            </p>
-            <div class="daily-goal-control-row">
-              <input
-                type="range"
-                id="setting-daily-goal-slider"
-                class="range-slider"
-                min="5"
-                max="100"
-                step="1"
-                value="20"
-                aria-label="Tagesziel Karten pro Tag"
-              />
-              <input
-                type="number"
-                id="setting-daily-goal"
-                min="5"
-                max="100"
-                value="20"
-                aria-label="Tagesziel Anzahl"
-              />
-            </div>
-            <div class="daily-goal-meta-row">
-              <span class="clean-word-meta mono-metric" id="setting-daily-goal-status">Heute: 0 / 20</span>
-              <button type="button" class="btn btn-secondary btn-sm" id="reset-daily-goal-optimum-btn">
-                Optimum (20) wiederherstellen
-              </button>
-            </div>
-            <div class="key-grid" style="margin-top:10px;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
-              <label class="input-group">
-                <span style="font-size:12px;">Anspruchsvolle Neuwörter/Tag (B2–C2)</span>
-                <input type="number" id="setting-new-challenging-quota" min="0" max="20" value="5" />
-              </label>
-              <label class="input-group">
-                <span style="font-size:12px;">Leichte / Ableitbare/Tag (A2–B1)</span>
-                <input type="number" id="setting-new-light-quota" min="0" max="20" value="3" />
-              </label>
-            </div>
-          </div>
-
-          <div class="settings-section" id="settings-widget-glass-section">
-            <h3>App-Icon &amp; Widget-Glas (Live)</h3>
-            <p class="muted" style="margin:0 0 10px;">
-              Festes Liquid-Glass-App-Icon (Android Adaptive Layering) sowie Live-Regler für Gesamt-Transparenz und Weiß-/Schwarz-Anteil beider Home-Screen-Widgets.
-            </p>
-
-            <div class="widget-icon-fixed-row" style="display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:8px 10px;border-radius:12px;border:1px solid var(--border-hairline);background:var(--bg-subtle);">
-              <img src="assets/icon-fixed.png" alt="Vocabeln Liquid-Glass App-Icon" style="width:48px;height:48px;border-radius:12px;object-fit:cover;display:block;" />
-              <div>
-                <div style="font-size:13px;font-weight:600;color:var(--text-primary);">Liquid-Glass App-Icon</div>
-                <div class="muted" style="font-size:12px;">Mehrstufiges Adaptive Icon (Foreground, Glas-Verlauf &amp; Monochrom)</div>
+              <div class="settings-section">
+                <h3>FSRS-6 Algorithmus &amp; Personalisierung</h3>
+                <div class="fsrs-opt-header">
+                  <span>Lokal gesammelte Reviews (Schwelle: 500)</span>
+                  <strong class="mono-metric" id="fsrs-opt-progress-text">0 / 500</strong>
+                </div>
+                <div class="fsrs-opt-track">
+                  <div class="fsrs-opt-fill" id="fsrs-opt-progress-fill" style="width:0%"></div>
+                </div>
+                <p class="muted" id="fsrs-opt-status-text" style="margin:8px 0 0;">
+                  Aktuell aktiv: Offizielle FSRS-6 Standard-Gewichte (Same-Day-Review aktiv). Noch 500 Reviews bis zur lokalen Anpassung der 21 Parameter (w₀–w₂₀).
+                </p>
+                <div class="btn-row mt-8">
+                  <button type="button" class="btn btn-secondary btn-sm" id="fsrs-opt-run-btn" disabled>
+                    Parameter lokal optimieren
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-sm hidden" id="fsrs-opt-reset-btn">
+                    Standard-Gewichte wiederherstellen
+                  </button>
+                </div>
               </div>
             </div>
+          </details>
 
-            <div class="widget-glass-target-tabs" id="widget-glass-target-tabs" role="tablist" aria-label="Widget auswählen">
-              <button type="button" class="widget-target-tab active" data-widget-target="large" role="tab" aria-selected="true">
-                Großes Widget
-              </button>
-              <button type="button" class="widget-target-tab" data-widget-target="small" role="tab" aria-selected="false">
-                Kleines Streak-Widget
-              </button>
-            </div>
-
-            <div class="widget-glass-sliders">
-              <label class="widget-glass-slider-row">
-                <span>Icon-Glas-Deckkraft</span>
-                <input type="range" id="setting-icon-glass-opacity" class="range-slider" min="0" max="100" step="1" value="88" />
-                <span class="mono-metric" id="setting-icon-glass-opacity-val">88%</span>
-              </label>
-              <label class="widget-glass-slider-row">
-                <span>Gesamt-Transparenz</span>
-                <input type="range" id="setting-widget-opacity" class="range-slider" min="0" max="100" step="1" value="72" />
-                <span class="mono-metric" id="setting-widget-opacity-val">72%</span>
-              </label>
-              <label class="widget-glass-slider-row">
-                <span>Weiß (0–100 %)</span>
-                <input type="range" id="setting-widget-white-alpha" class="range-slider" min="0" max="100" step="1" value="14" />
-                <span class="mono-metric" id="setting-widget-white-alpha-val">14%</span>
-              </label>
-              <label class="widget-glass-slider-row">
-                <span>Schwarz / Grau (0–100 %)</span>
-                <input type="range" id="setting-widget-black-alpha" class="range-slider" min="0" max="100" step="1" value="72" />
-                <span class="mono-metric" id="setting-widget-black-alpha-val">72%</span>
-              </label>
-            </div>
-
-            <div class="widget-glass-live-preview" id="widget-glass-live-preview" aria-label="Live-Vorschau für Icon und Widgets">
-              <div class="wgp-icon-tile">
-                <img id="preview-app-icon-img" src="assets/icon-fixed.png" alt="Vocabeln App-Icon" />
+          <details class="settings-folder">
+            <summary class="settings-folder-summary">
+              <span class="settings-folder-title">Ordner 2 · Stimme &amp; Audio (KI-TTS vs. Standard)</span>
+              <span class="settings-folder-hint">Pro Bereich festlegen, wann KI- oder Standard-Stimme spricht</span>
+            </summary>
+            <div class="settings-folder-body">
+              <div class="settings-section">
+                <h3>Stimmen-Auswahl je Lernbereich</h3>
+                <p class="muted" style="margin:0 0 10px;">
+                  Lege pro Bereich fest, ob die hochwertige <strong>KI-TTS</strong> (Gemini / Cloud) oder die schnelle <strong>Standard-Stimme</strong> (Gerät / Browser) genutzt wird.
+                </p>
+                <div class="key-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
+                  <label class="input-group">
+                    <span>Vokabeln &amp; Lernkarten</span>
+                    <select id="setting-tts-vocab">
+                      <option value="ai">KI-TTS (Gemini / Cloud)</option>
+                      <option value="standard">Standard-Stimme (Gerät / Browser)</option>
+                    </select>
+                  </label>
+                  <label class="input-group">
+                    <span>Beispielsätze</span>
+                    <select id="setting-tts-examples">
+                      <option value="ai">KI-TTS (Gemini / Cloud)</option>
+                      <option value="standard">Standard-Stimme (Gerät / Browser)</option>
+                    </select>
+                  </label>
+                  <label class="input-group">
+                    <span>Vokabel-Podcast</span>
+                    <select id="setting-tts-podcast">
+                      <option value="ai">KI-TTS (Gemini / Cloud)</option>
+                      <option value="standard">Standard-Stimme (Gerät / Browser)</option>
+                    </select>
+                  </label>
+                  <label class="input-group">
+                    <span>Buch-Reader &amp; Vorlesen</span>
+                    <select id="setting-tts-reader">
+                      <option value="standard">Standard-Stimme (Gerät / Browser)</option>
+                      <option value="ai">KI-TTS (Gemini / Cloud)</option>
+                    </select>
+                  </label>
+                </div>
               </div>
-              <div class="wgp-widget-large" id="preview-large-widget">
-                <div class="wgp-meta">Heute 12/20 · 7T</div>
-                <div class="wgp-word">coherent</div>
-                <div class="wgp-sub">kohärent · C2 → B1</div>
-              </div>
-              <div class="wgp-widget-streak" id="preview-streak-widget" style="position:relative;">
-                <svg id="preview-streak-flame" viewBox="0 0 24 24" width="12" height="12" style="position:absolute;top:5px;right:5px;fill:#F59E0B;" aria-hidden="true">
-                  <path d="M13.5 2.2s.7 3.1-1.1 5.2c-1 1.2-2.2 1.8-2.2 1.8s.5-2-.8-3.5C7.3 7.7 5.5 10.5 5.5 13.6 5.5 17.7 8.4 21 12 21s6.5-3.3 6.5-7.4c0-4.3-2.7-8.7-5-11.4z" />
-                </svg>
-                <span class="wgp-streak-num">7</span>
-                <span class="wgp-streak-lbl">TAGE</span>
-              </div>
-            </div>
 
-            <div class="daily-goal-meta-row" style="margin-top:8px;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-secondary btn-sm" id="toggle-small-flame-swap-btn">
-                Flamme: Bernstein ↔ Schwarz
-              </button>
-              <button type="button" class="btn btn-secondary btn-sm" id="reset-widget-glass-btn">
-                Standard-Glas
-              </button>
-            </div>
-          </div>
+              <div class="settings-section">
+                <h3>Akzent, Tempo &amp; Wiedergabe</h3>
+                <div class="add-word-grid two-col">
+                  <label class="input-group">
+                    <span>Englischer Akzent (Wörterbuch-MP3, Online-TTS &amp; Browser)</span>
+                    <select id="setting-speech-lang">
+                      <option value="en-GB">British English (Oxford · en-GB)</option>
+                      <option value="en-US">American English (en-US)</option>
+                    </select>
+                  </label>
+                  <label class="input-group">
+                    <span>Sprechgeschwindigkeit (<strong id="speech-rate-val">0.95×</strong>)</span>
+                    <input
+                      type="range"
+                      id="setting-speech-rate"
+                      class="range-slider"
+                      min="0.7"
+                      max="1.2"
+                      step="0.05"
+                      value="0.95"
+                    />
+                  </label>
+                </div>
+                <div class="add-word-grid two-col mt-8">
+                  <label class="input-group">
+                    <span>Offline Browser-Stimme (nur Englisch-Stimmen)</span>
+                    <select id="setting-voice-name">
+                      <option value="">Automatisch beste englische Stimme</option>
+                    </select>
+                  </label>
+                  <div class="input-group" style="justify-content:flex-end;">
+                    <span>&nbsp;</span>
+                    <button type="button" class="btn btn-secondary btn-sm" id="test-voice-btn">
+                      Englisch-Audio testen
+                    </button>
+                  </div>
+                </div>
 
-          <div class="settings-section">
-            <h3>FSRS-6 Algorithmus &amp; Personalisierung</h3>
-            <div class="fsrs-opt-header">
-              <span>Lokal gesammelte Reviews (Schwelle: 500)</span>
-              <strong class="mono-metric" id="fsrs-opt-progress-text">0 / 500</strong>
-            </div>
-            <div class="fsrs-opt-track">
-              <div class="fsrs-opt-fill" id="fsrs-opt-progress-fill" style="width:0%"></div>
-            </div>
-            <p class="muted" id="fsrs-opt-status-text" style="margin:8px 0 0;">
-              Aktuell aktiv: Offizielle FSRS-6 Standard-Gewichte (Same-Day-Review aktiv). Noch 500 Reviews bis zur lokalen Anpassung der 21 Parameter (w₀–w₂₀).
-            </p>
-            <div class="btn-row mt-8">
-              <button type="button" class="btn btn-secondary btn-sm" id="fsrs-opt-run-btn" disabled>
-                Parameter lokal optimieren
-              </button>
-              <button type="button" class="btn btn-secondary btn-sm hidden" id="fsrs-opt-reset-btn">
-                Standard-Gewichte wiederherstellen
-              </button>
-            </div>
-          </div>
+                <label class="toggle-row">
+                  <span>
+                    <strong>Bild automatisch beim Umdrehen laden</strong>
+                    <small>Wenn deaktiviert, lädt das Bild auf Wunsch beim Tippen.</small>
+                  </span>
+                  <input type="checkbox" id="setting-autoload-img" />
+                </label>
 
-          <div class="settings-section">
-            <h3>API-Schlüssel (nur auf diesem Gerät gespeichert)</h3>
-            <div class="key-grid">
-              <label class="input-group">
-                <span>Google Gemini API-Key (AI Studio / Vertex Express AQ.… · Gemini 3.8 + Fenrir)</span>
-                <input type="password" id="key-gemini" placeholder="AQ.Ab8... oder AIzaSy..." autocomplete="off" />
-              </label>
-              <label class="input-group">
-                <span>KI-Stimme (Wörter, Feed, Tagesrunde, Reader &amp; Podcast)</span>
-                <select id="setting-ai-voice">
-                  <option value="Fenrir">Fenrir (Standard · markant &amp; ruhig)</option>
-                  <option value="Kore">Kore (klar &amp; freundlich)</option>
-                  <option value="Puck">Puck (lebendig &amp; modern)</option>
-                  <option value="Aoede">Aoede (warm &amp; erzählerisch)</option>
-                  <option value="Charon">Charon (tief &amp; fokussiert)</option>
-                  <option value="Sadaltager">Sadaltager (sachlich &amp; präzise)</option>
-                </select>
-              </label>
-              <label class="input-group">
-                <span>Google Cloud TTS API-Key (optional · Chirp 3 HD / Neural2 / WaveNet)</span>
-                <input type="password" id="key-google-tts" placeholder="Optional — sonst wird automatisch der Gemini-Key genutzt" autocomplete="off" />
-              </label>
-              <label class="input-group">
-                <span>OpenAI / GPT API-Key (gpt-4o-mini-tts, DALL-E, GPT-4o/mini)</span>
-                <input type="password" id="key-openai" placeholder="sk-..." autocomplete="off" />
-              </label>
-              <label class="input-group">
-                <span>Anthropic / Claude API-Key (Reader, Vision-Chat, Sonnet/Haiku)</span>
-                <input type="password" id="key-anthropic" placeholder="sk-ant-..." autocomplete="off" />
-              </label>
-              <label class="input-group">
-                <span>ElevenLabs API-Key (Multilingual v2 TTS · besonders natürlich)</span>
-                <input type="password" id="key-elevenlabs" placeholder="sk_..." autocomplete="off" />
-              </label>
-            </div>
-            <div class="btn-row mt-8" style="flex-wrap:wrap;align-items:center;">
-              <button type="button" class="btn btn-secondary btn-sm" id="test-api-connection-btn">
-                Gemini 3.8 &amp; Fenrir-Stimme jetzt live anhören
-              </button>
-              <span class="clean-word-meta" id="api-connection-status">Schlüssel werden beim Einfügen automatisch gespeichert.</span>
-            </div>
-          </div>
-
-          <div class="settings-section">
-            <h3>Als App installieren (PWA · iOS, iPad, Tablet &amp; Desktop)</h3>
-            <p class="muted" id="pwa-status-text" style="margin-bottom:0.55rem;">
-              Offline-Modus aktiv — installierbar im Vollbild ohne Browser-Leiste.
-            </p>
-            <div class="btn-row">
-              <button type="button" class="btn btn-secondary btn-sm" id="settings-pwa-install-btn">
-                Als App installieren / Anleitung
-              </button>
-            </div>
-          </div>
-
-          <div class="settings-section">
-            <h3>Ausfall-Diagnose &amp; Fehlersimulation</h3>
-            <label class="input-group">
-              <span>Ausfall-Simulation (zum Testen des automatischen Wechsels)</span>
-              <select id="setting-simulate">
-                <option value="none">Normalbetrieb (Live-APIs + automatischer Wechsel)</option>
-                <option value="stage1">Stufe 1 Ausfall simulieren (HTTP 429 Limit → nächster Dienst)</option>
-                <option value="stage1_2">Stufe 1 + 2 Ausfall simulieren (HTTP 503 → Browser-Stimme)</option>
-                <option value="all_offline">Komplett Offline simulieren (Symbol-Szene + Offline-Stimme)</option>
-              </select>
-            </label>
-            <div class="btn-row mt-8">
-              <button type="button" class="btn btn-secondary btn-sm" id="run-fallback-test-btn">
-                Ausfall-Kaskade jetzt testen
-              </button>
-            </div>
-            <div class="fallback-test-output hidden" id="fallback-test-output"></div>
-          </div>
-
-          <div class="settings-section">
-            <h3>Audio &amp; Darstellung</h3>
-            <div class="add-word-grid two-col">
-              <label class="input-group">
-                <span>Englischer Akzent (Wörterbuch-MP3, Online-TTS &amp; Browser)</span>
-                <select id="setting-speech-lang">
-                  <option value="en-GB">British English (Oxford · en-GB)</option>
-                  <option value="en-US">American English (en-US)</option>
-                </select>
-              </label>
-              <label class="input-group">
-                <span>Sprechgeschwindigkeit (<strong id="speech-rate-val">0.95×</strong>)</span>
-                <input
-                  type="range"
-                  id="setting-speech-rate"
-                  class="range-slider"
-                  min="0.7"
-                  max="1.2"
-                  step="0.05"
-                  value="0.95"
-                />
-              </label>
-            </div>
-            <div class="add-word-grid two-col mt-8">
-              <label class="input-group">
-                <span>Offline Browser-Stimme (nur Englisch-Stimmen)</span>
-                <select id="setting-voice-name">
-                  <option value="">Automatisch beste englische Stimme</option>
-                </select>
-              </label>
-              <div class="input-group" style="justify-content:flex-end;">
-                <span>&nbsp;</span>
-                <button type="button" class="btn btn-secondary btn-sm" id="test-voice-btn">
-                  Englisch-Audio testen
-                </button>
+                <label class="toggle-row">
+                  <span>
+                    <strong>Wort automatisch vorlesen</strong>
+                    <small>Liest die englische Vokabel beim Erscheinen vor.</small>
+                  </span>
+                  <input type="checkbox" id="setting-autospeak" />
+                </label>
               </div>
             </div>
+          </details>
 
-            <label class="toggle-row">
-              <span>
-                <strong>Bild automatisch beim Umdrehen laden</strong>
-                <small>Wenn deaktiviert, lädt das Bild auf Wunsch beim Tippen.</small>
-              </span>
-              <input type="checkbox" id="setting-autoload-img" />
-            </label>
-
-            <label class="toggle-row">
-              <span>
-                <strong>Wort automatisch vorlesen</strong>
-                <small>Liest die englische Vokabel beim Erscheinen vor.</small>
-              </span>
-              <input type="checkbox" id="setting-autospeak" />
-            </label>
-          </div>
-
-          <div class="settings-section danger-zone">
-            <h3>Daten, Backup &amp; Zurücksetzen</h3>
-            <p class="muted" id="settings-storage-summary" style="margin-bottom:0.65rem;">
-              0 Merkbilder im Cache · 0 eigene Eselsbrücken gespeichert
-            </p>
-            <div class="btn-row">
-              <button type="button" class="btn btn-secondary btn-sm" id="app-update-migrate-btn" title="Sichert deinen Lernstand automatisch, leert veraltete Caches und lädt die App sauber neu">
-                Jetzt aktualisieren (v2.4.0)
-              </button>
-              <button type="button" class="btn btn-secondary btn-sm" id="export-progress-btn">
-                Fortschritt sichern
-              </button>
-              <button type="button" class="btn btn-secondary btn-sm" id="import-progress-btn">
-                Backup-Datei wählen
-              </button>
-              <input type="file" id="import-progress-file" accept=".json,application/json" class="hidden" />
-              <button type="button" class="btn btn-secondary btn-sm" id="quick-share-open-btn">
-                Geräte verknüpfen (Quick-Share)
-              </button>
-              <button type="button" class="btn btn-secondary btn-sm" id="clear-img-cache-btn">
-                Bild-Cache leeren
-              </button>
-              <button type="button" class="btn btn-danger-soft btn-sm" id="reset-all-btn">
-                Gesamten Lernfortschritt löschen
-              </button>
+          <details class="settings-folder">
+            <summary class="settings-folder-summary">
+              <span class="settings-folder-title">Ordner 3 · KI-Anbieter &amp; API-Schlüssel</span>
+              <span class="settings-folder-hint">Gemini, Live API, OpenAI, Anthropic &amp; ElevenLabs</span>
+            </summary>
+            <div class="settings-folder-body">
+              <div class="settings-section">
+                <h3>API-Schlüssel (nur auf diesem Gerät gespeichert)</h3>
+                <div class="key-grid">
+                  <label class="input-group">
+                    <span>Google Gemini API-Key (AI Studio / Vertex Express AQ.… · Gemini 3.8 + Live API)</span>
+                    <input type="password" id="key-gemini" placeholder="AQ.Ab8... oder AIzaSy..." autocomplete="off" />
+                  </label>
+                  <label class="input-group">
+                    <span>KI-Stimme (Wörter, Feed, Tagesrunde, Reader &amp; Podcast)</span>
+                    <select id="setting-ai-voice">
+                      <option value="Fenrir">Fenrir (Standard · markant &amp; ruhig)</option>
+                      <option value="Kore">Kore (klar &amp; freundlich)</option>
+                      <option value="Puck">Puck (lebendig &amp; modern)</option>
+                      <option value="Aoede">Aoede (warm &amp; erzählerisch)</option>
+                      <option value="Charon">Charon (tief &amp; fokussiert)</option>
+                      <option value="Sadaltager">Sadaltager (sachlich &amp; präzise)</option>
+                    </select>
+                  </label>
+                  <label class="input-group">
+                    <span>Google Cloud TTS API-Key (optional · Chirp 3 HD / Neural2 / WaveNet)</span>
+                    <input type="password" id="key-google-tts" placeholder="Optional — sonst wird automatisch der Gemini-Key genutzt" autocomplete="off" />
+                  </label>
+                  <label class="input-group">
+                    <span>OpenAI / GPT API-Key (gpt-4o-mini-tts, DALL-E, GPT-4o/mini)</span>
+                    <input type="password" id="key-openai" placeholder="sk-..." autocomplete="off" />
+                  </label>
+                  <label class="input-group">
+                    <span>Anthropic / Claude API-Key (Reader, Vision-Chat, Sonnet/Haiku)</span>
+                    <input type="password" id="key-anthropic" placeholder="sk-ant-..." autocomplete="off" />
+                  </label>
+                  <label class="input-group">
+                    <span>ElevenLabs API-Key (Multilingual v2 TTS · besonders natürlich)</span>
+                    <input type="password" id="key-elevenlabs" placeholder="sk_..." autocomplete="off" />
+                  </label>
+                </div>
+                <div class="btn-row mt-8" style="flex-wrap:wrap;align-items:center;">
+                  <button type="button" class="btn btn-secondary btn-sm" id="test-api-connection-btn">
+                    Gemini 3.8 &amp; Fenrir-Stimme jetzt live anhören
+                  </button>
+                  <span class="clean-word-meta" id="api-connection-status">Schlüssel werden beim Einfügen automatisch gespeichert.</span>
+                </div>
+              </div>
             </div>
-          </div>
+          </details>
+
+          <details class="settings-folder">
+            <summary class="settings-folder-summary">
+              <span class="settings-folder-title">Ordner 4 · Darstellung, App-Icon &amp; Widgets</span>
+              <span class="settings-folder-hint">Design, Schnellwerkzeuge &amp; Liquid-Glass-Regler</span>
+            </summary>
+            <div class="settings-folder-body">
+              <div class="settings-section">
+                <h3>Schnellwerkzeuge &amp; Darstellung</h3>
+                <div class="settings-quick-tools">
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    id="theme-toggle"
+                    aria-label="Design umschalten (Hell/Dunkel)"
+                    title="Hell / Dunkel umschalten"
+                  >
+                    <svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                    <span>Design: Hell / Dunkel</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="glass-pill-btn"
+                    id="quick-save-progress-btn"
+                    title="Lernstand direkt auf dem Gerät sichern"
+                  >
+                    <svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                    <span>Lernstand speichern</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    id="live-dictation-btn"
+                    aria-label="Live-Diktat ins aktive Textfeld"
+                    title="Live-Diktat direkt ins aktive Eingabefeld"
+                  >
+                    <svg class="lg-svg sm" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="8" y1="21" x2="16" y2="21"/></svg>
+                    <span>Diktat-Mikrofon</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="mastery-chip mastery-chip-btn"
+                    id="mastery-chip"
+                    title="Lernstatistik &amp; Fortschritt öffnen"
+                  >
+                    <div class="mini-bar"><div class="mini-bar-fill" id="mastery-bar-fill"></div></div>
+                    <span id="mastery-counter">0/0</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-btn timer-btn"
+                    id="timer-toggle-btn"
+                    title="Fokus-Timer starten / pausieren (Klick) · Doppelklick = Reset"
+                  >
+                    <svg class="lg-svg sm" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg>
+                    <span id="timer-display">00:00</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm hidden pwa-install-pill"
+                    id="pwa-install-btn"
+                    title="Als eigenständige App installieren"
+                  >
+                    App installieren
+                  </button>
+                </div>
+                <div class="router-strip" id="router-strip" aria-live="polite" style="display:block;border:1px solid var(--border-hairline);border-radius:8px;padding:8px 10px;background:var(--bg-subtle);">
+                  <div class="router-strip-inner" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span class="status-dot" id="router-dot"></span>
+                    <span class="router-badge-text" id="router-status-badge" style="font-size:13px;">
+                      Sprach- &amp; Lern-Engine bereit
+                    </span>
+                    <span class="sim-indicator hidden" id="sim-indicator">TEST-MODUS</span>
+                    <button type="button" class="router-trace-btn" id="open-json-editor-btn" title="Live-JSON &amp; Daten-Editor">
+                      Daten-Editor
+                    </button>
+                    <button type="button" class="router-trace-btn" id="toggle-trace-btn">
+                      Protokoll
+                    </button>
+                  </div>
+                  <div class="router-trace-panel hidden" id="router-trace-panel"></div>
+                </div>
+              </div>
+
+              <div class="settings-section" id="settings-widget-glass-section">
+                <h3>App-Icon &amp; Widget-Glas (Live)</h3>
+                <p class="muted" style="margin:0 0 10px;">
+                  Festes Liquid-Glass-App-Icon (Android Adaptive Layering) sowie Live-Regler für Gesamt-Transparenz und Weiß-/Schwarz-Anteil beider Home-Screen-Widgets.
+                </p>
+
+                <div class="widget-icon-fixed-row" style="display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:8px 10px;border-radius:12px;border:1px solid var(--border-hairline);background:var(--bg-subtle);">
+                  <img src="assets/icon-fixed.png" alt="Vocabeln Liquid-Glass App-Icon" style="width:48px;height:48px;border-radius:12px;object-fit:cover;display:block;" />
+                  <div>
+                    <div style="font-size:13px;font-weight:600;color:var(--text-primary);">Liquid-Glass App-Icon</div>
+                    <div class="muted" style="font-size:12px;">Mehrstufiges Adaptive Icon (Foreground, Glas-Verlauf &amp; Monochrom)</div>
+                  </div>
+                </div>
+
+                <div class="widget-glass-target-tabs" id="widget-glass-target-tabs" role="tablist" aria-label="Widget auswählen">
+                  <button type="button" class="widget-target-tab active" data-widget-target="large" role="tab" aria-selected="true">
+                    Großes Widget
+                  </button>
+                  <button type="button" class="widget-target-tab" data-widget-target="small" role="tab" aria-selected="false">
+                    Kleines Streak-Widget
+                  </button>
+                </div>
+
+                <div class="widget-glass-sliders">
+                  <label class="widget-glass-slider-row">
+                    <span>Icon-Glas-Deckkraft</span>
+                    <input type="range" id="setting-icon-glass-opacity" class="range-slider" min="0" max="100" step="1" value="88" />
+                    <span class="mono-metric" id="setting-icon-glass-opacity-val">88%</span>
+                  </label>
+                  <label class="widget-glass-slider-row">
+                    <span>Gesamt-Transparenz</span>
+                    <input type="range" id="setting-widget-opacity" class="range-slider" min="0" max="100" step="1" value="72" />
+                    <span class="mono-metric" id="setting-widget-opacity-val">72%</span>
+                  </label>
+                  <label class="widget-glass-slider-row">
+                    <span>Weiß (0–100 %)</span>
+                    <input type="range" id="setting-widget-white-alpha" class="range-slider" min="0" max="100" step="1" value="14" />
+                    <span class="mono-metric" id="setting-widget-white-alpha-val">14%</span>
+                  </label>
+                  <label class="widget-glass-slider-row">
+                    <span>Schwarz / Grau (0–100 %)</span>
+                    <input type="range" id="setting-widget-black-alpha" class="range-slider" min="0" max="100" step="1" value="72" />
+                    <span class="mono-metric" id="setting-widget-black-alpha-val">72%</span>
+                  </label>
+                </div>
+
+                <div class="widget-glass-live-preview" id="widget-glass-live-preview" aria-label="Live-Vorschau für Icon und Widgets">
+                  <div class="wgp-icon-tile">
+                    <img id="preview-app-icon-img" src="assets/icon-fixed.png" alt="Vocabeln App-Icon" />
+                  </div>
+                  <div class="wgp-widget-large" id="preview-large-widget">
+                    <div class="wgp-meta">Heute 12/20 · 7T</div>
+                    <div class="wgp-word">coherent</div>
+                    <div class="wgp-sub">kohärent · C2 → B1</div>
+                  </div>
+                  <div class="wgp-widget-streak" id="preview-streak-widget" style="position:relative;">
+                    <svg id="preview-streak-flame" viewBox="0 0 24 24" width="12" height="12" style="position:absolute;top:5px;right:5px;fill:#F59E0B;" aria-hidden="true">
+                      <path d="M13.5 2.2s.7 3.1-1.1 5.2c-1 1.2-2.2 1.8-2.2 1.8s.5-2-.8-3.5C7.3 7.7 5.5 10.5 5.5 13.6 5.5 17.7 8.4 21 12 21s6.5-3.3 6.5-7.4c0-4.3-2.7-8.7-5-11.4z" />
+                    </svg>
+                    <span class="wgp-streak-num">7</span>
+                    <span class="wgp-streak-lbl">TAGE</span>
+                  </div>
+                </div>
+
+                <div class="daily-goal-meta-row" style="margin-top:8px;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-secondary btn-sm" id="toggle-small-flame-swap-btn">
+                    Flamme: Bernstein ↔ Schwarz
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="reset-widget-glass-btn">
+                    Standard-Glas
+                  </button>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <details class="settings-folder">
+            <summary class="settings-folder-summary">
+              <span class="settings-folder-title">Ordner 5 · Daten, Backup, PWA &amp; Diagnose</span>
+              <span class="settings-folder-hint">Sicherung, Quick-Share, Ausfall-Test &amp; Reset</span>
+            </summary>
+            <div class="settings-folder-body">
+              <div class="settings-section">
+                <h3>Als App installieren (PWA · iOS, iPad, Tablet &amp; Desktop)</h3>
+                <p class="muted" id="pwa-status-text" style="margin-bottom:0.55rem;">
+                  Offline-Modus aktiv — installierbar im Vollbild ohne Browser-Leiste.
+                </p>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-secondary btn-sm" id="settings-pwa-install-btn">
+                    Als App installieren / Anleitung
+                  </button>
+                </div>
+              </div>
+
+              <div class="settings-section">
+                <h3>Ausfall-Diagnose &amp; Fehlersimulation</h3>
+                <label class="input-group">
+                  <span>Ausfall-Simulation (zum Testen des automatischen Wechsels)</span>
+                  <select id="setting-simulate">
+                    <option value="none">Normalbetrieb (Live-APIs + automatischer Wechsel)</option>
+                    <option value="stage1">Stufe 1 Ausfall simulieren (HTTP 429 Limit → nächster Dienst)</option>
+                    <option value="stage1_2">Stufe 1 + 2 Ausfall simulieren (HTTP 503 → Browser-Stimme)</option>
+                    <option value="all_offline">Komplett Offline simulieren (Symbol-Szene + Offline-Stimme)</option>
+                  </select>
+                </label>
+                <div class="btn-row mt-8">
+                  <button type="button" class="btn btn-secondary btn-sm" id="run-fallback-test-btn">
+                    Ausfall-Kaskade jetzt testen
+                  </button>
+                </div>
+                <div class="fallback-test-output hidden" id="fallback-test-output"></div>
+              </div>
+
+              <div class="settings-section danger-zone">
+                <h3>Daten, Backup &amp; Zurücksetzen</h3>
+                <p class="muted" id="settings-storage-summary" style="margin-bottom:0.65rem;">
+                  0 Merkbilder im Cache · 0 eigene Eselsbrücken gespeichert
+                </p>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-secondary btn-sm" id="app-update-migrate-btn" title="Sichert deinen Lernstand automatisch, leert veraltete Caches und lädt die App sauber neu">
+                    Jetzt aktualisieren (v2.4.0)
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="export-progress-btn">
+                    Fortschritt sichern
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="import-progress-btn">
+                    Backup-Datei wählen
+                  </button>
+                  <input type="file" id="import-progress-file" accept=".json,application/json" class="hidden" />
+                  <button type="button" class="btn btn-secondary btn-sm" id="quick-share-open-btn">
+                    Geräte verknüpfen (Quick-Share)
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="clear-img-cache-btn">
+                    Bild-Cache leeren
+                  </button>
+                  <button type="button" class="btn btn-danger-soft btn-sm" id="reset-all-btn">
+                    Gesamten Lernfortschritt löschen
+                  </button>
+                </div>
+              </div>
+            </div>
+          </details>
         </div>
 
         <div class="modal-footer">

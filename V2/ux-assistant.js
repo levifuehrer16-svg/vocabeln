@@ -42,9 +42,9 @@ function isCopyrightRefusalReply(text = '', finishReason = '') {
  * Triggers once when 3 taps occur within maxWindowMs & maxDistancePx, respecting cooldownMs.
  */
 export function createTripleTapDetector({
-  maxWindowMs = 600,
-  maxDistancePx = 150,
-  cooldownMs = 1200,
+  maxWindowMs = 850,
+  maxDistancePx = 180,
+  cooldownMs = 1000,
   onTrigger,
 } = {}) {
   let taps = [];
@@ -155,11 +155,14 @@ function captureDomViewportToDataUrl(visibleText = '') {
   }
 }
 
+export const AI_CUSTOM_CONTEXT_KEY = 'vocabeln_ai_custom_context_v1';
+
 export function createUxAssistantController({
   getSettings,
   collectFullSnapshot,
   applyFullSnapshot,
   saveLearningState,
+  getLearningVocabContext,
   showToast,
 }) {
   let activeContext = {
@@ -172,8 +175,73 @@ export function createUxAssistantController({
   let isDictating = false;
   let chatHistory = [];
   let chatOpen = false;
+  let contextPanelOpen = false;
   let pendingScreenshot = null; // { dataUrl, visibleText, capturedAt }
   let isSending = false;
+
+  // Gemini Live API WebSocket state
+  let liveWs = null;
+  let liveStatus = 'idle'; // 'idle' | 'connecting' | 'connected' | 'error'
+  let liveStatusNote = '';
+  let liveMicStream = null;
+  let liveAudioCtx = null;
+  let liveProcessor = null;
+  let livePlayCtx = null;
+  let liveNextPlayTime = 0;
+
+  function loadCustomContext() {
+    try {
+      return localStorage.getItem(AI_CUSTOM_CONTEXT_KEY) || '';
+    } catch {
+      return '';
+    }
+  }
+
+  function saveCustomContext(text) {
+    try {
+      const clean = String(text || '').trim();
+      if (clean) localStorage.setItem(AI_CUSTOM_CONTEXT_KEY, clean);
+      else localStorage.removeItem(AI_CUSTOM_CONTEXT_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function getActiveVocabLines() {
+    try {
+      const items = typeof getLearningVocabContext === 'function' ? getLearningVocabContext() || [] : [];
+      return items
+        .slice(0, 28)
+        .map((v) => {
+          const lang = v.language === 'fr' ? 'FR' : 'EN';
+          const lvl = v.level ? ` [${v.level}]` : '';
+          const tag = v.tag ? ` (${v.tag})` : '';
+          return `- [${lang}${lvl}] ${v.word} = ${v.translation || ''}${tag}`;
+        });
+    } catch {
+      return [];
+    }
+  }
+
+  function buildCombinedContextBlock(visibleText = '') {
+    const customCtx = loadCustomContext();
+    const vocabLines = getActiveVocabLines();
+    const parts = [
+      `Du bist ein präziser, freundlicher Sprach-Coach in Vocabeln ${APP_VERSION} (privates Selbststudium).`,
+      `Aktueller App-Kontext des Nutzers:\n- Bereich: ${activeContext.title}\n- Kontextnotiz: ${activeContext.summary}`,
+    ];
+    if (customCtx) {
+      parts.push(`Eigenes Kontextfenster des Nutzers:\n${customCtx}`);
+    }
+    if (vocabLines.length > 0) {
+      parts.push(`Gerade zu lernende Vokabeln des Nutzers:\n${vocabLines.join('\n')}`);
+    }
+    if (visibleText) {
+      parts.push(`Sichtbarer Bildschirminhalt: ${visibleText}`);
+    }
+    parts.push('Antworte klar, hilfreich und kompakt auf Deutsch (bei Aussprache-/Übungsfragen mit Beispielen).');
+    return parts.join('\n\n');
+  }
 
   async function captureCurrentScreenScreenshot() {
     const drawer = typeof document !== 'undefined' ? document.getElementById('ux-ai-chat-drawer') : null;
@@ -258,7 +326,7 @@ export function createUxAssistantController({
     document.addEventListener(
       'pointerdown',
       (e) => {
-        if (e.button && e.button > 0) return;
+        if (typeof e.button === 'number' && e.button > 0) return;
         pointerDown = { x: e.clientX, y: e.clientY };
       },
       { passive: true }
@@ -266,15 +334,21 @@ export function createUxAssistantController({
     document.addEventListener(
       'pointerup',
       (e) => {
-        if (e.button && e.button > 0) return;
+        if (typeof e.button === 'number' && e.button > 0) return;
         if (pointerDown) {
           const moved = Math.hypot(e.clientX - pointerDown.x, e.clientY - pointerDown.y);
           pointerDown = null;
-          if (moved > 36) return;
+          if (moved > 42) {
+            tripleTapDetector.reset();
+            return;
+          }
         }
         const target = e.target;
         if (target?.closest?.('#ux-ai-chat-drawer')) return;
-        if (target?.closest?.('button, a, label, input, textarea, select, [contenteditable="true"], .flip-card, #card-front, #card-back')) return;
+        if (target?.closest?.('button, a, label, input, textarea, select, [contenteditable="true"]')) {
+          tripleTapDetector.reset();
+          return;
+        }
         tripleTapDetector.recordTap(e.clientX, e.clientY, Date.now());
       },
       { passive: true }
@@ -369,6 +443,24 @@ export function createUxAssistantController({
     const clean = String(userMsg || '').trim();
     if (!clean || isSending) return;
 
+    if (liveWs && liveStatus === 'connected' && liveWs.readyState === WebSocket.OPEN && !pendingScreenshot) {
+      chatHistory.push({ role: 'user', text: clean, screenshotUrl: '' });
+      renderChatDrawer();
+      try {
+        liveWs.send(
+          JSON.stringify({
+            clientContent: {
+              turns: [{ role: 'user', parts: [{ text: clean }] }],
+              turnComplete: true,
+            },
+          })
+        );
+      } catch (err) {
+        showToast?.(`Live-Senden fehlgeschlagen: ${err.message}`);
+      }
+      return;
+    }
+
     const attachedShot = pendingScreenshot;
     pendingScreenshot = null;
     chatHistory.push({
@@ -381,12 +473,9 @@ export function createUxAssistantController({
 
     const settings = getSettings?.() || {};
     const visibleText = attachedShot?.visibleText || extractVisibleScreenText();
-    const sysPrompt = `Du bist ein präziser, freundlicher Sprach-Coach in Vocabeln ${APP_VERSION} (privates Selbststudium).
-Aktueller App-Kontext des Nutzers:
-- Bereich: ${activeContext.title}
-- Kontextnotiz: ${activeContext.summary}
-${visibleText ? `- Sichtbarer Bildschirminhalt: ${visibleText}` : ''}
-Wenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stelle im Bild und beantworte die Frage klar und kompakt auf Deutsch.`;
+    const sysPrompt = `${buildCombinedContextBlock(visibleText)}${
+      attachedShot?.dataUrl ? '\nWenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stelle im Bild.' : ''
+    }`;
 
     const fullTextPrompt = `${sysPrompt}\n\nFrage des Nutzers: ${clean}`;
     const shotDataUrl = attachedShot?.dataUrl || '';
@@ -553,6 +642,206 @@ Wenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stell
       .join('');
   }
 
+  function stopGeminiLiveSession({ silent = false } = {}) {
+    try {
+      if (liveProcessor) {
+        liveProcessor.disconnect();
+        liveProcessor = null;
+      }
+    } catch {
+      // ignore
+    }
+    try {
+      if (liveMicStream) {
+        liveMicStream.getTracks().forEach((t) => t.stop());
+        liveMicStream = null;
+      }
+    } catch {
+      // ignore
+    }
+    try {
+      if (liveAudioCtx) {
+        liveAudioCtx.close().catch(() => {});
+        liveAudioCtx = null;
+      }
+    } catch {
+      // ignore
+    }
+    try {
+      if (liveWs) {
+        liveWs.close();
+        liveWs = null;
+      }
+    } catch {
+      // ignore
+    }
+    liveNextPlayTime = 0;
+    liveStatus = 'idle';
+    liveStatusNote = '';
+    if (!silent) renderChatDrawer();
+  }
+
+  function playLivePcm24k(base64Data) {
+    try {
+      const bin = atob(base64Data);
+      const len = bin.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+      const view = new DataView(bytes.buffer);
+      const samples = new Float32Array(len / 2);
+      for (let i = 0; i < samples.length; i++) {
+        samples[i] = view.getInt16(i * 2, true) / 32768;
+      }
+      if (!livePlayCtx || livePlayCtx.state === 'closed') {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        livePlayCtx = new AudioCtx({ sampleRate: 24000 });
+      }
+      if (livePlayCtx.state === 'suspended') {
+        livePlayCtx.resume().catch(() => {});
+      }
+      const buf = livePlayCtx.createBuffer(1, samples.length, 24000);
+      buf.copyToChannel(samples, 0);
+      const src = livePlayCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(livePlayCtx.destination);
+      const startAt = Math.max(livePlayCtx.currentTime, liveNextPlayTime);
+      src.start(startAt);
+      liveNextPlayTime = startAt + buf.duration;
+    } catch {
+      // ignore audio decode error
+    }
+  }
+
+  async function startGeminiLiveSession() {
+    if (liveStatus === 'connected' || liveStatus === 'connecting') {
+      stopGeminiLiveSession();
+      return;
+    }
+    const settings = getSettings?.() || {};
+    const apiKey = settings.geminiApiKey?.trim();
+    if (!apiKey) {
+      showToast?.('Bitte zuerst einen Google Gemini API-Key in den Einstellungen hinterlegen.');
+      return;
+    }
+
+    liveStatus = 'connecting';
+    liveStatusNote = 'Verbinde mit Gemini Live API…';
+    renderChatDrawer();
+
+    const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(apiKey)}`;
+    try {
+      const ws = new WebSocket(wsUrl);
+      liveWs = ws;
+      let liveReplyBuffer = '';
+
+      ws.onopen = async () => {
+        const sysText = buildCombinedContextBlock(extractVisibleScreenText());
+        ws.send(
+          JSON.stringify({
+            setup: {
+              model: 'models/gemini-2.0-flash-live-001',
+              generationConfig: {
+                responseModalities: ['AUDIO', 'TEXT'],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: {
+                      voiceName: settings.aiVoice || 'Fenrir',
+                    },
+                  },
+                },
+              },
+              systemInstruction: {
+                parts: [{ text: sysText }],
+              },
+            },
+          })
+        );
+        liveStatus = 'connected';
+        liveStatusNote = 'Gemini Live verbunden · Text & Sprache aktiv';
+        renderChatDrawer();
+
+        // Optional microphone streaming if permitted
+        if (navigator.mediaDevices?.getUserMedia) {
+          try {
+            liveMicStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            liveAudioCtx = new AudioCtx({ sampleRate: 16000 });
+            const source = liveAudioCtx.createMediaStreamSource(liveMicStream);
+            liveProcessor = liveAudioCtx.createScriptProcessor(4096, 1, 1);
+            liveProcessor.onaudioprocess = (ev) => {
+              if (!liveWs || liveWs.readyState !== WebSocket.OPEN) return;
+              const input = ev.inputBuffer.getChannelData(0);
+              const pcm = new Int16Array(input.length);
+              for (let i = 0; i < input.length; i++) {
+                const s = Math.max(-1, Math.min(1, input[i]));
+                pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+              }
+              const bytes = new Uint8Array(pcm.buffer);
+              let bin = '';
+              for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+              liveWs.send(
+                JSON.stringify({
+                  realtimeInput: {
+                    mediaChunks: [{ mimeType: 'audio/pcm;rate=16000', data: btoa(bin) }],
+                  },
+                })
+              );
+            };
+            source.connect(liveProcessor);
+            liveProcessor.connect(liveAudioCtx.destination);
+            liveStatusNote = 'Gemini Live aktiv · Mikrofon streamt';
+            renderChatDrawer();
+          } catch {
+            liveStatusNote = 'Gemini Live aktiv (Text-Modus · kein Mikrofon)';
+            renderChatDrawer();
+          }
+        }
+      };
+
+      ws.onmessage = async (ev) => {
+        try {
+          const raw = typeof ev.data === 'string' ? ev.data : await ev.data.text();
+          const msg = JSON.parse(raw);
+          const parts = msg?.serverContent?.modelTurn?.parts || [];
+          for (const p of parts) {
+            if (p.text) {
+              liveReplyBuffer += p.text;
+            }
+            if (p.inlineData?.data && String(p.inlineData?.mimeType || '').includes('audio/pcm')) {
+              playLivePcm24k(p.inlineData.data);
+            }
+          }
+          if (msg?.serverContent?.turnComplete && liveReplyBuffer.trim()) {
+            chatHistory.push({ role: 'assistant', text: liveReplyBuffer.trim(), screenshotUrl: '' });
+            liveReplyBuffer = '';
+            renderChatDrawer();
+          }
+        } catch {
+          // ignore malformed chunk
+        }
+      };
+
+      ws.onerror = () => {
+        liveStatus = 'error';
+        liveStatusNote = 'Gemini Live Verbindung fehlgeschlagen (Key / Netzwerk prüfen)';
+        stopGeminiLiveSession({ silent: true });
+        liveStatus = 'error';
+        liveStatusNote = 'Gemini Live nicht erreichbar — Standard-Chat bleibt aktiv';
+        renderChatDrawer();
+      };
+
+      ws.onclose = () => {
+        if (liveStatus === 'connected' || liveStatus === 'connecting') {
+          stopGeminiLiveSession();
+        }
+      };
+    } catch (err) {
+      liveStatus = 'error';
+      liveStatusNote = err?.message || 'WebSocket-Fehler';
+      renderChatDrawer();
+    }
+  }
+
   function renderChatDrawer() {
     let drawer = document.getElementById('ux-ai-chat-drawer');
     if (!drawer) {
@@ -564,17 +853,45 @@ Wenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stell
     drawer.classList.toggle('hidden', !chatOpen);
     if (!chatOpen) return;
 
+    const customCtx = loadCustomContext();
+    const vocabLines = getActiveVocabLines();
+    const isLiveActive = liveStatus === 'connected' || liveStatus === 'connecting';
+
     drawer.innerHTML = `
       <div class="ux-chat-head">
         <div>
           <strong>KI-Lernassistent</strong>
-          <div class="clean-word-meta" id="ux-chat-context-badge">Kontext: ${escapeHtml(activeContext.title)}</div>
+          <div class="clean-word-meta" id="ux-chat-context-badge">Kontext: ${escapeHtml(activeContext.title)} · ${vocabLines.length} Vokabeln</div>
         </div>
         <div style="display:flex;gap:0.35rem;align-items:center;">
+          <button type="button" class="glass-icon-btn ${contextPanelOpen || customCtx ? 'is-active' : ''}" id="ux-chat-ctx-btn" title="Eigenes Kontextfenster &amp; Lernvokabeln">Kontext</button>
+          <button type="button" class="glass-icon-btn ${isLiveActive ? 'is-active' : ''}" id="ux-chat-live-btn" title="Gemini Live API (Echtzeit-Sprache &amp; Text)">${isLiveActive ? 'Live ●' : 'Live'}</button>
           <button type="button" class="glass-icon-btn" id="ux-chat-shot-btn" title="Screenshot optional anhängen" aria-label="Screenshot aufnehmen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
           <button type="button" class="glass-icon-btn" id="ux-chat-close-btn">✕</button>
         </div>
       </div>
+      ${
+        liveStatus !== 'idle' && liveStatusNote
+          ? `<div class="ux-live-status-bar ${liveStatus}">${escapeHtml(liveStatusNote)}</div>`
+          : ''
+      }
+      ${
+        contextPanelOpen
+          ? `
+        <div class="ux-chat-ctx-panel" id="ux-chat-ctx-panel">
+          <div class="ux-chat-ctx-meta">
+            <span>Eigenes Kontextfenster (für Chat &amp; Gemini Live)</span>
+            <span class="mono-metric">${vocabLines.length} Lern-Vokabeln aktiv</span>
+          </div>
+          <textarea id="ux-chat-custom-ctx-input" rows="2" placeholder="z.B. Fokus auf Subjonctif, B2-Konnektoren oder aktuelle Klausur-Themen…">${escapeHtml(customCtx)}</textarea>
+          <div class="btn-row" style="justify-content:flex-end;gap:6px;margin-top:6px;">
+            <button type="button" class="btn btn-secondary btn-sm" id="ux-chat-custom-ctx-clear">Leeren</button>
+            <button type="button" class="btn btn-primary btn-sm" id="ux-chat-custom-ctx-save">Kontext speichern</button>
+          </div>
+        </div>
+      `
+          : ''
+      }
       ${
         pendingScreenshot?.dataUrl
           ? `
@@ -593,9 +910,9 @@ Wenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stell
       <div class="ux-chat-messages" id="ux-chat-messages">
         ${
           chatHistory.length === 0
-            ? `<div class="ux-chat-msg assistant">Ich sehe deinen aktuellen Lernbereich (<strong>${escapeHtml(
+            ? `<div class="ux-chat-msg assistant">Ich kenne deine <strong>${vocabLines.length} aktuellen Lern-Vokabeln</strong> und deinen Bereich (<strong>${escapeHtml(
                 activeContext.title
-              )}</strong>).<br/><small><strong>3× schnell tippen</strong> öffnet den Chat sofort als Text-Chat. Über das Kamera-Symbol oben kannst du bei Bedarf einen Screenshot anhängen.</small></div>`
+              )}</strong>).<br/><small>Über <strong>Kontext</strong> kannst du eigene Notizen ablegen; über <strong>Live</strong> startest du die Gemini Live API.</small></div>`
             : chatHistory
                 .map(
                   (m) => `
@@ -609,19 +926,41 @@ Wenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stell
         ${isSending ? `<div class="ux-chat-msg assistant ux-chat-typing"><div class="ux-md-body" id="ux-chat-streaming-bubble">Antwort wird generiert…</div></div>` : ''}
       </div>
       <div class="ux-quick-chips">
+        <button type="button" class="ux-quick-chip" data-q="Frage mich 3 meiner aktuellen Lern-Vokabeln ab.">Abfragen</button>
         <button type="button" class="ux-quick-chip" data-q="Erkläre mir diese Stelle einfach.">Erklären</button>
         <button type="button" class="ux-quick-chip" data-q="Übersetze den sichtbaren Inhalt kurz ins Deutsche.">Übersetzen</button>
-        <button type="button" class="ux-quick-chip" data-q="Nenne die 5 wichtigsten schwierigen Vokabeln aus diesem Bereich.">Vokabeln</button>
       </div>
       <form class="ux-chat-form" id="ux-chat-form">
         <button type="button" class="glass-icon-btn" id="ux-chat-mic-btn" title="Frage einsprechen" aria-label="Frage einsprechen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg></button>
-        <input type="text" id="ux-chat-input" placeholder="Frage zum Bild / zur Stelle…" autocomplete="off" />
+        <input type="text" id="ux-chat-input" placeholder="${isLiveActive ? 'Nachricht an Gemini Live…' : 'Frage zu Vokabeln oder Lernstelle…'}" autocomplete="off" />
         <button type="submit" class="btn btn-primary btn-sm" ${isSending ? 'disabled' : ''}>Senden</button>
       </form>
     `;
 
     drawer.querySelector('#ux-chat-close-btn')?.addEventListener('click', () => {
+      stopGeminiLiveSession({ silent: true });
       chatOpen = false;
+      renderChatDrawer();
+    });
+    drawer.querySelector('#ux-chat-ctx-btn')?.addEventListener('click', () => {
+      contextPanelOpen = !contextPanelOpen;
+      renderChatDrawer();
+    });
+    drawer.querySelector('#ux-chat-live-btn')?.addEventListener('click', () => {
+      startGeminiLiveSession();
+    });
+    drawer.querySelector('#ux-chat-custom-ctx-save')?.addEventListener('click', () => {
+      const val = drawer.querySelector('#ux-chat-custom-ctx-input')?.value || '';
+      saveCustomContext(val);
+      contextPanelOpen = false;
+      showToast?.('Eigenes Kontextfenster gespeichert');
+      renderChatDrawer();
+    });
+    drawer.querySelector('#ux-chat-custom-ctx-clear')?.addEventListener('click', () => {
+      saveCustomContext('');
+      const inp = drawer.querySelector('#ux-chat-custom-ctx-input');
+      if (inp) inp.value = '';
+      showToast?.('Eigenes Kontextfenster geleert');
       renderChatDrawer();
     });
     drawer.querySelector('#ux-chat-shot-btn')?.addEventListener('click', () => openChatWithAutoScreenshot());

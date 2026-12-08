@@ -508,11 +508,12 @@ function getVocabById(id) {
   return getAllVocab().find((w) => w.id === id) || getFrenchVocab().find((w) => w.id === id) || null;
 }
 
-function speakLanguageText(text, langTag = 'en-GB', rate = 0.95) {
+function speakLanguageText(text, langTag = 'en-GB', rate = 0.95, scope = 'vocab') {
   const clean = String(text || '').trim();
   if (!clean) return;
   const safeRate = Math.max(0.65, Math.min(1.4, Number(rate) || 0.95));
   const targetLang = langTag || (state.settings?.speechLang === 'en-US' ? 'en-US' : 'en-GB');
+  const forceStandard = state.settings?.ttsRouting?.[scope] === 'standard';
 
   const hasCloudTtsKey = Boolean(
     state.settings?.geminiApiKey?.trim() ||
@@ -521,8 +522,8 @@ function speakLanguageText(text, langTag = 'en-GB', rate = 0.95) {
       state.settings?.openaiApiKey?.trim()
   );
 
-  // 1. Unified Cloud + Gemini 3.8 Fenrir TTS Engine (Gemini 3.8 TTS -> ElevenLabs -> OpenAI gpt-4o-mini-tts -> Google Cloud -> Android/Natural fallback + IndexedDB Cache)
-  if (hasCloudTtsKey && state.settings?.simulateFailure !== 'all_offline') {
+  // 1. Unified Cloud + Gemini 3.8 Fenrir TTS Engine (skipped if user selected Standard-Stimme for this scope)
+  if (!forceStandard && hasCloudTtsKey && state.settings?.simulateFailure !== 'all_offline') {
     speakSegmentWithCascade(clean, {
       lang: targetLang,
       rate: safeRate,
@@ -1287,8 +1288,9 @@ function startMicForActiveCard() {
   }
 }
 
-async function handleSpeak(text) {
-  const result = await routeTTS(text, state.settings);
+async function handleSpeak(text, scope = 'vocab') {
+  const forceStandardTts = state.settings?.ttsRouting?.[scope] === 'standard';
+  const result = await routeTTS(text, { ...state.settings, forceStandardTts });
   ui.lastAudioBadge = result.badge;
   updateRouterStatus(result.badge, result.stage, result.trace);
   const audioBadge = document.getElementById('card-audio-badge');
@@ -2280,7 +2282,7 @@ function renderDailyStage() {
   document.getElementById('back-speak-btn')?.addEventListener('click', () => handleSpeak(vocab.word));
   document
     .getElementById('example-speak-btn')
-    ?.addEventListener('click', () => handleSpeak(vocab.example));
+    ?.addEventListener('click', () => handleSpeak(vocab.example, 'examples'));
 
   document.getElementById('back-word-tap')?.addEventListener('click', () => {
     if (!state.imageCache[vocab.id]) handleLoadVisual(vocab, false);
@@ -3363,6 +3365,15 @@ function openSettingsModal() {
     state.settings.speechRate || 0.95
   ).toFixed(2)}×`;
   populateEnglishVoiceSelect(state.settings.speechLang || 'en-GB');
+  const ttsRouting = state.settings.ttsRouting || {};
+  const ttsVocabEl = document.getElementById('setting-tts-vocab');
+  if (ttsVocabEl) ttsVocabEl.value = ttsRouting.vocab === 'standard' ? 'standard' : 'ai';
+  const ttsExEl = document.getElementById('setting-tts-examples');
+  if (ttsExEl) ttsExEl.value = ttsRouting.examples === 'standard' ? 'standard' : 'ai';
+  const ttsPodEl = document.getElementById('setting-tts-podcast');
+  if (ttsPodEl) ttsPodEl.value = ttsRouting.podcast === 'standard' ? 'standard' : 'ai';
+  const ttsReadEl = document.getElementById('setting-tts-reader');
+  if (ttsReadEl) ttsReadEl.value = ttsRouting.reader === 'ai' ? 'ai' : 'standard';
   document.getElementById('setting-autoload-img').checked = !!state.settings.autoLoadImage;
   document.getElementById('setting-autospeak').checked = !!state.settings.autoSpeak;
   const cachedImgCount = Object.keys(state.imageCache || {}).length;
@@ -3554,6 +3565,12 @@ function saveSettingsFromModal({ silent = false } = {}) {
   state.settings.speechLang = document.getElementById('setting-speech-lang').value;
   state.settings.speechRate = Number(document.getElementById('setting-speech-rate').value) || 0.95;
   state.settings.preferredVoiceName = document.getElementById('setting-voice-name')?.value || '';
+  state.settings.ttsRouting = {
+    vocab: document.getElementById('setting-tts-vocab')?.value || 'ai',
+    examples: document.getElementById('setting-tts-examples')?.value || 'ai',
+    podcast: document.getElementById('setting-tts-podcast')?.value || 'ai',
+    reader: document.getElementById('setting-tts-reader')?.value || 'standard',
+  };
   state.settings.autoLoadImage = document.getElementById('setting-autoload-img').checked;
   state.settings.autoSpeak = document.getElementById('setting-autospeak').checked;
   persistState();
@@ -4330,6 +4347,33 @@ const uxAssistantController = createUxAssistantController({
   collectFullSnapshot: collectUnifiedBackupSnapshot,
   applyFullSnapshot: applyUnifiedBackupSnapshot,
   saveLearningState: (opts) => backupSyncController.saveLearningState(opts),
+  getLearningVocabContext: () => {
+    const out = [];
+    const seen = new Set();
+    const pushItem = (v, tag = '') => {
+      if (!v?.word || seen.has(v.id || v.word)) return;
+      seen.add(v.id || v.word);
+      out.push({
+        id: v.id,
+        word: v.word,
+        translation: v.translation || '',
+        language: v.language === 'fr' ? 'fr' : 'en',
+        level: v.level || '',
+        tag,
+      });
+    };
+    const deckIds = state.dailyDeck?.queue || [];
+    for (const id of deckIds.slice(0, 15)) {
+      const v = getVocabById(id);
+      if (v) pushItem(v, state.dailyDeck?.mode === 'srs-review' ? 'SRS fällig' : 'Heutiges Deck');
+    }
+    if (typeof dailyLoopController !== 'undefined' && typeof dailyLoopController.getTodayLoopItems === 'function') {
+      for (const item of dailyLoopController.getTodayLoopItems().slice(0, 15)) {
+        pushItem(item, 'Tagesrunde');
+      }
+    }
+    return out;
+  },
   showToast,
 });
 
