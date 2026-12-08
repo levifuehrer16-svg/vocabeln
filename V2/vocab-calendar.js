@@ -252,7 +252,9 @@ export function buildNewOnlyCalendarMap(
   lookup = new Map(),
   todayKey = getTodayKey(),
   candidates = [],
-  futureDays = 14
+  futureDays = 14,
+  challengingQuota = 5,
+  lightQuota = 3
 ) {
   const merged = {};
   const seenIds = new Set();
@@ -297,6 +299,8 @@ export function buildNewOnlyCalendarMap(
   // Deterministische Vorausplanung der neuen Tagesvokabeln für heute + nächste Tage
   if (Array.isArray(candidates) && candidates.length > 0 && todayKey && /^\d{4}-\d{2}-\d{2}$/.test(todayKey)) {
     const usedPlannedIds = new Set(seenIds);
+    const cQuota = Math.max(0, Math.min(20, Math.round(Number(challengingQuota ?? 5))));
+    const lQuota = Math.max(0, Math.min(20, Math.round(Number(lightQuota ?? 3))));
     for (let offset = 0; offset <= Math.max(0, futureDays); offset++) {
       const dateKey = addDaysToIsoKey(todayKey, offset);
       if (!merged[dateKey]) merged[dateKey] = [];
@@ -305,8 +309,8 @@ export function buildNewOnlyCalendarMap(
         dateKey,
         candidates,
         progress,
-        challengingQuota: 5,
-        lightQuota: 3,
+        challengingQuota: cQuota,
+        lightQuota: lQuota,
         excludeIds: usedPlannedIds,
       });
       for (const entry of plan.all) {
@@ -380,12 +384,15 @@ export function createVocabCalendarController({
   function getMergedCalendarMap() {
     const log = loadCalendarLog();
     const progress = getUserProgress?.() || {};
+    const settings = getSettings?.() || {};
+    const cQuota = settings.newChallengingPerDay ?? 5;
+    const lQuota = settings.newLightPerDay ?? 3;
     const candidates = [...(getAllVocab?.() || []), ...(getFrenchVocab?.() || []), ...(getBookCards?.() || [])];
     const lookup = new Map();
     for (const w of candidates) {
       if (w?.id) lookup.set(w.id, w);
     }
-    return buildNewOnlyCalendarMap(log, progress, lookup, getTodayKey(), candidates, 14);
+    return buildNewOnlyCalendarMap(log, progress, lookup, getTodayKey(), candidates, 14, cQuota, lQuota);
   }
 
   function render(container) {

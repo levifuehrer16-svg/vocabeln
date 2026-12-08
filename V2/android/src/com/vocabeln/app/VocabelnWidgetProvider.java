@@ -265,14 +265,23 @@ public class VocabelnWidgetProvider extends AppWidgetProvider {
                     String rowWord = obj != null ? obj.optString("word", "") : "";
                     String rowTrans = obj != null ? obj.optString("translation", "") : "";
                     String rowLevel = obj != null ? obj.optString("level", "") : "";
+                    String rowTag = obj != null ? obj.optString("tag", "") : "";
                     boolean rowDone = obj != null && obj.optBoolean("done", false);
+                    boolean isHard = "Schwer".equals(rowTag);
 
-                    String wordDisplay = rowLevel.isEmpty() ? rowWord : (rowWord + " · " + rowLevel);
+                    String suffix = !rowTag.isEmpty() ? rowTag : rowLevel;
+                    String wordDisplay = suffix.isEmpty() ? rowWord : (rowWord + " · " + suffix);
                     views.setViewVisibility(ROW_IDS[i], View.VISIBLE);
-                    views.setTextViewText(STATUS_IDS[i], rowDone ? "✓" : "○");
-                    views.setTextColor(STATUS_IDS[i], rowDone ? COLOR_STATUS_DONE : COLOR_STATUS_OPEN);
+                    views.setTextViewText(STATUS_IDS[i], rowDone ? "✓" : (isHard ? "!" : "○"));
+                    views.setTextColor(
+                            STATUS_IDS[i],
+                            rowDone ? COLOR_STATUS_DONE : (isHard ? Color.parseColor("#F59E0B") : COLOR_STATUS_OPEN)
+                    );
                     views.setTextViewText(WORD_IDS[i], wordDisplay);
-                    views.setTextColor(WORD_IDS[i], rowDone ? COLOR_WORD_DONE : COLOR_WORD_OPEN);
+                    views.setTextColor(
+                            WORD_IDS[i],
+                            rowDone ? COLOR_WORD_DONE : (isHard ? Color.parseColor("#FCD34D") : COLOR_WORD_OPEN)
+                    );
                     views.setTextViewText(TRANS_IDS[i], rowTrans);
                 } else {
                     views.setViewVisibility(ROW_IDS[i], View.GONE);

@@ -19,7 +19,12 @@ import { createVocabCalendarController, recordLearnedWordOnCalendar, formatGerma
 import { createUxAssistantController, APP_VERSION } from './ux-assistant.js';
 import { defaultSchedulerService } from './fsrs-scheduler.js';
 import { createFsrsOptimizerController } from './fsrs-optimizer.js';
-import { getEffectiveLevel, isCardDueToday, selectSweetSpotDailyPackage } from './sweet-spot.js';
+import {
+  getEffectiveLevel,
+  isCardDueToday,
+  isSevereFsrsTroublemaker,
+  selectSweetSpotDailyPackage,
+} from './sweet-spot.js';
 import { FRENCH_ABITUR_SEED_CARDS } from './french-abitur-data.js';
 import {
   initCrossTranslationIndex,
@@ -122,7 +127,9 @@ function buildDailyDeckIds(
   limit,
   prioritizeLearning = false,
   folderFilterId = 'ALL',
-  folders = []
+  folders = [],
+  challengingQuota = null,
+  lightQuota = null
 ) {
   const lvlSet = new Set(levels?.length ? levels : CEFR_LEVELS);
   const rootId = getRootFolderId(folders);
@@ -131,8 +138,8 @@ function buildDailyDeckIds(
       ? getDescendantIds(folders, folderFilterId)
       : null;
 
-  const candidates = vocabList.filter((w) => {
-    if (progress[w.id]?.status === 'mastered') return false;
+  const candidates = (vocabList || []).filter((w) => {
+    if (progress?.[w.id]?.status === 'mastered') return false;
     const eff = getEffectiveLevel(w);
     const levelMatch =
       lvlSet.has(w.level) ||
@@ -145,13 +152,16 @@ function buildDailyDeckIds(
 
   if (candidates.length === 0) return [];
   const count = Math.max(1, Math.min(clampDailyGoal(limit), candidates.length));
+  const cQuota = challengingQuota ?? state.settings?.newChallengingPerDay ?? 5;
+  const lQuota = lightQuota ?? state.settings?.newLightPerDay ?? 3;
   const pkg = selectSweetSpotDailyPackage({
     candidates,
     progress,
     dailyGoal: count,
+    challengingQuota: cQuota,
+    lightQuota: lQuota,
     todayKey: getTodayKey(),
     prioritizeLearning,
-    shuffleFn: fisherYatesShuffle,
   });
   return pkg.ids;
 }
@@ -679,12 +689,19 @@ function getWidgetDailyWordsSnapshot() {
     if (!key || seenWords.has(key)) return;
     seenWords.add(key);
     const eff = getEffectiveLevel(w);
+    const prog = state.progress?.[w.id];
+    const isTroublemaker = isSevereFsrsTroublemaker(prog);
+    const isNew = (prog?.status || 'new') === 'new';
+    const isHard = isTroublemaker || (!eff.isSweetSpot && ['B2', 'C1', 'C2'].includes(w.level));
+    const tag = isHard ? 'Schwer' : isNew ? 'Neu' : '';
     items.push({
       word: w.word,
       translation: w.translation || '',
       done: Boolean(done),
       level: eff.effectiveLevel,
       upgraded: eff.isCognateUpgrade,
+      tag,
+      priority: isHard ? 2 : isNew ? 1 : 0,
     });
   };
 
@@ -700,13 +717,27 @@ function getWidgetDailyWordsSnapshot() {
   }
 
   if (items.length === 0 && typeof buildDailyDeckIds === 'function') {
-    const ids = buildDailyDeckIds();
+    const ids = buildDailyDeckIds(
+      getAllVocab(),
+      state.progress,
+      state.settings.selectedLevels,
+      state.settings.dailyLimit,
+      !!state.settings.prioritizeLearning,
+      state.settings.dailyFolderId || 'ALL',
+      getAllFolders()
+    );
     for (const id of ids) {
       pushEntry(vocabMap.get(id), false);
     }
   }
 
-  const nextOpen = items.find((it) => !it.done) || items[0] || null;
+  // Auf dem großen Widget immer die neuen und schweren Vokabeln sichtbar nach vorn sortieren
+  const widgetOrdered = [...items].sort((a, b) => {
+    if (a.done !== b.done) return a.done ? 1 : -1;
+    return (b.priority || 0) - (a.priority || 0);
+  });
+
+  const nextOpen = widgetOrdered.find((it) => !it.done) || widgetOrdered[0] || null;
   const progressText = unified.completedToday
     ? `Tagesziel ${unified.reviewedToday}/${unified.dailyGoal} ✓ · ${unified.streakDays}T Serie`
     : `Heute ${unified.reviewedToday}/${unified.dailyGoal} · Noch ${unified.cardsNeededForStreak} · ${unified.streakDays}T`;
@@ -715,7 +746,7 @@ function getWidgetDailyWordsSnapshot() {
     activeWord: nextOpen ? nextOpen.word : 'Vocabeln V2',
     activeTranslation: nextOpen ? nextOpen.translation : 'Tippe zum Starten',
     progressText,
-    words: items.slice(0, 15),
+    words: widgetOrdered.slice(0, 15),
   };
 }
 
@@ -816,7 +847,9 @@ function ensureDailyDeck(forceRebuild = false) {
     state.settings.dailyLimit,
     !!state.settings.prioritizeLearning,
     state.settings.dailyFolderId || 'ALL',
-    getAllFolders()
+    getAllFolders(),
+    state.settings.newChallengingPerDay ?? 5,
+    state.settings.newLightPerDay ?? 3
   );
 
   state.dailyDeck = {
@@ -836,6 +869,18 @@ function ensureDailyDeck(forceRebuild = false) {
   ui.clozeInput = '';
   ui.clozeVerdict = null;
   persistState();
+  syncTodayNewWordsToLoop(ids);
+}
+
+function syncTodayNewWordsToLoop(deckIds = null) {
+  if (typeof dailyLoopController === 'undefined' || typeof dailyLoopController.bulkAddToLoop !== 'function') return;
+  const ids = Array.isArray(deckIds)
+    ? deckIds
+    : [...(state.dailyDeck?.queue || []), ...(state.dailyDeck?.completedIds || [])];
+  const newOnlyIds = ids.filter((id) => (state.progress?.[id]?.status || 'new') === 'new');
+  if (newOnlyIds.length > 0) {
+    dailyLoopController.bulkAddToLoop(newOnlyIds);
+  }
 }
 
 function inferWordType(vocab) {
@@ -3137,6 +3182,10 @@ function openSettingsModal() {
       : 'Keys werden beim Einfügen automatisch gespeichert.';
   }
   updateDailyGoalInputsUi();
+  const cQuotaEl = document.getElementById('setting-new-challenging-quota');
+  if (cQuotaEl) cQuotaEl.value = String(state.settings.newChallengingPerDay ?? 5);
+  const lQuotaEl = document.getElementById('setting-new-light-quota');
+  if (lQuotaEl) lQuotaEl.value = String(state.settings.newLightPerDay ?? 3);
   renderFsrsOptimizerSettingsUi();
   document.getElementById('setting-simulate').value = state.settings.simulateFailure || 'none';
   document.getElementById('setting-speech-lang').value = state.settings.speechLang || 'en-GB';
@@ -5382,6 +5431,21 @@ function wireStaticEvents() {
     applyDailyGoalChange(OPTIMAL_DAILY_GOAL, { rebuildDeck: true, silent: false });
     showToast('Tagesziel auf Optimum (20 Karten/Tag) zurückgesetzt');
   });
+  const bindNewQuotaInput = (id, key, label) => {
+    document.getElementById(id)?.addEventListener('change', (e) => {
+      const val = Math.max(0, Math.min(20, Math.round(Number(e.target.value) || 0)));
+      e.target.value = String(val);
+      state.settings[key] = val;
+      persistState();
+      ensureDailyDeck(true);
+      syncTodayNewWordsToLoop();
+      renderAll();
+      dailyLoopController?.syncSamsungWidget?.();
+      showToast(`${label}: ${val} pro Tag gespeichert`);
+    });
+  };
+  bindNewQuotaInput('setting-new-challenging-quota', 'newChallengingPerDay', 'Anspruchsvolle Neuwörter');
+  bindNewQuotaInput('setting-new-light-quota', 'newLightPerDay', 'Leichte / Ableitbare Neuwörter');
   document.querySelectorAll('#widget-icon-variant-group .widget-icon-option').forEach((btn) => {
     btn.addEventListener('click', () => {
       const v = Number(btn.dataset.iconVariant) || 1;
@@ -5874,6 +5938,7 @@ async function init() {
     }
 
     ensureDailyDeck(false);
+    syncTodayNewWordsToLoop();
 
     // Complete pending "Jetzt aktualisieren" auto-migration if triggered, else auto-restore on fresh install
     const migrated = uxAssistantController.completePendingMigrationAfterReload();

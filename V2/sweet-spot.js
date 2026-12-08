@@ -402,6 +402,8 @@ export function selectSweetSpotDailyPackage({
   candidates = [],
   progress = {},
   dailyGoal = 20,
+  challengingQuota = 5,
+  lightQuota = 3,
   todayKey = new Date().toISOString().slice(0, 10),
   nowMs = Date.now(),
   prioritizeLearning = true,
@@ -466,10 +468,9 @@ export function selectSweetSpotDailyPackage({
     if (ui < shuffledUpgrades.length) blendedNewSweetSpot.push(shuffledUpgrades[ui++]);
   }
 
-  // Festes Tageskontingent neuer Karten:
-  // ~5 anspruchsvolle Lernwörter (B2 / nicht-ableitbare C1/C2) + bis zu 3 leichtere / deutsch-ableitbare Wörter (A2–B1 + C1/C2-Kognaten)
-  const NEW_CHALLENGING_QUOTA = 5;
-  const NEW_LIGHT_QUOTA = 3;
+  // Einstellbares Tageskontingent neuer Karten (Standard: 5 anspruchsvoll + 3 leicht/ableitbar)
+  const NEW_CHALLENGING_QUOTA = Math.max(0, Math.min(20, Math.round(Number(challengingQuota ?? 5))));
+  const NEW_LIGHT_QUOTA = Math.max(0, Math.min(20, Math.round(Number(lightQuota ?? 3))));
   const pickedNewLight = blendedNewSweetSpot.slice(0, NEW_LIGHT_QUOTA);
   const pickedNewChallenging = shuffledNewOther.slice(0, NEW_CHALLENGING_QUOTA);
   const curatedNewCards = [...pickedNewLight, ...pickedNewChallenging];
