@@ -9,7 +9,12 @@
  */
 
 import { renderCrossMiniBadgeHtml, hydrateCrossTranslations } from './cross-translate.js';
-import { getEffectiveLevel, isCardDueToday, isSevereFsrsTroublemaker } from './sweet-spot.js';
+import {
+  getEffectiveLevel,
+  isCardDueToday,
+  isSevereFsrsTroublemaker,
+  planDailyNewWordsForDate,
+} from './sweet-spot.js';
 
 export const VOCAB_CALENDAR_STORAGE_KEY = 'vocabeln_calendar_log_v1';
 
@@ -234,11 +239,20 @@ export function formatGermanDate(isoKey) {
   }).format(d);
 }
 
+export function addDaysToIsoKey(isoKey, deltaDays) {
+  const m = String(isoKey || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return String(isoKey || '');
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + Number(deltaDays || 0)));
+  return d.toISOString().slice(0, 10);
+}
+
 export function buildNewOnlyCalendarMap(
   log = {},
   progress = {},
   lookup = new Map(),
-  todayKey = getTodayKey()
+  todayKey = getTodayKey(),
+  candidates = [],
+  futureDays = 14
 ) {
   const merged = {};
   const seenIds = new Set();
@@ -278,6 +292,40 @@ export function buildNewOnlyCalendarMap(
       source: 'new_daily',
     });
     seenIds.add(id);
+  }
+
+  // Deterministische Vorausplanung der neuen Tagesvokabeln für heute + nächste Tage
+  if (Array.isArray(candidates) && candidates.length > 0 && todayKey && /^\d{4}-\d{2}-\d{2}$/.test(todayKey)) {
+    const usedPlannedIds = new Set(seenIds);
+    for (let offset = 0; offset <= Math.max(0, futureDays); offset++) {
+      const dateKey = addDaysToIsoKey(todayKey, offset);
+      if (!merged[dateKey]) merged[dateKey] = [];
+      const existingOnDay = new Set(merged[dateKey].map((x) => x.id));
+      const plan = planDailyNewWordsForDate({
+        dateKey,
+        candidates,
+        progress,
+        challengingQuota: 5,
+        lightQuota: 3,
+        excludeIds: usedPlannedIds,
+      });
+      for (const entry of plan.all) {
+        const w = entry.vocab;
+        if (!w || !w.id || existingOnDay.has(w.id)) continue;
+        merged[dateKey].push({
+          id: w.id,
+          word: w.word,
+          translation: w.translation,
+          language: w.language === 'fr' ? 'fr' : 'en',
+          level: entry.eff?.effectiveLevel || w.level,
+          source: 'planned_daily',
+          isPlanned: true,
+        });
+        existingOnDay.add(w.id);
+        usedPlannedIds.add(w.id);
+      }
+      if (merged[dateKey].length === 0) delete merged[dateKey];
+    }
   }
 
   // Gravierende FSRS-Sorgenkinder bei Bedarf für heute zusätzlich einblenden (klar markiert)
@@ -332,11 +380,12 @@ export function createVocabCalendarController({
   function getMergedCalendarMap() {
     const log = loadCalendarLog();
     const progress = getUserProgress?.() || {};
+    const candidates = [...(getAllVocab?.() || []), ...(getFrenchVocab?.() || []), ...(getBookCards?.() || [])];
     const lookup = new Map();
-    for (const w of [...(getAllVocab?.() || []), ...(getFrenchVocab?.() || []), ...(getBookCards?.() || [])]) {
+    for (const w of candidates) {
       if (w?.id) lookup.set(w.id, w);
     }
-    return buildNewOnlyCalendarMap(log, progress, lookup, getTodayKey());
+    return buildNewOnlyCalendarMap(log, progress, lookup, getTodayKey(), candidates, 14);
   }
 
   function render(container) {
@@ -378,19 +427,11 @@ export function createVocabCalendarController({
     const dayWords = calMap[selectedDateKey] || [];
     const troubleCount = dayWords.filter((w) => w.isTroublemaker || w.source === 'fsrs_troublemaker').length;
     const newWordsCount = dayWords.length - troubleCount;
+    const isFutureDay = selectedDateKey > todayKey;
     const formattedSelectedDate = formatGermanDate(selectedDateKey);
 
     container.innerHTML = `
       <div class="vcal-wrap">
-        <div class="vcal-twenty-banner">
-          <div>
-            <div class="dl-kicker">Dein Tagespaket</div>
-            <h3 style="margin:0.18rem 0 0.2rem;">${twenty.deck.length} Vokabeln bereit (${twenty.reviewCount} Wiederholungen + ${twenty.newOrHardCount} Neu/Schwierig)</h3>
-            <p class="muted" style="margin:0;font-size:0.82rem;">${escapeHtml(twenty.patternHint)}</p>
-          </div>
-          <button type="button" class="btn btn-primary btn-sm" id="vcal-start-20-btn">Tagespaket starten</button>
-        </div>
-
         <div class="vcal-grid-card">
           <div class="vcal-header">
             <button type="button" class="glass-icon-btn" id="vcal-prev-month">‹</button>
@@ -405,18 +446,23 @@ export function createVocabCalendarController({
 
         <div class="vcal-day-detail">
           <div class="vocab-col-header">
-            <span class="vocab-col-title">Gelernt am ${escapeHtml(formattedSelectedDate)}</span>
-            <span class="clean-word-meta mono-metric">${newWordsCount} Neu${
+            <span class="vocab-col-title">${
+              isFutureDay
+                ? `Geplant für ${escapeHtml(formattedSelectedDate)}`
+                : `Tagesvokabeln am ${escapeHtml(formattedSelectedDate)}`
+            }</span>
+            <span class="clean-word-meta mono-metric">${newWordsCount} ${isFutureDay ? 'Geplant' : 'Neu'}${
               troubleCount > 0 ? ` · ${troubleCount} Sorgenkind${troubleCount === 1 ? '' : 'er'}` : ''
             }</span>
           </div>
           ${
             dayWords.length === 0
-              ? `<p class="muted" style="font-size:0.84rem;padding:0.4rem 0;">An diesem Tag noch keine neuen Wörter geloggt.</p>`
+              ? `<p class="muted" style="font-size:0.84rem;padding:0.4rem 0;">Für diesen Tag sind noch keine neuen Wörter eingetragen.</p>`
               : `<div class="clean-vocab-list" style="max-height:220px;overflow-y:auto;">
                   ${dayWords
                     .map((w) => {
                       const isTrouble = w.isTroublemaker || w.source === 'fsrs_troublemaker';
+                      const isPlanned = w.isPlanned || w.source === 'planned_daily';
                       return `
                     <div class="clean-word-row" style="padding:0.45rem 0.1rem;${isTrouble ? 'opacity:0.62;' : ''}">
                       <div class="clean-word-top">
@@ -427,7 +473,9 @@ export function createVocabCalendarController({
                           ${
                             isTrouble
                               ? `<span class="muted" style="font-size:0.74rem;margin-left:0.35rem;">· FSRS-Sorgenkind${w.troubleReason ? ` (${escapeHtml(w.troubleReason)})` : ''}</span>`
-                              : ''
+                              : isPlanned
+                                ? `<span class="muted" style="font-size:0.74rem;margin-left:0.35rem;">· Geplant${w.level ? ` (${escapeHtml(w.level)})` : ''}</span>`
+                                : ''
                           }
                           ${renderCrossMiniBadgeHtml(w.word, w.language === 'fr' ? 'fr' : 'en', { compact: true })}
                         </div>
@@ -461,9 +509,6 @@ export function createVocabCalendarController({
     });
     container.querySelectorAll('.vcal-speak-btn').forEach((btn) => {
       btn.addEventListener('click', () => onSpeakWord?.(btn.dataset.word, btn.dataset.lang, 0.95));
-    });
-    container.querySelector('#vcal-start-20-btn')?.addEventListener('click', () => {
-      onLaunchTwentyDeck?.(twenty.deck.map((d) => d.item));
     });
   }
 

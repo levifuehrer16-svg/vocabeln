@@ -221,4 +221,28 @@ test('Gravierende FSRS-Sorgenkinder erscheinen heute klar markiert im Kalender, 
   assert.match(todayList[0].troubleReason, /4 Lapses/);
 });
 
+test('Kalender plant neue Tagesvokabeln deterministisch für heute und kommende Tage ohne Überschneidung', () => {
+  const candidates = [];
+  for (let i = 1; i <= 15; i++) {
+    candidates.push({ id: `hard_${i}`, word: `hardword${i}`, translation: `schwer${i}`, level: 'C1' });
+  }
+  for (let i = 1; i <= 10; i++) {
+    candidates.push({ id: `light_${i}`, word: `lightword${i}`, translation: `leicht${i}`, level: 'B1' });
+  }
+  const lookup = new Map(candidates.map((c) => [c.id, c]));
+
+  const map = buildNewOnlyCalendarMap({}, {}, lookup, '2026-12-07', candidates, 2);
+  const day0 = (map['2026-12-07'] || []).map((x) => x.id);
+  const day1 = (map['2026-12-08'] || []).map((x) => x.id);
+  const day2 = (map['2026-12-09'] || []).map((x) => x.id);
+
+  assert.equal(day0.length, 8);
+  assert.equal(day1.length, 8);
+  assert.equal(day2.length, 8);
+
+  const uniqueAll = new Set([...day0, ...day1, ...day2]);
+  assert.equal(uniqueAll.size, 24, 'Upcoming days must not repeat planned new words');
+});
+
+
 
