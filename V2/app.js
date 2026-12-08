@@ -26,6 +26,7 @@ import {
   selectSweetSpotDailyPackage,
   planDailyNewWordsForDate,
 } from './sweet-spot.js';
+import { getSynonymBranch } from './synonym-branches.js';
 import { FRENCH_ABITUR_SEED_CARDS } from './french-abitur-data.js';
 import {
   initCrossTranslationIndex,
@@ -2014,6 +2015,24 @@ function renderDailyStage() {
               <button type="button" class="icon-btn" id="example-speak-btn" title="Beispielsatz vorlesen" aria-label="Beispielsatz vorlesen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></button>
             </div>
 
+            ${(() => {
+              const branch = getSynonymBranch(vocab, getAllVocab());
+              if (!branch || !branch.siblings?.length) return '';
+              return `<div class="wortast-branch" aria-label="Wortast Synonyme">
+                <div class="wortast-header">Wortast · „${escapeHtml(branch.rootLabel)}“</div>
+                <div class="wortast-nodes">
+                  ${branch.siblings
+                    .map(
+                      (s) => `<button type="button" class="wortast-node ${s.isCurrent ? 'is-current' : ''}" data-speak-synonym="${escapeHtml(s.word)}" title="Klicken zum Anhören">
+                        <span class="wortast-word">${escapeHtml(s.word)}</span>
+                        <span class="wortast-nuance">${escapeHtml(s.nuance)} · ${escapeHtml(s.level)}</span>
+                      </button>`
+                    )
+                    .join('<span class="wortast-sep" aria-hidden="true">—</span>')}
+                </div>
+              </div>`;
+            })()}
+
             <div class="mnemonic-box">
               <div class="mnemonic-top">
                 <span class="box-label" style="margin:0;">Eselsbrücke (Merkhilfe)</span>
@@ -2092,6 +2111,13 @@ function renderDailyStage() {
     flipCardAction();
   });
   document.getElementById('flip-back-btn')?.addEventListener('click', flipCardAction);
+
+  stage.querySelectorAll('.wortast-node[data-speak-synonym]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      handleSpeak(btn.dataset.speakSynonym);
+    });
+  });
 
   // Satz-Einsetz-Übung (Cloze) prüfen
   const runClozeCheck = () => {

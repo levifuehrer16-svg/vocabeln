@@ -9,6 +9,7 @@ import {
   isSevereFsrsTroublemaker,
 } from '../sweet-spot.js';
 import { buildNewOnlyCalendarMap } from '../vocab-calendar.js';
+import { getSynonymBranch } from '../synonym-branches.js';
 
 const vocabJson = JSON.parse(
   fs.readFileSync(new URL('../data/vocab.json', import.meta.url), 'utf8')
@@ -243,6 +244,15 @@ test('Kalender plant neue Tagesvokabeln deterministisch für heute und kommende 
   const uniqueAll = new Set([...day0, ...day1, ...day2]);
   assert.equal(uniqueAll.size, 24, 'Upcoming days must not repeat planned new words');
 });
+
+test('Wortast-Synonyme: verbindet Wörter mit klaren Verwendungsnuancen', () => {
+  const branch = getSynonymBranch({ id: 'x1', word: 'alleviate', translation: 'lindern', level: 'C1' }, vocabJson);
+  assert.ok(branch, 'Expected curated Wortast for alleviate');
+  assert.equal(branch.siblings.length, 4);
+  assert.equal(branch.siblings.find((s) => s.word === 'alleviate')?.isCurrent, true);
+  assert.ok(branch.siblings.some((s) => s.word === 'mitigate' && /Risiko/i.test(s.nuance)));
+});
+
 
 
 

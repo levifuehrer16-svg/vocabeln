@@ -69,6 +69,7 @@ WEB_FILES=(
   "manifest.webmanifest"
   "sw.js"
   "sweet-spot.js"
+  "synonym-branches.js"
   "ux-assistant.js"
   "vocab-calendar.js"
   "vocab-podcast.js"

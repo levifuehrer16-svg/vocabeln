@@ -1609,4 +1609,69 @@
       inset 0 1px 0 rgba(255, 255, 255, 0.12),
       0 8px 24px rgba(0, 0, 0, 0.28);
   }
+
+  /* ---- Wortast (Minimalistische Synonym-Verknüpfung) -------------------- */
+  .wortast-branch {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-hairline);
+  }
+
+  .wortast-header {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+
+  .wortast-nodes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 6px;
+  }
+
+  .wortast-node {
+    appearance: none;
+    background: transparent;
+    border: none;
+    padding: 2px 4px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .wortast-node:hover {
+    background: var(--bg-subtle);
+    color: var(--text-primary);
+  }
+
+  .wortast-word {
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .wortast-node.is-current .wortast-word {
+    color: var(--accent-primary);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .wortast-nuance {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .wortast-sep {
+    font-size: 11px;
+    color: var(--text-muted);
+    user-select: none;
+  }
 }
