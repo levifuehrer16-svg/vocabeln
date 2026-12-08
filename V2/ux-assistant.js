@@ -216,9 +216,9 @@ export function createUxAssistantController({
   }
 
   const tripleTapDetector = createTripleTapDetector({
-    maxWindowMs: 600,
-    maxDistancePx: 150,
-    cooldownMs: 1200,
+    maxWindowMs: 950,
+    maxDistancePx: 180,
+    cooldownMs: 1100,
     onTrigger: () => {
       openChatWithAutoScreenshot();
     },
@@ -258,7 +258,7 @@ export function createUxAssistantController({
         if (pointerDown) {
           const moved = Math.hypot(e.clientX - pointerDown.x, e.clientY - pointerDown.y);
           pointerDown = null;
-          if (moved > 24) return;
+          if (moved > 36) return;
         }
         const target = e.target;
         if (target?.closest?.('#ux-ai-chat-drawer')) return;
@@ -382,6 +382,7 @@ Wenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stell
     const shotMime = (shotDataUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,/) || [])[1] || 'image/jpeg';
 
     let reply = '';
+    let lastError = '';
     try {
       if (settings.geminiApiKey?.trim()) {
         const callGemini = async (withImage) => {
@@ -394,17 +395,18 @@ Wenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stell
             body: { contents: [{ role: 'user', parts }] },
             timeoutMs: 22000,
           });
-          if (!res.ok) return { ok: false, error: res.error };
+          if (!res.ok) return { ok: false, error: res.error || 'Gemini-Fehler' };
           const text = res.text || '';
           const refused = isCopyrightRefusalReply(text, res.finishReason || '');
-          return { ok: Boolean(text.trim()) && !refused, refused, text };
+          return { ok: Boolean(text.trim()) && !refused, refused, text, error: refused ? 'Inhaltsfilter' : '' };
         };
 
         let gRes = await callGemini(Boolean(shotB64));
-        if (gRes.refused && shotB64) {
+        if (!gRes.ok && shotB64) {
           gRes = await callGemini(false);
         }
         if (gRes.ok) reply = gRes.text;
+        else if (gRes.error) lastError = gRes.error;
       }
 
       if (!reply && settings.openaiApiKey?.trim()) {
@@ -461,14 +463,15 @@ Wenn ein Screenshot beigefügt ist, beziehe dich konkret auf die sichtbare Stell
           }
         }
       }
-    } catch {
+    } catch (err) {
+      lastError = err?.message || 'Netzwerkfehler';
       reply = '';
     }
 
     if (!reply) {
       const hasKey = Boolean(settings.geminiApiKey?.trim() || settings.openaiApiKey?.trim() || settings.anthropicApiKey?.trim());
       reply = hasKey
-        ? `Kontext erkannt (${activeContext.title}): Leider gab es gerade keine Antwort der KI — bitte kurz erneut versuchen oder Text markieren.`
+        ? `Kontext erkannt (${activeContext.title}): Keine KI-Antwort erhalten${lastError ? ` (${lastError})` : ''} — bitte Key in Einstellungen prüfen oder kurz erneut versuchen.`
         : `Screenshot & Bildschirm-Kontext erfasst (${activeContext.title}):\n${(visibleText || activeContext.summary).slice(
             0,
             240
