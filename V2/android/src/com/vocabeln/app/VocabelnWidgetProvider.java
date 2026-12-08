@@ -201,9 +201,22 @@ public class VocabelnWidgetProvider extends AppWidgetProvider {
             Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             strokePaint.setStyle(Paint.Style.STROKE);
             strokePaint.setStrokeWidth(2f);
-            strokePaint.setColor(Color.argb(Math.round(70f * master), 255, 255, 255));
+            strokePaint.setColor(Color.argb(Math.round(85f * master), 255, 255, 255));
             RectF strokeRect = new RectF(1f, 1f, bmp.getWidth() - 1f, bmp.getHeight() - 1f);
             canvas.drawRoundRect(strokeRect, cornerPx, cornerPx, strokePaint);
+        } else if (!withBorder && master > 0.05f && master < 0.98f) {
+            // Dezenter Liquid-Glass Lichtschimmer am oberen Rand
+            Paint shimmerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            shimmerPaint.setStyle(Paint.Style.STROKE);
+            shimmerPaint.setStrokeWidth(1.5f);
+            shimmerPaint.setShader(new LinearGradient(
+                    0f, 0f, 0f, bmp.getHeight() * 0.45f,
+                    Color.argb(Math.round(65f * master), 255, 255, 255),
+                    Color.argb(0, 255, 255, 255),
+                    Shader.TileMode.CLAMP
+            ));
+            RectF innerRect = new RectF(1f, 1f, bmp.getWidth() - 1f, bmp.getHeight() - 1f);
+            canvas.drawRoundRect(innerRect, cornerPx, cornerPx, shimmerPaint);
         }
         return bmp;
     }

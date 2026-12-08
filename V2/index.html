@@ -758,24 +758,17 @@
           </div>
 
           <div class="settings-section" id="settings-widget-glass-section">
-            <h3>Icon-Variante &amp; Widget-Glas (Live)</h3>
+            <h3>App-Icon &amp; Widget-Glas (Live)</h3>
             <p class="muted" style="margin:0 0 10px;">
-              Wähle deine Icon-Variante und regle Glas-Deckkraft, Gesamt-Transparenz sowie Weiß- &amp; Schwarz-Übergang direkt für beide Home-Screen-Widgets.
+              Festes Liquid-Glass-App-Icon (Android Adaptive Layering) sowie Live-Regler für Gesamt-Transparenz und Weiß-/Schwarz-Anteil beider Home-Screen-Widgets.
             </p>
 
-            <div class="widget-icon-variant-grid" id="widget-icon-variant-group" role="radiogroup" aria-label="App-Icon Variante">
-              <button type="button" class="widget-icon-option active" data-icon-variant="1" aria-pressed="true">
-                <img src="assets/icon-variants/variant-1.jpg" alt="Icon Variante 1 — Klares Glas" loading="lazy" />
-                <span>Klares Glas</span>
-              </button>
-              <button type="button" class="widget-icon-option" data-icon-variant="2" aria-pressed="false">
-                <img src="assets/icon-variants/variant-2.jpg" alt="Icon Variante 2 — Milchglas" loading="lazy" />
-                <span>Milchglas</span>
-              </button>
-              <button type="button" class="widget-icon-option" data-icon-variant="3" aria-pressed="false">
-                <img src="assets/icon-variants/variant-3.jpg" alt="Icon Variante 3 — Kristallglas" loading="lazy" />
-                <span>Kristallglas</span>
-              </button>
+            <div class="widget-icon-fixed-row" style="display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:8px 10px;border-radius:12px;border:1px solid var(--border-hairline);background:var(--bg-subtle);">
+              <img src="assets/icon-fixed.png" alt="Vocabeln Liquid-Glass App-Icon" style="width:48px;height:48px;border-radius:12px;object-fit:cover;display:block;" />
+              <div>
+                <div style="font-size:13px;font-weight:600;color:var(--text-primary);">Liquid-Glass App-Icon</div>
+                <div class="muted" style="font-size:12px;">Mehrstufiges Adaptive Icon (Foreground, Glas-Verlauf &amp; Monochrom)</div>
+              </div>
             </div>
 
             <div class="widget-glass-target-tabs" id="widget-glass-target-tabs" role="tablist" aria-label="Widget auswählen">
@@ -812,7 +805,7 @@
 
             <div class="widget-glass-live-preview" id="widget-glass-live-preview" aria-label="Live-Vorschau für Icon und Widgets">
               <div class="wgp-icon-tile">
-                <img id="preview-app-icon-img" src="assets/icon-variants/variant-1.jpg" alt="Gewähltes Icon" />
+                <img id="preview-app-icon-img" src="assets/icon-fixed.png" alt="Vocabeln App-Icon" />
               </div>
               <div class="wgp-widget-large" id="preview-large-widget">
                 <div class="wgp-meta">Heute 12/20 · 7T</div>

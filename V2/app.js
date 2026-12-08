@@ -3237,7 +3237,7 @@ function renderWidgetGlassSettingsUi() {
 
   const iconImg = document.getElementById('preview-app-icon-img');
   if (iconImg) {
-    const targetSrc = `assets/icon-variants/variant-${cfg.iconVariant}.jpg`;
+    const targetSrc = 'assets/icon-fixed.png';
     if (iconImg.getAttribute('src') !== targetSrc) iconImg.setAttribute('src', targetSrc);
     iconImg.style.opacity = String(cfg.iconOpacity / 100);
   }
