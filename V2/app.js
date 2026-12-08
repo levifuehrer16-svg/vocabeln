@@ -904,6 +904,38 @@ function syncTodayNewWordsToLoop(deckIds = null) {
   }
 }
 
+function orderExtraDailyCards(extraCount = 5) {
+  const vocab = getAllVocab();
+  if (!state.dailyDeck) ensureDailyDeck(false);
+  const deck = state.dailyDeck;
+  if (!deck) return 0;
+
+  const alreadyUsed = new Set([
+    ...(deck.queue || []),
+    ...(deck.completedIds || []),
+    ...(deck.reQueuedIds || []),
+  ]);
+  const available = vocab.filter((w) => w?.id && !alreadyUsed.has(w.id) && state.progress?.[w.id]?.status !== 'mastered');
+  if (available.length === 0) return 0;
+
+  const pkg = selectSweetSpotDailyPackage({
+    candidates: available,
+    progress: state.progress,
+    dailyGoal: Math.max(1, extraCount),
+    challengingQuota: Math.ceil(extraCount * 0.6),
+    lightQuota: Math.floor(extraCount * 0.4),
+    includeExtra: true,
+    todayKey: getTodayKey(),
+    shuffleFn: fisherYatesShuffle,
+  });
+  const addedIds = pkg.ids.slice(0, extraCount);
+  if (addedIds.length === 0) return 0;
+  deck.queue.push(...addedIds);
+  deck.totalInitial = (deck.completedIds?.length || 0) + deck.queue.length;
+  persistState();
+  return addedIds.length;
+}
+
 function inferWordType(vocab) {
   if (!vocab) return 'noun';
   if (vocab.word_type) return vocab.word_type;
@@ -1652,13 +1684,18 @@ function renderDailyStage() {
             <div class="stat-box"><strong class="text-emerald">${s.perfect}</strong><span>Gekonnt</span></div>
           </div>
           <div class="btn-row" style="justify-content:center;margin-top:1.1rem;">
-            <button type="button" class="btn btn-primary" id="bonus-round-btn">Neue Bonus-Runde mischen</button>
+            <button type="button" class="btn btn-primary" id="bonus-round-btn">Extra-Karten nachbestellen (+5)</button>
             <button type="button" class="btn btn-secondary" id="goto-triage-btn">Zur Schnell-Sortierung</button>
           </div>
         </div>
       `;
       document.getElementById('bonus-round-btn')?.addEventListener('click', () => {
-        ensureDailyDeck(true);
+        const added = orderExtraDailyCards(5);
+        if (added > 0) {
+          showToast(`${added} Extra-Karten nachbestellt`);
+        } else {
+          showToast('Keine weiteren offenen Karten verfügbar');
+        }
         renderAll();
       });
       document.getElementById('goto-triage-btn')?.addEventListener('click', () => {

@@ -404,6 +404,7 @@ export function selectSweetSpotDailyPackage({
   dailyGoal = 20,
   challengingQuota = 5,
   lightQuota = 3,
+  includeExtra = false,
   todayKey = new Date().toISOString().slice(0, 10),
   nowMs = Date.now(),
   prioritizeLearning = true,
@@ -475,29 +476,21 @@ export function selectSweetSpotDailyPackage({
   const pickedNewChallenging = shuffledNewOther.slice(0, NEW_CHALLENGING_QUOTA);
   const curatedNewCards = [...pickedNewLight, ...pickedNewChallenging];
 
-  const orderedList = prioritizeLearning
-    ? [
-        ...orderedDueSweetSpot,
-        ...orderedDueOther,
-        ...curatedNewCards,
-        ...shuffle(learningNonDueSweetSpot),
-        ...shuffle(learningNonDueOther),
-      ]
-    : [
-        ...orderedDueSweetSpot,
-        ...orderedDueOther,
-        ...curatedNewCards,
-        ...shuffle([...learningNonDueSweetSpot, ...learningNonDueOther]),
-      ];
+  const extraPool = includeExtra
+    ? shuffle([...learningNonDueSweetSpot, ...learningNonDueOther])
+    : [];
 
-  const curatedNewIds = new Set(curatedNewCards.map((e) => e.vocab.id));
+  const orderedList = [
+    ...orderedDueSweetSpot,
+    ...orderedDueOther,
+    ...curatedNewCards,
+    ...extraPool,
+  ];
+
   const picked = [];
   const seen = new Set();
   for (const entry of orderedList) {
-    const isCuratedNew = curatedNewIds.has(entry.vocab.id);
-    if (picked.length >= limit && !(limit >= 10 && isCuratedNew)) {
-      if (limit < 10 || !isCuratedNew) continue;
-    }
+    if (picked.length >= limit) break;
     if (seen.has(entry.vocab.id)) continue;
     seen.add(entry.vocab.id);
     picked.push(entry);
