@@ -213,20 +213,34 @@ export function createDailyLoopController({
     return added;
   }
 
-  function bulkAddToLoop(ids = []) {
+  function bulkAddToLoop(ids = [], { silent = false, enqueueToday = false } = {}) {
     let addedCount = 0;
+    let enqueuedCount = 0;
     for (const id of ids) {
       if (id && !store.optedInIds.includes(id)) {
         store.optedInIds.push(id);
         addedCount++;
       }
     }
-    if (addedCount > 0) {
-      ensureTodaySession(false);
+    ensureTodaySession(false);
+    if (enqueueToday && store.session && Array.isArray(store.session.queueIds)) {
+      const doneSet = new Set(store.session.doneIds || []);
+      const queueSet = new Set(store.session.queueIds || []);
+      for (const id of ids) {
+        if (id && !doneSet.has(id) && !queueSet.has(id)) {
+          store.session.queueIds.push(id);
+          queueSet.add(id);
+          enqueuedCount++;
+        }
+      }
+    }
+    if (addedCount > 0 || enqueuedCount > 0) {
       saveStore();
-      showToast?.(`${addedCount} gewollte Vokabeln zum Daily Loop hinzugefügt`);
+      if (!silent && addedCount > 0) {
+        showToast?.(`${addedCount} gewollte Vokabeln zum Daily Loop hinzugefügt`);
+      }
       if (hostEl) render(hostEl);
-    } else {
+    } else if (!silent) {
       showToast?.('Alle gewählten Vokabeln sind bereits im Daily Loop.');
     }
     return addedCount;

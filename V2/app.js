@@ -24,6 +24,7 @@ import {
   isCardDueToday,
   isSevereFsrsTroublemaker,
   selectSweetSpotDailyPackage,
+  planDailyNewWordsForDate,
 } from './sweet-spot.js';
 import { FRENCH_ABITUR_SEED_CARDS } from './french-abitur-data.js';
 import {
@@ -834,6 +835,25 @@ function ensureDailyDeck(forceRebuild = false) {
     state.dailyDeck.queue = state.dailyDeck.queue.filter(
       (id) => validIds.has(id) && state.progress[id]?.status !== 'mastered'
     );
+    const inDeck = new Set([
+      ...state.dailyDeck.queue,
+      ...(state.dailyDeck.completedIds || []),
+      ...(state.dailyDeck.reQueuedIds || []),
+    ]);
+    const todayPlan = planDailyNewWordsForDate({
+      dateKey: today,
+      candidates: vocab,
+      progress: state.progress,
+      challengingQuota: state.settings.newChallengingPerDay ?? 5,
+      lightQuota: state.settings.newLightPerDay ?? 3,
+    });
+    for (const entry of todayPlan.all) {
+      const id = entry?.vocab?.id;
+      if (id && validIds.has(id) && !inDeck.has(id) && (state.progress[id]?.status || 'new') === 'new') {
+        state.dailyDeck.queue.push(id);
+        inDeck.add(id);
+      }
+    }
     state.dailyDeck.totalInitial =
       (state.dailyDeck.completedIds?.length || 0) + state.dailyDeck.queue.length;
     persistState();
@@ -879,7 +899,7 @@ function syncTodayNewWordsToLoop(deckIds = null) {
     : [...(state.dailyDeck?.queue || []), ...(state.dailyDeck?.completedIds || [])];
   const newOnlyIds = ids.filter((id) => (state.progress?.[id]?.status || 'new') === 'new');
   if (newOnlyIds.length > 0) {
-    dailyLoopController.bulkAddToLoop(newOnlyIds);
+    dailyLoopController.bulkAddToLoop(newOnlyIds, { silent: true, enqueueToday: true });
   }
 }
 

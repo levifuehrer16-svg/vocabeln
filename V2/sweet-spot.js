@@ -490,10 +490,14 @@ export function selectSweetSpotDailyPackage({
         ...shuffle([...learningNonDueSweetSpot, ...learningNonDueOther]),
       ];
 
+  const curatedNewIds = new Set(curatedNewCards.map((e) => e.vocab.id));
   const picked = [];
   const seen = new Set();
   for (const entry of orderedList) {
-    if (picked.length >= limit) break;
+    const isCuratedNew = curatedNewIds.has(entry.vocab.id);
+    if (picked.length >= limit && !(limit >= 10 && isCuratedNew)) {
+      if (limit < 10 || !isCuratedNew) continue;
+    }
     if (seen.has(entry.vocab.id)) continue;
     seen.add(entry.vocab.id);
     picked.push(entry);
