@@ -668,28 +668,151 @@
           <!-- SEITE 1: ALLGEMEIN & DESIGN -->
           <div class="settings-tab-page" id="settings-page-general" data-settings-page="general">
             <div class="settings-section">
-              <h3>Design &amp; E-Ink Papier-Modus</h3>
-              <div class="theme-choice-row" role="radiogroup" aria-label="App-Design wählen">
-                <button type="button" class="theme-choice-btn active" id="theme-choice-light" data-theme-choice="light">
-                  <strong>Hell</strong>
-                  <small>Liquid Glass</small>
-                </button>
-                <button type="button" class="theme-choice-btn" id="theme-choice-dark" data-theme-choice="dark">
-                  <strong>Dunkel</strong>
-                  <small>Dark Mode</small>
-                </button>
-                <button type="button" class="theme-choice-btn" id="theme-choice-eink" data-theme-choice="eink">
-                  <strong>E-Ink</strong>
-                  <small>Papier-Look</small>
-                </button>
+              <h3>Darstellung</h3>
+              <p class="muted" style="margin:0 0 8px;">
+                Passe Design, Schriftart, Schriftgröße sowie Hintergrund, Text und Kästchen-Füllung nach Wunsch an.
+              </p>
+
+              <div class="appearance-group">
+                <div class="appearance-row appearance-row-stack">
+                  <div class="appearance-row-label">
+                    <strong>Design</strong>
+                    <small>Hell, Dunkel oder Papier-Look</small>
+                  </div>
+                  <div class="theme-choice-row" role="radiogroup" aria-label="App-Design wählen">
+                    <button type="button" class="theme-choice-btn active" id="theme-choice-light" data-theme-choice="light">
+                      <strong>Hell</strong>
+                      <small>Liquid Glass</small>
+                    </button>
+                    <button type="button" class="theme-choice-btn" id="theme-choice-dark" data-theme-choice="dark">
+                      <strong>Dunkel</strong>
+                      <small>Dark Mode</small>
+                    </button>
+                    <button type="button" class="theme-choice-btn" id="theme-choice-eink" data-theme-choice="eink">
+                      <strong>E-Ink</strong>
+                      <small>Papier-Look</small>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="appearance-row">
+                  <div class="appearance-row-label">
+                    <strong>Kontrast</strong>
+                    <small>Rahmen &amp; Texttiefe</small>
+                  </div>
+                  <div class="contrast-seg" role="radiogroup" aria-label="Kontrast wählen">
+                    <button type="button" class="contrast-seg-btn active" id="appearance-contrast-default" data-contrast-choice="default">Standard</button>
+                    <button type="button" class="contrast-seg-btn" id="appearance-contrast-strong" data-contrast-choice="strong">Stark</button>
+                  </div>
+                </div>
+
+                <div class="appearance-row">
+                  <div class="appearance-row-label">
+                    <strong>Schriftart</strong>
+                    <small>Für Karten &amp; Texte</small>
+                  </div>
+                  <select id="setting-appearance-font" class="appearance-select" aria-label="Schriftart wählen">
+                    <option value="editorial">Editorial (Standard)</option>
+                    <option value="serif">Buch-Serife (Georgia)</option>
+                    <option value="handwriting">Schreibschrift (Caveat)</option>
+                    <option value="sans">Modern Sans</option>
+                    <option value="mono">Monospace</option>
+                  </select>
+                </div>
+
+                <div class="appearance-row">
+                  <div class="appearance-row-label">
+                    <strong>Schriftgröße</strong>
+                    <small>Lesbarkeit anpassen</small>
+                  </div>
+                  <select id="setting-appearance-fontsize" class="appearance-select" aria-label="Schriftgröße wählen">
+                    <option value="14">14px (Kompakt)</option>
+                    <option value="15">15px</option>
+                    <option value="16">16px (Standard)</option>
+                    <option value="17">17px (E-Ink bequem)</option>
+                    <option value="18">18px (Groß)</option>
+                    <option value="20">20px (Sehr groß)</option>
+                  </select>
+                </div>
+
+                <label class="toggle-row" style="margin-top:2px;">
+                  <span>
+                    <strong>E-Ink mit Schreibschrift</strong>
+                    <small>Verwendet im E-Ink-Modus automatisch die größere Handschrift für Vokabelkarten &amp; Titel.</small>
+                  </span>
+                  <input type="checkbox" id="setting-eink-handwriting" />
+                </label>
               </div>
-              <label class="toggle-row" style="margin-top:10px;">
-                <span>
-                  <strong>E-Ink mit Schreibschrift</strong>
-                  <small>Stellt Vokabelkarten, Titel &amp; Überschriften im E-Ink-Modus in gut lesbarer Handschrift dar.</small>
-                </span>
-                <input type="checkbox" id="setting-eink-handwriting" />
-              </label>
+
+              <div class="appearance-group" id="appearance-colors-group">
+                <div class="appearance-group-head">
+                  <strong id="appearance-active-theme-label">Farben · Hell</strong>
+                  <button type="button" class="btn btn-secondary btn-sm" id="reset-appearance-theme-btn">
+                    Standard
+                  </button>
+                </div>
+
+                <div class="appearance-row">
+                  <div class="appearance-row-label">
+                    <strong>Vorlage</strong>
+                  </div>
+                  <select id="setting-theme-preset" class="appearance-select" aria-label="Farb-Vorlage wählen"></select>
+                </div>
+
+                <div class="appearance-row">
+                  <div class="appearance-row-label">
+                    <strong>Hintergrund</strong>
+                    <small>App-Fläche außen</small>
+                  </div>
+                  <div class="color-pill">
+                    <input type="color" class="color-swatch-input" id="color-picker-bg" aria-label="Hintergrundfarbe wählen" />
+                    <input type="text" class="color-hex-input" id="color-hex-bg" maxlength="7" spellcheck="false" aria-label="Hintergrund Hex-Code" />
+                  </div>
+                </div>
+
+                <div class="appearance-row">
+                  <div class="appearance-row-label">
+                    <strong>Schrift</strong>
+                    <small>Haupttext &amp; Vokabeln</small>
+                  </div>
+                  <div class="color-pill">
+                    <input type="color" class="color-swatch-input" id="color-picker-fg" aria-label="Schriftfarbe wählen" />
+                    <input type="text" class="color-hex-input" id="color-hex-fg" maxlength="7" spellcheck="false" aria-label="Schrift Hex-Code" />
+                  </div>
+                </div>
+
+                <div class="appearance-row">
+                  <div class="appearance-row-label">
+                    <strong>Ausfüllung Kästchen</strong>
+                    <small>Karten, Boxen &amp; Fenster</small>
+                  </div>
+                  <div class="color-pill">
+                    <input type="color" class="color-swatch-input" id="color-picker-surface" aria-label="Kästchen-Füllfarbe wählen" />
+                    <input type="text" class="color-hex-input" id="color-hex-surface" maxlength="7" spellcheck="false" aria-label="Kästchen-Füllung Hex-Code" />
+                  </div>
+                </div>
+
+                <div class="appearance-row">
+                  <div class="appearance-row-label">
+                    <strong>Akzent</strong>
+                    <small>Aktive Buttons &amp; Markierung</small>
+                  </div>
+                  <div class="color-pill">
+                    <input type="color" class="color-swatch-input" id="color-picker-accent" aria-label="Akzentfarbe wählen" />
+                    <input type="text" class="color-hex-input" id="color-hex-accent" maxlength="7" spellcheck="false" aria-label="Akzent Hex-Code" />
+                  </div>
+                </div>
+
+                <div class="appearance-live-preview" id="appearance-live-preview" aria-label="Live-Vorschau der Farben">
+                  <div class="appearance-preview-card" id="appearance-preview-card">
+                    <div>
+                      <strong class="appearance-preview-word">coherent</strong>
+                      <small class="appearance-preview-sub">schlüssig, zusammenhängend</small>
+                    </div>
+                    <span class="appearance-preview-pill" id="appearance-preview-pill">Gut</span>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <div class="settings-section">

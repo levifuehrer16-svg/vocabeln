@@ -1340,6 +1340,175 @@ async function handleLiveMnemonic(vocab) {
 }
 
 // ============================================================================
+// APPEARANCE & FARB-ANPASSUNG (Hintergrund, Schrift, Kästchen-Füllung, Akzent)
+// ============================================================================
+
+const APPEARANCE_PRESETS = {
+  light: {
+    default_light: { label: 'Standard Hell', bg: '#FAF9F6', surface: '#FFFFFF', fg: '#18181B', accent: '#1E4D7B' },
+    warm_paper: { label: 'Warmes Papier', bg: '#F4EFE4', surface: '#FCF9F2', fg: '#26211A', accent: '#7A4B2A' },
+    crisp_white: { label: 'Klar Weiß', bg: '#FFFFFF', surface: '#F6F7F9', fg: '#0A0A0C', accent: '#2F75C3' },
+  },
+  dark: {
+    default_dark: { label: 'Standard Dunkel', bg: '#121214', surface: '#1B1B1E', fg: '#F4F3EF', accent: '#6BA3D6' },
+    oled_black: { label: 'Tiefschwarz', bg: '#070708', surface: '#141417', fg: '#FFFFFF', accent: '#2F71E3' },
+    slate_night: { label: 'Schiefer-Nacht', bg: '#0F172A', surface: '#1E293B', fg: '#F1F5F9', accent: '#38BDF8' },
+  },
+  eink: {
+    eink_paper: { label: 'E-Ink Buchpapier', bg: '#F5F2EA', surface: '#FAF8F2', fg: '#1E1E1C', accent: '#1E1E1C' },
+    eink_sepia: { label: 'E-Ink Warm-Sepia', bg: '#EFE8D8', surface: '#F7F2E7', fg: '#241F18', accent: '#3B3226' },
+    eink_pure: { label: 'E-Ink Hellgrau', bg: '#F2F2F0', surface: '#FFFFFF', fg: '#141414', accent: '#141414' },
+  },
+};
+
+const DEFAULT_THEME_PRESET_KEY = {
+  light: 'default_light',
+  dark: 'default_dark',
+  eink: 'eink_paper',
+};
+
+function normalizeHexColor(raw, fallback = '#FFFFFF') {
+  let s = String(raw || '').trim();
+  if (!s) return fallback;
+  if (!s.startsWith('#')) s = `#${s}`;
+  if (/^#[0-9a-fA-F]{3}$/.test(s)) {
+    return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`.toUpperCase();
+  }
+  if (/^#[0-9a-fA-F]{6}$/.test(s)) {
+    return s.toUpperCase();
+  }
+  return fallback;
+}
+
+function getReadableOnAccent(hex) {
+  const clean = normalizeHexColor(hex, '#1E4D7B').slice(1);
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+  return lum > 155 ? '#121214' : '#FFFFFF';
+}
+
+function getAppearanceSettings() {
+  if (!state.settings.appearance || typeof state.settings.appearance !== 'object') {
+    state.settings.appearance = {};
+  }
+  const ap = state.settings.appearance;
+  if (!['default', 'strong'].includes(ap.contrast)) ap.contrast = 'default';
+  if (!['editorial', 'serif', 'handwriting', 'sans', 'mono'].includes(ap.font)) ap.font = 'editorial';
+  const fs = Number(ap.fontSize);
+  ap.fontSize = Number.isFinite(fs) && fs >= 13 && fs <= 22 ? fs : 16;
+  if (!ap.themes || typeof ap.themes !== 'object') ap.themes = {};
+  for (const tKey of ['light', 'dark', 'eink']) {
+    const defPresetKey = DEFAULT_THEME_PRESET_KEY[tKey];
+    const defPreset = APPEARANCE_PRESETS[tKey][defPresetKey];
+    const cur = ap.themes[tKey] || {};
+    ap.themes[tKey] = {
+      preset: cur.preset || defPresetKey,
+      bg: normalizeHexColor(cur.bg, defPreset.bg),
+      fg: normalizeHexColor(cur.fg, defPreset.fg),
+      surface: normalizeHexColor(cur.surface, defPreset.surface),
+      accent: normalizeHexColor(cur.accent, defPreset.accent),
+    };
+  }
+  return ap;
+}
+
+function applyAppearanceTokens(activeTheme) {
+  const themeKey = ['light', 'dark', 'eink'].includes(activeTheme) ? activeTheme : 'light';
+  const ap = getAppearanceSettings();
+  const tCfg = ap.themes[themeKey];
+  const strong = ap.contrast === 'strong';
+  const root = document.documentElement;
+  const st = root.style;
+
+  root.dataset.font = ap.font;
+  root.dataset.contrast = strong ? 'strong' : 'default';
+  const effectiveFontSize =
+    themeKey === 'eink' && ap.fontSize === 16 ? 16.5 : ap.fontSize;
+  st.setProperty('--user-font-size', `${effectiveFontSize}px`);
+
+  st.setProperty('--bg-canvas', tCfg.bg);
+  st.setProperty('--bg', tCfg.bg);
+  st.setProperty('--bg-surface', tCfg.surface);
+  st.setProperty('--surface', tCfg.surface);
+  st.setProperty('--bg-subtle', `color-mix(in srgb, ${tCfg.surface} 91%, ${tCfg.fg})`);
+  st.setProperty('--surface-soft', `color-mix(in srgb, ${tCfg.surface} 91%, ${tCfg.fg})`);
+  st.setProperty('--surface-alt', `color-mix(in srgb, ${tCfg.surface} 91%, ${tCfg.fg})`);
+  st.setProperty('--glass-pill-bg', `color-mix(in srgb, ${tCfg.surface} 91%, ${tCfg.fg})`);
+  st.setProperty('--text-primary', tCfg.fg);
+  st.setProperty('--text', tCfg.fg);
+  st.setProperty('--text-secondary', `color-mix(in srgb, ${tCfg.fg} ${strong ? 90 : 76}%, ${tCfg.bg})`);
+  st.setProperty('--text-muted', `color-mix(in srgb, ${tCfg.fg} ${strong ? 76 : 58}%, ${tCfg.bg})`);
+  st.setProperty('--muted', `color-mix(in srgb, ${tCfg.fg} ${strong ? 76 : 58}%, ${tCfg.bg})`);
+  const borderMix = strong ? 36 : themeKey === 'eink' ? 28 : 16;
+  const borderExpr = `color-mix(in srgb, ${tCfg.fg} ${borderMix}%, ${tCfg.surface})`;
+  st.setProperty('--border-hairline', borderExpr);
+  st.setProperty('--border', borderExpr);
+  st.setProperty('--glass-border', borderExpr);
+  st.setProperty('--accent-primary', tCfg.accent);
+  st.setProperty('--primary', tCfg.accent);
+  st.setProperty('--accent-hover', `color-mix(in srgb, ${tCfg.accent} 82%, #000000)`);
+  st.setProperty('--primary-hover', `color-mix(in srgb, ${tCfg.accent} 82%, #000000)`);
+  st.setProperty('--accent-soft', `color-mix(in srgb, ${tCfg.accent} 14%, ${tCfg.surface})`);
+  st.setProperty('--primary-soft', `color-mix(in srgb, ${tCfg.accent} 14%, ${tCfg.surface})`);
+  st.setProperty('--on-accent', getReadableOnAccent(tCfg.accent));
+  st.setProperty(
+    '--glass-bg',
+    themeKey === 'eink' ? tCfg.bg : `color-mix(in srgb, ${tCfg.bg} 93%, transparent)`
+  );
+}
+
+function syncAppearanceSettingsUi() {
+  const activeTheme = ['light', 'dark', 'eink'].includes(state.settings.theme) ? state.settings.theme : 'light';
+  const ap = getAppearanceSettings();
+  const tCfg = ap.themes[activeTheme];
+  const themeNames = { light: 'Hell', dark: 'Dunkel', eink: 'E-Ink' };
+
+  const titleEl = document.getElementById('appearance-active-theme-label');
+  if (titleEl) titleEl.textContent = `Farben · ${themeNames[activeTheme]}`;
+
+  document.querySelectorAll('.contrast-seg-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.contrastChoice === ap.contrast);
+  });
+  const fontSel = document.getElementById('setting-appearance-font');
+  if (fontSel) fontSel.value = ap.font;
+  const sizeSel = document.getElementById('setting-appearance-fontsize');
+  if (sizeSel) sizeSel.value = String(ap.fontSize);
+
+  const presetSel = document.getElementById('setting-theme-preset');
+  if (presetSel) {
+    const presets = APPEARANCE_PRESETS[activeTheme];
+    presetSel.innerHTML =
+      Object.entries(presets)
+        .map(([k, v]) => `<option value="${k}">${escapeHtml(v.label)}</option>`)
+        .join('') + '<option value="custom">Benutzerdefiniert</option>';
+    presetSel.value = presets[tCfg.preset] ? tCfg.preset : 'custom';
+  }
+
+  for (const k of ['bg', 'fg', 'surface', 'accent']) {
+    const val = normalizeHexColor(tCfg[k], '#FFFFFF');
+    const picker = document.getElementById(`color-picker-${k}`);
+    const hexInp = document.getElementById(`color-hex-${k}`);
+    if (picker) picker.value = val;
+    if (hexInp) hexInp.value = val;
+  }
+
+  const prevBox = document.getElementById('appearance-live-preview');
+  const prevCard = document.getElementById('appearance-preview-card');
+  const prevPill = document.getElementById('appearance-preview-pill');
+  if (prevBox) prevBox.style.backgroundColor = tCfg.bg;
+  if (prevCard) {
+    prevCard.style.backgroundColor = tCfg.surface;
+    prevCard.style.color = tCfg.fg;
+  }
+  if (prevPill) {
+    prevPill.style.backgroundColor = tCfg.accent;
+    prevPill.style.color = getReadableOnAccent(tCfg.accent);
+  }
+}
+
+// ============================================================================
 // RENDERING: HEADER & STATS
 // ============================================================================
 
@@ -1435,6 +1604,7 @@ function renderHeaderStats() {
   const isEink = activeTheme === 'eink';
   document.documentElement.setAttribute('data-theme', activeTheme);
   document.documentElement.classList.toggle('eink-handwriting', isEink && !!state.settings.einkHandwriting);
+  applyAppearanceTokens(activeTheme);
   document.querySelectorAll('.theme-choice-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.themeChoice === activeTheme);
   });
@@ -3393,6 +3563,7 @@ function openSettingsModal() {
     storageEl.textContent = `${cachedImgCount} Merkbild(er) im lokalen Cache · ${customMnemCount} eigene Eselsbrücke(n) · ${getAllVocab().length} Vokabeln aktiv`;
   }
   document.getElementById('fallback-test-output').classList.add('hidden');
+  syncAppearanceSettingsUi();
   renderWidgetGlassSettingsUi();
   document.getElementById('settings-modal').classList.remove('hidden');
 }
@@ -4714,6 +4885,7 @@ function wireStaticEvents() {
     state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
     persistState();
     renderHeaderStats();
+    syncAppearanceSettingsUi();
   });
 
   // Fokus-Timer (Klick = Start/Pause, Doppelklick = Reset)
@@ -5661,7 +5833,7 @@ function wireStaticEvents() {
     });
   });
 
-  // Design-Auswahl (Hell, Dunkel, E-Ink) + E-Ink Schreibschrift
+  // Design-Auswahl (Hell, Dunkel, E-Ink) + E-Ink Schreibschrift + Farb-Anpassung
   document.querySelectorAll('.theme-choice-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const choice = btn.dataset.themeChoice;
@@ -5669,12 +5841,114 @@ function wireStaticEvents() {
       state.settings.theme = choice;
       persistState();
       renderHeaderStats();
+      syncAppearanceSettingsUi();
     });
   });
   document.getElementById('setting-eink-handwriting')?.addEventListener('change', (e) => {
     state.settings.einkHandwriting = !!e.target.checked;
     persistState();
     renderHeaderStats();
+  });
+
+  document.querySelectorAll('.contrast-seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const ap = getAppearanceSettings();
+      ap.contrast = btn.dataset.contrastChoice === 'strong' ? 'strong' : 'default';
+      persistState();
+      renderHeaderStats();
+      syncAppearanceSettingsUi();
+    });
+  });
+
+  document.getElementById('setting-appearance-font')?.addEventListener('change', (e) => {
+    const ap = getAppearanceSettings();
+    ap.font = e.target.value || 'editorial';
+    persistState();
+    renderHeaderStats();
+    syncAppearanceSettingsUi();
+  });
+
+  document.getElementById('setting-appearance-fontsize')?.addEventListener('change', (e) => {
+    const ap = getAppearanceSettings();
+    ap.fontSize = Number(e.target.value) || 16;
+    persistState();
+    renderHeaderStats();
+    syncAppearanceSettingsUi();
+  });
+
+  document.getElementById('setting-theme-preset')?.addEventListener('change', (e) => {
+    const activeTheme = ['light', 'dark', 'eink'].includes(state.settings.theme) ? state.settings.theme : 'light';
+    const presetKey = e.target.value;
+    const preset = APPEARANCE_PRESETS[activeTheme]?.[presetKey];
+    if (!preset) return;
+    const ap = getAppearanceSettings();
+    ap.themes[activeTheme] = {
+      preset: presetKey,
+      bg: preset.bg,
+      fg: preset.fg,
+      surface: preset.surface,
+      accent: preset.accent,
+    };
+    persistState();
+    renderHeaderStats();
+    syncAppearanceSettingsUi();
+  });
+
+  for (const colorKey of ['bg', 'fg', 'surface', 'accent']) {
+    document.getElementById(`color-picker-${colorKey}`)?.addEventListener('input', (e) => {
+      const activeTheme = ['light', 'dark', 'eink'].includes(state.settings.theme) ? state.settings.theme : 'light';
+      const ap = getAppearanceSettings();
+      const val = normalizeHexColor(e.target.value, ap.themes[activeTheme][colorKey]);
+      ap.themes[activeTheme][colorKey] = val;
+      ap.themes[activeTheme].preset = 'custom';
+      const hexInp = document.getElementById(`color-hex-${colorKey}`);
+      if (hexInp) hexInp.value = val;
+      const presetSel = document.getElementById('setting-theme-preset');
+      if (presetSel) presetSel.value = 'custom';
+      persistState();
+      applyAppearanceTokens(activeTheme);
+      syncAppearanceSettingsUi();
+    });
+
+    const hexInp = document.getElementById(`color-hex-${colorKey}`);
+    hexInp?.addEventListener('input', (e) => {
+      const raw = String(e.target.value || '').trim();
+      const cleaned = raw.startsWith('#') ? raw : `#${raw}`;
+      if (!/^#[0-9a-fA-F]{6}$/.test(cleaned)) return;
+      const activeTheme = ['light', 'dark', 'eink'].includes(state.settings.theme) ? state.settings.theme : 'light';
+      const ap = getAppearanceSettings();
+      const val = cleaned.toUpperCase();
+      ap.themes[activeTheme][colorKey] = val;
+      ap.themes[activeTheme].preset = 'custom';
+      const picker = document.getElementById(`color-picker-${colorKey}`);
+      if (picker) picker.value = val;
+      const presetSel = document.getElementById('setting-theme-preset');
+      if (presetSel) presetSel.value = 'custom';
+      persistState();
+      applyAppearanceTokens(activeTheme);
+      syncAppearanceSettingsUi();
+    });
+    hexInp?.addEventListener('blur', () => {
+      syncAppearanceSettingsUi();
+    });
+  }
+
+  document.getElementById('reset-appearance-theme-btn')?.addEventListener('click', () => {
+    const activeTheme = ['light', 'dark', 'eink'].includes(state.settings.theme) ? state.settings.theme : 'light';
+    const defKey = DEFAULT_THEME_PRESET_KEY[activeTheme];
+    const preset = APPEARANCE_PRESETS[activeTheme][defKey];
+    const ap = getAppearanceSettings();
+    ap.themes[activeTheme] = {
+      preset: defKey,
+      bg: preset.bg,
+      fg: preset.fg,
+      surface: preset.surface,
+      accent: preset.accent,
+    };
+    persistState();
+    renderHeaderStats();
+    syncAppearanceSettingsUi();
+    showToast('Design-Farben auf Standard zurückgesetzt');
   });
 
   // Fokus-Vollbildmodus nur für den Lernblock (kein Browser-Fullscreen + Swipe-Down zum Beenden)
