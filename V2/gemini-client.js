@@ -148,15 +148,22 @@ export function buildGeminiUrl(surface, model) {
  * Returns ordered candidate attempts [{ surface, model, url }] prioritizing cached surface first,
  * then trying AI Studio (generativelanguage) and Vertex AI Express (aiplatform) cleanly.
  */
-export function buildGeminiCandidateRoutes(apiKey, model = GEMINI_TEXT_MODELS[0], fallbackModels = []) {
+export function buildGeminiCandidateRoutes(
+  apiKey,
+  model = GEMINI_TEXT_MODELS[0],
+  fallbackModels = [],
+  { preferVertex = false, allowVertexFallback } = {}
+) {
   const cleanKey = normalizeApiKey(apiKey);
   const cached = getCachedSurface(cleanKey);
-  const allowVertex = isAqAuthKey(cleanKey);
-  const surfaces = allowVertex
-    ? cached === 'vertex'
-      ? ['vertex', 'studio']
-      : ['studio', 'vertex']
-    : ['studio'];
+  const aqKey = isAqAuthKey(cleanKey);
+  const useVertexFallback = allowVertexFallback !== undefined ? Boolean(allowVertexFallback) : aqKey;
+  const startWithVertex = Boolean(preferVertex) || (aqKey && cached === 'vertex');
+  const surfaces = startWithVertex
+    ? ['vertex', 'studio']
+    : useVertexFallback
+      ? ['studio', 'vertex']
+      : ['studio'];
 
   const models = [];
   for (const m of [model, ...(Array.isArray(fallbackModels) ? fallbackModels : [])]) {
@@ -273,6 +280,8 @@ export async function geminiGenerateContent({
   const routes = buildGeminiCandidateRoutes(cleanKey, model, fallbackModels);
   let lastError = '';
   let lastStatus = 0;
+  let studioError = '';
+  let studioStatus = 0;
 
   for (const route of routes) {
     const res = await dispatchGeminiAttempt({
@@ -300,8 +309,13 @@ export async function geminiGenerateContent({
       };
     }
 
+    const errMsg = res.data?.error?.message || res.rawText?.slice(0, 180) || `HTTP ${res.status}`;
+    if (route.surface === 'studio' && !studioError) {
+      studioStatus = res.status;
+      studioError = errMsg;
+    }
     lastStatus = res.status;
-    lastError = res.data?.error?.message || res.rawText?.slice(0, 180) || `HTTP ${res.status}`;
+    lastError = errMsg;
 
     // If rate-limited (429) on the cached surface, try fallback models on same surface, or stop if none left
     if (res.status === 400 && !/model|publisher/i.test(lastError)) {
@@ -312,8 +326,8 @@ export async function geminiGenerateContent({
 
   return {
     ok: false,
-    status: lastStatus,
-    error: lastError || 'Gemini Anfrage fehlgeschlagen',
+    status: studioStatus || lastStatus,
+    error: studioError || lastError || 'Gemini Anfrage fehlgeschlagen',
   };
 }
 

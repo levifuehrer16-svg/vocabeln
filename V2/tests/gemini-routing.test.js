@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildGeminiCandidateRoutes, GEMINI_FAST_TEXT_MODELS } from '../gemini-client.js';
 
-test('AI Studio Keys (AIza...) routen strikt auf Google AI Studio und niemals auf aiplatform.googleapis.com', () => {
+test('AI Studio Keys (AIza...) routen standardmäßig strikt auf Google AI Studio', () => {
   const routes = buildGeminiCandidateRoutes(
     'AIzaTestKeyOnlyForUnitTests',
     GEMINI_FAST_TEXT_MODELS[0],
@@ -17,13 +17,28 @@ test('AI Studio Keys (AIza...) routen strikt auf Google AI Studio und niemals au
   );
 });
 
-test('AQ.-Keys behalten Studio- und Vertex-Failover-Routen bei', () => {
+test('AQ.-Keys routen standardmäßig ZUERST auf Google AI Studio und nutzen aiplatform nur als Fallback', () => {
   const routes = buildGeminiCandidateRoutes(
-    'AQ.TestVertexExpressKeyOnly',
+    'AQ.Ab8RN6TestStudioOrExpressKey',
     GEMINI_FAST_TEXT_MODELS[0],
     GEMINI_FAST_TEXT_MODELS.slice(1)
   );
-  const surfaces = new Set(routes.map((r) => r.surface));
-  assert.equal(surfaces.has('studio'), true);
-  assert.equal(surfaces.has('vertex'), true);
+  assert.ok(routes.length >= 2);
+  assert.equal(routes[0].surface, 'studio');
+  assert.ok(routes[0].url.startsWith('https://generativelanguage.googleapis.com/'));
+  const firstVertexIdx = routes.findIndex((r) => r.surface === 'vertex');
+  assert.ok(firstVertexIdx > 0);
+  assert.ok(routes[firstVertexIdx].url.startsWith('https://aiplatform.googleapis.com/'));
 });
+
+test('Explizite Vertex-Konfiguration bevorzugt aiplatform.googleapis.com', () => {
+  const routes = buildGeminiCandidateRoutes(
+    'AQ.Ab8RN6TestExplicitVertex',
+    GEMINI_FAST_TEXT_MODELS[0],
+    GEMINI_FAST_TEXT_MODELS.slice(1),
+    { preferVertex: true }
+  );
+  assert.equal(routes[0].surface, 'vertex');
+  assert.ok(routes[0].url.startsWith('https://aiplatform.googleapis.com/'));
+});
+
