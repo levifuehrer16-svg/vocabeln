@@ -566,6 +566,11 @@ export function initQuickShareController({
     try {
       const snap = buildFullSnapshot();
       const jsonStr = JSON.stringify(snap, null, 2);
+      if (typeof window !== 'undefined' && window.AndroidBackup && typeof window.AndroidBackup.shareBackupFile === 'function') {
+        const raw = window.AndroidBackup.shareBackupFile(jsonStr);
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed?.ok) return;
+      }
       const file = new File([jsonStr], 'Vocabeln_Lernstand.json', { type: 'application/json' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
@@ -605,6 +610,7 @@ export function initQuickShareController({
     renderPeerList();
   });
   document.getElementById('qs-fallback-share-btn')?.addEventListener('click', shareViaSystemSheet);
+  document.getElementById('share-backup-btn')?.addEventListener('click', shareViaSystemSheet);
 
   function acceptIncoming(andPair) {
     if (!pendingIncoming) return;

@@ -894,6 +894,63 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String shareBackupFile(String jsonContent) {
+            JSONObject res = new JSONObject();
+            try {
+                byte[] bytes = jsonContent.getBytes(StandardCharsets.UTF_8);
+                Uri shareUri = null;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentResolver cr = getContentResolver();
+                    Uri collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                    try {
+                        cr.delete(collection, MediaStore.MediaColumns.DISPLAY_NAME + "=?", new String[]{BACKUP_FILENAME});
+                    } catch (Exception ignored) {
+                    }
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, BACKUP_FILENAME);
+                    values.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
+                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    Uri itemUri = cr.insert(collection, values);
+                    if (itemUri != null) {
+                        try (OutputStream out = cr.openOutputStream(itemUri, "wt")) {
+                            if (out != null) {
+                                out.write(bytes);
+                                out.flush();
+                                shareUri = itemUri;
+                            }
+                        }
+                    }
+                }
+
+                final Uri finalUri = shareUri;
+                runOnUiThread(() -> {
+                    Intent sendIntent = new Intent(Intent.ACTION_SEND);
+                    if (finalUri != null) {
+                        sendIntent.setType("application/json");
+                        sendIntent.putExtra(Intent.EXTRA_STREAM, finalUri);
+                        sendIntent.setClipData(ClipData.newRawUri(BACKUP_FILENAME, finalUri));
+                        sendIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } else {
+                        sendIntent.setType("text/plain");
+                        sendIntent.putExtra(Intent.EXTRA_TEXT, jsonContent);
+                    }
+                    sendIntent.putExtra(Intent.EXTRA_SUBJECT, "Vocabeln Lernstand");
+                    Intent chooser = Intent.createChooser(sendIntent, "Backup teilen (Quick Share / Bluetooth)");
+                    startActivity(chooser);
+                });
+
+                res.put("ok", true);
+            } catch (Exception e) {
+                try {
+                    res.put("ok", false);
+                    res.put("error", e.getMessage());
+                } catch (Exception ignored) {
+                }
+            }
+            return res.toString();
+        }
+
+        @JavascriptInterface
         public String readLatestSnapshot() {
             // 1. Try MediaStore Downloads first (survives uninstall & visible to fresh install!)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
