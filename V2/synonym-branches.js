@@ -235,6 +235,105 @@ function registerHintFromLevel(level) {
   return 'Standard';
 }
 
+const EN_SYNONYM_MAP = {
+  sustain: ['maintain', 'uphold', 'support', 'keep up'],
+  maintain: ['sustain', 'preserve', 'uphold', 'keep'],
+  prepare: ['arrange', 'ready', 'equip', 'plan'],
+  remember: ['recall', 'recollect', 'retain', 'keep in mind'],
+  journey: ['trip', 'voyage', 'expedition', 'excursion'],
+  achieve: ['accomplish', 'attain', 'fulfill', 'reach'],
+  create: ['produce', 'generate', 'design', 'craft'],
+  develop: ['evolve', 'expand', 'cultivate', 'advance'],
+  decide: ['determine', 'resolve', 'choose', 'settle'],
+  explain: ['clarify', 'illustrate', 'elaborate', 'account for'],
+  understand: ['comprehend', 'grasp', 'perceive', 'fathom'],
+  believe: ['trust', 'assume', 'maintain', 'be convinced'],
+  consider: ['contemplate', 'weigh', 'regard', 'ponder'],
+  require: ['demand', 'necessitate', 'need', 'call for'],
+  provide: ['supply', 'furnish', 'deliver', 'offer'],
+  allow: ['permit', 'enable', 'authorize', 'let'],
+  prevent: ['hinder', 'avert', 'obstruct', 'deter'],
+  include: ['comprise', 'encompass', 'incorporate', 'involve'],
+  increase: ['raise', 'boost', 'expand', 'surge'],
+  decrease: ['decline', 'diminish', 'drop', 'shrink'],
+  compare: ['contrast', 'liken', 'weigh', 'measure'],
+  connect: ['link', 'associate', 'relate', 'bridge'],
+  protect: ['shield', 'safeguard', 'defend', 'preserve'],
+  destroy: ['demolish', 'ruin', 'devastate', 'eradicate'],
+  discover: ['uncover', 'detect', 'unearth', 'find'],
+  manage: ['handle', 'oversee', 'administer', 'direct'],
+  expect: ['anticipate', 'foresee', 'predict', 'await'],
+  suggest: ['propose', 'recommend', 'advise', 'imply'],
+  accept: ['adopt', 'embrace', 'acknowledge', 'receive'],
+  refuse: ['decline', 'reject', 'turn down', 'deny'],
+  agree: ['concur', 'consent', 'approve', 'align'],
+  argue: ['contend', 'debate', 'dispute', 'assert'],
+  claim: ['assert', 'contend', 'allege', 'maintain'],
+  confirm: ['verify', 'validate', 'substantiate', 'affirm'],
+  obtain: ['acquire', 'secure', 'gain', 'procure'],
+  establish: ['found', 'institute', 'set up', 'form'],
+  implement: ['execute', 'enforce', 'apply', 'carry out'],
+  evaluate: ['assess', 'appraise', 'judge', 'review'],
+  analyze: ['examine', 'scrutinize', 'dissect', 'inspect'],
+  emphasize: ['highlight', 'stress', 'underscore', 'accentuate'],
+  indicate: ['signify', 'suggest', 'point to', 'reveal'],
+  influence: ['affect', 'shape', 'sway', 'impact'],
+  overcome: ['conquer', 'surmount', 'defeat', 'prevail over'],
+  struggle: ['strive', 'grapple', 'battle', 'contend'],
+  benefit: ['profit', 'gain', 'advantage', 'aid'],
+  contribute: ['donate', 'supply', 'add to', 'foster'],
+  encourage: ['foster', 'inspire', 'urge', 'motivate'],
+  challenge: ['question', 'dispute', 'confront', 'test'],
+  inevitable: ['unavoidable', 'inescapable', 'certain', 'bound to happen'],
+  reluctant: ['hesitant', 'unwilling', 'disinclined', 'averse'],
+  ambiguous: ['vague', 'equivocal', 'unclear', 'obscure'],
+  abundant: ['plentiful', 'ample', 'copious', 'rich'],
+  adequate: ['sufficient', 'satisfactory', 'ample', 'suitable'],
+  apparent: ['evident', 'obvious', 'clear', 'manifest'],
+  coherent: ['logical', 'consistent', 'lucid', 'unified'],
+  compelling: ['convincing', 'persuasive', 'gripping', 'forceful'],
+  comprehensive: ['thorough', 'exhaustive', 'extensive', 'complete'],
+  deliberate: ['intentional', 'calculated', 'purposeful', 'planned'],
+  diverse: ['varied', 'assorted', 'manifold', 'distinct'],
+  efficient: ['effective', 'productive', 'streamlined', 'capable'],
+  feasible: ['viable', 'practical', 'workable', 'achievable'],
+  flexible: ['adaptable', 'versatile', 'pliable', 'resilient'],
+  genuine: ['authentic', 'sincere', 'real', 'bona fide'],
+  hostile: ['antagonistic', 'aggressive', 'unfriendly', 'adverse'],
+  inherent: ['intrinsic', 'innate', 'built-in', 'essential'],
+  intricate: ['complex', 'elaborate', 'detailed', 'convoluted'],
+  legitimate: ['valid', 'lawful', 'authentic', 'justified'],
+  notable: ['remarkable', 'prominent', 'striking', 'noteworthy'],
+  obsolete: ['outdated', 'antiquated', 'archaic', 'defunct'],
+  persistent: ['tenacious', 'relentless', 'steadfast', 'enduring'],
+  plausible: ['credible', 'believable', 'reasonable', 'likely'],
+  profound: ['deep', 'intense', 'far-reaching', 'insightful'],
+  resilient: ['tough', 'adaptable', 'buoyant', 'hardy'],
+  scarce: ['rare', 'sparse', 'insufficient', 'limited'],
+  subtle: ['nuanced', 'delicate', 'understated', 'faint'],
+  sufficient: ['adequate', 'enough', 'ample', 'satisfactory'],
+  trivial: ['minor', 'insignificant', 'petty', 'negligible'],
+  ubiquitous: ['omnipresent', 'pervasive', 'universal', 'widespread'],
+  vulnerable: ['susceptible', 'exposed', 'defenseless', 'fragile'],
+  widespread: ['prevalent', 'extensive', 'common', 'pervasive'],
+};
+
+function isSameMorphologicalRoot(a, b) {
+  const x = String(a || '').trim().toLowerCase();
+  const y = String(b || '').trim().toLowerCase();
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const shorter = x.length <= y.length ? x : y;
+  const longer = x.length <= y.length ? y : x;
+  if (shorter.length >= 5 && longer.startsWith(shorter.slice(0, shorter.length - 1))) {
+    const tail = longer.slice(shorter.length - 1);
+    if (/^(e|es|ed|ing|er|ers|ly|ily|ity|ness|ment|tion|ation|able|ible|al|s)$/.test(tail)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Liefert für eine Vokabel ihren kompakten „Wortast“ (2–4 verbundene Synonyme
  * mit Verwendungsnuance) oder null, wenn keine passenden Geschwister vorhanden sind.
@@ -258,16 +357,30 @@ export function getSynonymBranch(vocab, allVocab = []) {
   }
 
   const tokens = extractGermanTokens(vocab.translation);
+  if (lang === 'en' && Array.isArray(EN_SYNONYM_MAP[wordLower])) {
+    const mapped = EN_SYNONYM_MAP[wordLower];
+    return {
+      rootLabel: tokens[0] || vocab.word,
+      siblings: [
+        { word: vocab.word, nuance: registerHintFromLevel(vocab.level), level: vocab.level || 'B1', isCurrent: true },
+        ...mapped.map((sw) => ({ word: sw, nuance: 'Synonym', level: vocab.level || 'B1', isCurrent: false })),
+      ],
+    };
+  }
+
   if (tokens.length > 0 && Array.isArray(allVocab) && allVocab.length > 0) {
     const tokenSet = new Set(tokens);
+    const vocabPos = String(vocab.pos || '').trim().toLowerCase();
     const matches = [];
     const seen = new Set([wordLower]);
     for (const cand of allVocab) {
       if (!cand || !cand.word) continue;
       const candLang = cand.language === 'fr' ? 'fr' : 'en';
       if (candLang !== lang) continue;
+      const candPos = String(cand.pos || '').trim().toLowerCase();
+      if (vocabPos && candPos && vocabPos !== candPos) continue;
       const candWordLower = String(cand.word).trim().toLowerCase();
-      if (seen.has(candWordLower)) continue;
+      if (seen.has(candWordLower) || isSameMorphologicalRoot(wordLower, candWordLower)) continue;
       const candTokens = extractGermanTokens(cand.translation);
       if (candTokens.some((t) => tokenSet.has(t))) {
         seen.add(candWordLower);

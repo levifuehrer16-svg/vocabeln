@@ -2309,18 +2309,9 @@ function renderDailyStage() {
 
             <div class="back-essential-grid">
               <div class="back-col-primary">
-                <div class="example-box">
-                  <div>
-                    <p class="box-label">Beispielsatz</p>
-                    <p class="example-text">„${highlightTargetWord(vocab.example, vocab.word)}“</p>
-                  </div>
-                  <button type="button" class="icon-btn" id="example-speak-btn" title="Beispielsatz vorlesen" aria-label="Beispielsatz vorlesen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></button>
-                </div>
-
                 ${(() => {
                   const allPool = getAllVocab();
                   const synData = getWordSynonymsList(vocab, allPool);
-                  const branch = synData.branch;
                   const wordsHtml = synData.words.length
                     ? synData.words
                         .map(
@@ -2348,25 +2339,16 @@ function renderDailyStage() {
                         ? `<div class="syn-ai-result">${escapeHtml(aiExp).replace(/\n/g, '<br/>')}</div>`
                         : ''
                     }
-                    ${
-                      branch && branch.siblings?.length
-                        ? `<div class="wortast-branch" aria-label="Wortast Synonyme">
-                             <div class="wortast-header">Wortast · „${escapeHtml(branch.rootLabel)}“</div>
-                             <div class="wortast-nodes">
-                               ${branch.siblings
-                                 .map(
-                                   (s) => `<button type="button" class="wortast-node ${s.isCurrent ? 'is-current' : ''}" data-speak-synonym="${escapeHtml(s.word)}" title="Klicken zum Anhören">
-                                     <span class="wortast-word">${escapeHtml(s.word)}</span>
-                                     <span class="wortast-nuance">${escapeHtml(s.nuance)} · ${escapeHtml(s.level)}</span>
-                                   </button>`
-                                 )
-                                 .join('<span class="wortast-sep" aria-hidden="true">—</span>')}
-                             </div>
-                           </div>`
-                        : ''
-                    }
                   `;
                 })()}
+
+                <div class="example-box">
+                  <div>
+                    <p class="box-label">Beispielsatz</p>
+                    <p class="example-text">„${highlightTargetWord(vocab.example, vocab.word)}“</p>
+                  </div>
+                  <button type="button" class="icon-btn" id="example-speak-btn" title="Beispielsatz vorlesen" aria-label="Beispielsatz vorlesen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></button>
+                </div>
               </div>
 
               <div class="back-col-secondary">
