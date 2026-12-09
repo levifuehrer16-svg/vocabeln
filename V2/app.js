@@ -1429,14 +1429,22 @@ function renderHeaderStats() {
     btn.classList.toggle('active', btn.dataset.subview === activeSubKey);
   });
 
-  // Theme (crisp monochrome SVG Sun/Moon pictograms + Settings label)
-  const isDark = state.settings.theme === 'dark';
-  document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+  // Theme (Hell, Dunkel, E-Ink Papier-Modus + optionale Schreibschrift)
+  const activeTheme = ['light', 'dark', 'eink'].includes(state.settings.theme) ? state.settings.theme : 'light';
+  const isDark = activeTheme === 'dark';
+  const isEink = activeTheme === 'eink';
+  document.documentElement.setAttribute('data-theme', activeTheme);
+  document.documentElement.classList.toggle('eink-handwriting', isEink && !!state.settings.einkHandwriting);
+  document.querySelectorAll('.theme-choice-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.themeChoice === activeTheme);
+  });
   const themeBtn = document.getElementById('theme-toggle');
   if (themeBtn) {
     themeBtn.innerHTML = isDark
       ? '<svg class="lg-svg sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg><span>Design: Dunkel</span>'
-      : '<svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><span>Design: Hell</span>';
+      : isEink
+        ? '<svg class="lg-svg sm" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="14" y2="12"/></svg><span>Design: E-Ink</span>'
+        : '<svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><span>Design: Hell</span>';
   }
 
   renderRouterStrip();
@@ -3374,6 +3382,8 @@ function openSettingsModal() {
   if (ttsPodEl) ttsPodEl.value = ttsRouting.podcast === 'standard' ? 'standard' : 'ai';
   const ttsReadEl = document.getElementById('setting-tts-reader');
   if (ttsReadEl) ttsReadEl.value = ttsRouting.reader === 'ai' ? 'ai' : 'standard';
+  const einkHwEl = document.getElementById('setting-eink-handwriting');
+  if (einkHwEl) einkHwEl.checked = !!state.settings.einkHandwriting;
   document.getElementById('setting-autoload-img').checked = !!state.settings.autoLoadImage;
   document.getElementById('setting-autospeak').checked = !!state.settings.autoSpeak;
   const cachedImgCount = Object.keys(state.imageCache || {}).length;
@@ -3571,6 +3581,8 @@ function saveSettingsFromModal({ silent = false } = {}) {
     podcast: document.getElementById('setting-tts-podcast')?.value || 'ai',
     reader: document.getElementById('setting-tts-reader')?.value || 'standard',
   };
+  const einkHwEl = document.getElementById('setting-eink-handwriting');
+  if (einkHwEl) state.settings.einkHandwriting = !!einkHwEl.checked;
   state.settings.autoLoadImage = document.getElementById('setting-autoload-img').checked;
   state.settings.autoSpeak = document.getElementById('setting-autospeak').checked;
   persistState();
@@ -5633,6 +5645,58 @@ function wireStaticEvents() {
     if (e.target === shortcutsModal) shortcutsModal.classList.add('hidden');
   });
   document.getElementById('settings-btn').addEventListener('click', openSettingsModal);
+
+  // Einstellungen: Horizontale Seiten-Tabs oben
+  document.querySelectorAll('.settings-tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetTab = btn.dataset.settingsTab;
+      document.querySelectorAll('.settings-tab-btn').forEach((b) => {
+        const active = b.dataset.settingsTab === targetTab;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      document.querySelectorAll('.settings-tab-page').forEach((page) => {
+        page.classList.toggle('hidden', page.dataset.settingsPage !== targetTab);
+      });
+    });
+  });
+
+  // Design-Auswahl (Hell, Dunkel, E-Ink) + E-Ink Schreibschrift
+  document.querySelectorAll('.theme-choice-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const choice = btn.dataset.themeChoice;
+      if (!['light', 'dark', 'eink'].includes(choice)) return;
+      state.settings.theme = choice;
+      persistState();
+      renderHeaderStats();
+    });
+  });
+  document.getElementById('setting-eink-handwriting')?.addEventListener('change', (e) => {
+    state.settings.einkHandwriting = !!e.target.checked;
+    persistState();
+    renderHeaderStats();
+  });
+
+  // Vollbild-Lernmodus (blendet Ober- & Unterleiste aus)
+  const toggleLearningFullscreen = (force = null) => {
+    const next = force === null ? !document.body.classList.contains('learning-fullscreen') : Boolean(force);
+    document.body.classList.toggle('learning-fullscreen', next);
+    if (next) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  };
+  if (typeof window !== 'undefined') {
+    window.__toggleLearningFullscreen = toggleLearningFullscreen;
+  }
+  document.getElementById('daily-fullscreen-btn')?.addEventListener('click', () => toggleLearningFullscreen(true));
+  document.getElementById('exit-learning-fullscreen-btn')?.addEventListener('click', () => toggleLearningFullscreen(false));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.body.classList.contains('learning-fullscreen')) {
+      toggleLearningFullscreen(false);
+    }
+  });
   document.getElementById('close-settings-btn').addEventListener('click', () => {
     modal.classList.add('hidden');
   });

@@ -99,6 +99,50 @@
     --glass-shadow: none;
     --glass-specular: none;
   }
+
+  [data-theme="eink"] {
+    --bg-canvas: #F4F3EF;
+    --bg-surface: #FAF9F5;
+    --bg-subtle: #EBE9E1;
+    --text-primary: #222222;
+    --text-secondary: #3F3F3F;
+    --text-muted: #595959;
+    --border-hairline: #C8C5BC;
+    --accent-primary: #222222;
+    --accent-hover: #000000;
+    --accent-soft: #E3E1D8;
+    --on-accent: #F4F3EF;
+    --status-success: #222222;
+    --status-warning: #3F3F3F;
+    --status-danger: #222222;
+
+    --shadow-float: none;
+
+    --font-display-brand: 'Playfair Display', 'Fraunces', Georgia, serif;
+    --font-handwriting: 'Caveat', 'Patrick Hand', 'Segoe Script', 'Bradley Hand', cursive;
+
+    --bg: var(--bg-canvas);
+    --surface: var(--bg-surface);
+    --surface-soft: var(--bg-subtle);
+    --surface-alt: var(--bg-subtle);
+    --text: var(--text-primary);
+    --muted: var(--text-muted);
+    --border: var(--border-hairline);
+    --primary: var(--accent-primary);
+    --primary-hover: var(--accent-hover);
+    --primary-soft: var(--accent-soft);
+    --emerald: #222222;
+    --emerald-soft: #E3E1D8;
+    --amber: #3F3F3F;
+    --amber-soft: #EBE9E1;
+    --rose: #222222;
+    --rose-soft: #E3E1D8;
+    --glass-bg: #F4F3EF;
+    --glass-pill-bg: #EBE9E1;
+    --glass-border: #C8C5BC;
+    --glass-shadow: none;
+    --glass-specular: none;
+  }
 }
 
 @layer base {
@@ -2005,5 +2049,166 @@
     background: var(--accent-soft);
     color: var(--accent-primary);
     border-color: var(--accent-primary);
+  }
+
+  /* ---- Markanter App-Titel „Vocabeln“ in Kopfzeile ---------------------- */
+  .brand-text strong {
+    font-family: 'Playfair Display', 'Fraunces', Georgia, serif;
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-style: italic;
+  }
+
+  /* ---- E-Ink Papier-Look & Schreibschrift-Option ------------------------ */
+  html[data-theme="eink"] {
+    filter: grayscale(100%);
+  }
+
+  html[data-theme="eink"] *,
+  html[data-theme="eink"] *::before,
+  html[data-theme="eink"] *::after {
+    transition: none;
+    animation: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  html[data-theme="eink"].eink-handwriting h1,
+  html[data-theme="eink"].eink-handwriting h2,
+  html[data-theme="eink"].eink-handwriting h3,
+  html[data-theme="eink"].eink-handwriting .flashcard-word,
+  html[data-theme="eink"].eink-handwriting .back-word,
+  html[data-theme="eink"].eink-handwriting .triage-word,
+  html[data-theme="eink"].eink-handwriting .dl-hero-word {
+    font-family: 'Caveat', 'Patrick Hand', 'Segoe Script', 'Bradley Hand', cursive;
+    letter-spacing: 0.01em;
+    line-height: 1.18;
+  }
+
+  html[data-theme="eink"]:not(.eink-handwriting) h1,
+  html[data-theme="eink"]:not(.eink-handwriting) h2,
+  html[data-theme="eink"]:not(.eink-handwriting) .flashcard-word,
+  html[data-theme="eink"]:not(.eink-handwriting) .back-word,
+  html[data-theme="eink"]:not(.eink-handwriting) .triage-word,
+  html[data-theme="eink"]:not(.eink-handwriting) .dl-hero-word {
+    font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
+  }
+
+  /* ---- Einstellungen: Horizontale Seiten-Tabs oben ---------------------- */
+  .settings-tabs-bar {
+    display: flex;
+    gap: 6px;
+    padding: 10px 18px 8px;
+    border-bottom: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .settings-tabs-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .settings-tab-btn {
+    appearance: none;
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 7px 12px;
+    border-radius: 8px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .settings-tab-btn.active {
+    background: var(--accent-primary);
+    color: var(--on-accent);
+    border-color: var(--accent-primary);
+  }
+
+  .settings-tab-page {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .theme-choice-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .theme-choice-btn {
+    appearance: none;
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+    color: var(--text-primary);
+    border-radius: 10px;
+    padding: 10px 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    cursor: pointer;
+    font-family: var(--font-sans);
+  }
+
+  .theme-choice-btn strong {
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+
+  .theme-choice-btn small {
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+
+  .theme-choice-btn.active {
+    background: var(--accent-soft);
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+  }
+
+  .theme-choice-btn.active small {
+    color: var(--accent-primary);
+  }
+
+  /* ---- Vollbild-Lernmodus (Ober- & Unterleiste ausgeblendet) ------------ */
+  .exit-fullscreen-btn {
+    display: none;
+  }
+
+  body.learning-fullscreen .topbar,
+  body.learning-fullscreen .bottom-nav,
+  body.learning-fullscreen .subnav-shell,
+  body.learning-fullscreen .deck-controls,
+  body.learning-fullscreen .dl-header-card {
+    display: none;
+  }
+
+  body.learning-fullscreen .container {
+    max-width: 780px;
+    padding-top: 12px;
+    padding-bottom: 16px;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  body.learning-fullscreen .exit-fullscreen-btn {
+    display: inline-flex;
+    position: fixed;
+    top: max(10px, env(safe-area-inset-top));
+    right: 12px;
+    z-index: 60;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    box-shadow: var(--shadow-float);
   }
 }

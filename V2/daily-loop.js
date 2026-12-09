@@ -579,6 +579,9 @@ export function createDailyLoopController({
               <button type="button" class="glass-pill-btn" id="dl-open-wordlist-btn">
                 ${SVG.book} <span>Wortliste</span>
               </button>
+              <button type="button" class="glass-pill-btn" id="dl-fullscreen-btn" title="Vollbild-Lernmodus">
+                <span>Vollbild</span>
+              </button>
               <button type="button" class="glass-pill-btn" id="dl-start-podcast-btn" ${optedInItems.length === 0 ? 'disabled' : ''}>
                 ${SVG.podcast} <span>Podcast (${Math.max(totalSession, optedInItems.length)})</span>
               </button>
@@ -590,6 +593,10 @@ export function createDailyLoopController({
             <span class="muted" style="font-size:0.8rem;font-weight:700;">${pct}%</span>
           </div>
         </div>
+
+        <button type="button" class="btn btn-secondary btn-sm exit-fullscreen-btn" id="dl-exit-fullscreen-btn">
+          Vollbild beenden
+        </button>
 
         ${
           optedInItems.length === 0
@@ -867,6 +874,8 @@ export function createDailyLoopController({
     }
 
     container.querySelector('#dl-open-wordlist-btn')?.addEventListener('click', () => onGoToWordList?.());
+    container.querySelector('#dl-fullscreen-btn')?.addEventListener('click', () => window.__toggleLearningFullscreen?.(true));
+    container.querySelector('#dl-exit-fullscreen-btn')?.addEventListener('click', () => window.__toggleLearningFullscreen?.(false));
     container.querySelector('#dl-empty-wordlist-btn')?.addEventListener('click', () => onGoToWordList?.());
     container.querySelector('#dl-seed-fr-btn')?.addEventListener('click', () => {
       const frPool = (getFrenchVocab?.() || []).slice(0, 5);
