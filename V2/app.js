@@ -26,7 +26,7 @@ import {
   selectSweetSpotDailyPackage,
   planDailyNewWordsForDate,
 } from './sweet-spot.js';
-import { getSynonymBranch } from './synonym-branches.js';
+import { getSynonymBranch, getWordSynonymsList, explainSynonymNuancesWithAi } from './synonym-branches.js';
 import { FRENCH_ABITUR_SEED_CARDS } from './french-abitur-data.js';
 import {
   initCrossTranslationIndex,
@@ -1521,6 +1521,30 @@ function syncAppearanceSettingsUi() {
 const CARD_EXPAND_SVG = '<svg class="lg-svg sm" viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
 const CARD_DOTS_SVG = '<svg class="lg-svg sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg>';
 
+let fsFitRaf = null;
+
+function fitFullscreenCard() {
+  if (typeof document === 'undefined' || !document.body.classList.contains('learning-fullscreen')) {
+    const c = typeof document !== 'undefined' ? document.querySelector('main.container') : null;
+    if (c) c.style.removeProperty('--fs-scale');
+    return;
+  }
+  const containerEl = document.querySelector('main.container');
+  if (!containerEl) return;
+  if (fsFitRaf) cancelAnimationFrame(fsFitRaf);
+  fsFitRaf = requestAnimationFrame(() => {
+    fsFitRaf = null;
+    if (!document.body.classList.contains('learning-fullscreen')) return;
+    const steps = [1, 0.93, 0.86, 0.79, 0.72, 0.66];
+    for (const s of steps) {
+      containerEl.style.setProperty('--fs-scale', String(s));
+      if (containerEl.scrollHeight <= containerEl.clientHeight + 2) {
+        break;
+      }
+    }
+  });
+}
+
 function updateFullscreenTopBar() {
   const titleEl = document.getElementById('fs-mode-title');
   const counterEl = document.getElementById('fs-progress-counter');
@@ -1555,10 +1579,15 @@ function updateFullscreenTopBar() {
   counterEl.textContent = `${done} von ${total}`;
   fillEl.style.width = `${pct}%`;
   if (pctEl) pctEl.textContent = `${pct}%`;
+  fitFullscreenCard();
 }
 
 if (typeof window !== 'undefined') {
   window.__updateFullscreenTopBar = updateFullscreenTopBar;
+  window.__fitFullscreenCard = fitFullscreenCard;
+  window.addEventListener('resize', () => {
+    if (document.body.classList.contains('learning-fullscreen')) fitFullscreenCard();
+  });
 }
 
 // ============================================================================
@@ -2289,21 +2318,54 @@ function renderDailyStage() {
                 </div>
 
                 ${(() => {
-                  const branch = getSynonymBranch(vocab, getAllVocab());
-                  if (!branch || !branch.siblings?.length) return '';
-                  return `<div class="wortast-branch" aria-label="Wortast Synonyme">
-                    <div class="wortast-header">Wortast · „${escapeHtml(branch.rootLabel)}“</div>
-                    <div class="wortast-nodes">
-                      ${branch.siblings
+                  const allPool = getAllVocab();
+                  const synData = getWordSynonymsList(vocab, allPool);
+                  const branch = synData.branch;
+                  const wordsHtml = synData.words.length
+                    ? synData.words
                         .map(
-                          (s) => `<button type="button" class="wortast-node ${s.isCurrent ? 'is-current' : ''}" data-speak-synonym="${escapeHtml(s.word)}" title="Klicken zum Anhören">
-                            <span class="wortast-word">${escapeHtml(s.word)}</span>
-                            <span class="wortast-nuance">${escapeHtml(s.nuance)} · ${escapeHtml(s.level)}</span>
-                          </button>`
+                          (sw) =>
+                            `<button type="button" class="syn-word-chip" data-speak-synonym="${escapeHtml(sw)}" title="Anhören">${escapeHtml(sw)}</button>`
                         )
-                        .join('<span class="wortast-sep" aria-hidden="true">—</span>')}
+                        .join(', ')
+                    : '<span class="muted">über KI-Erklärung laden</span>';
+                  const showPanel = ui.showSynAiFor === vocab.id;
+                  const isLoading = ui.synAiLoadingFor === vocab.id;
+                  const aiExp = synData.cachedAi?.explanation || '';
+                  return `
+                    <div class="syn-split-row">
+                      <div class="syn-split-left">
+                        <div class="syn-label">Synonyme:</div>
+                        <div class="syn-words-list">${wordsHtml}</div>
+                      </div>
+                      <button type="button" class="syn-wannwas-btn ${showPanel ? 'is-active' : ''}" id="card-wannwas-btn" ${isLoading ? 'disabled' : ''}>
+                        <span class="syn-wannwas-title"><svg class="lg-svg sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg><span>${isLoading ? 'Lädt…' : 'Wann was? (KI-Erklärung)'}</span></span>
+                        <small>Flash-Modell</small>
+                      </button>
                     </div>
-                  </div>`;
+                    ${
+                      showPanel && aiExp
+                        ? `<div class="syn-ai-result">${escapeHtml(aiExp).replace(/\n/g, '<br/>')}</div>`
+                        : ''
+                    }
+                    ${
+                      branch && branch.siblings?.length
+                        ? `<div class="wortast-branch" aria-label="Wortast Synonyme">
+                             <div class="wortast-header">Wortast · „${escapeHtml(branch.rootLabel)}“</div>
+                             <div class="wortast-nodes">
+                               ${branch.siblings
+                                 .map(
+                                   (s) => `<button type="button" class="wortast-node ${s.isCurrent ? 'is-current' : ''}" data-speak-synonym="${escapeHtml(s.word)}" title="Klicken zum Anhören">
+                                     <span class="wortast-word">${escapeHtml(s.word)}</span>
+                                     <span class="wortast-nuance">${escapeHtml(s.nuance)} · ${escapeHtml(s.level)}</span>
+                                   </button>`
+                                 )
+                                 .join('<span class="wortast-sep" aria-hidden="true">—</span>')}
+                             </div>
+                           </div>`
+                        : ''
+                    }
+                  `;
                 })()}
               </div>
 
@@ -2445,11 +2507,35 @@ function renderDailyStage() {
   });
   updateFullscreenTopBar();
 
-  stage.querySelectorAll('.wortast-node[data-speak-synonym]').forEach((btn) => {
+  stage.querySelectorAll('.wortast-node[data-speak-synonym], .syn-word-chip[data-speak-synonym]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       handleSpeak(btn.dataset.speakSynonym);
     });
+  });
+
+  document.getElementById('card-wannwas-btn')?.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (ui.synAiLoadingFor === vocab.id) return;
+    if (ui.showSynAiFor === vocab.id) {
+      ui.showSynAiFor = null;
+      renderDailyStage();
+      return;
+    }
+    const synData = getWordSynonymsList(vocab, getAllVocab());
+    ui.showSynAiFor = vocab.id;
+    if (synData.cachedAi?.explanation) {
+      renderDailyStage();
+      return;
+    }
+    ui.synAiLoadingFor = vocab.id;
+    renderDailyStage();
+    try {
+      await explainSynonymNuancesWithAi(vocab, synData.words, state.settings);
+    } finally {
+      ui.synAiLoadingFor = null;
+      renderDailyStage();
+    }
   });
 
   // Satz-Einsetz-Übung (Cloze) prüfen

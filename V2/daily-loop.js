@@ -9,6 +9,7 @@
 import { FRENCH_ABITUR_SEED_CARDS } from './french-abitur-data.js';
 import { renderCrossMiniBadgeHtml, hydrateCrossTranslations } from './cross-translate.js';
 import { defaultSchedulerService } from './fsrs-scheduler.js';
+import { getWordSynonymsList, explainSynonymNuancesWithAi } from './synonym-branches.js';
 
 export const DAILY_LOOP_STORAGE_KEY = 'oxford5000_daily_loop_v1';
 
@@ -18,6 +19,7 @@ const SVG = {
   podcast: '<svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>',
   book: '<svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v17H6.5A2.5 2.5 0 0 0 4 22z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v17h5.5A2.5 2.5 0 0 1 20 22z"/></svg>',
   swap: '<svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
+  branch: '<svg class="lg-svg sm" viewBox="0 0 24 24"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>',
   check: '<svg class="lg-svg sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>',
   x: '<svg class="lg-svg xs" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
   expand: '<svg class="lg-svg sm" viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
@@ -83,6 +85,8 @@ export function createDailyLoopController({
   let hostEl = null;
   let lastAutoSpokenId = null;
   let moreMenuOpen = false;
+  let synAiOpenForId = null;
+  let synAiLoadingForId = null;
 
   function loadStore() {
     try {
@@ -700,13 +704,38 @@ export function createDailyLoopController({
                         direction === 'target_to_de' ? currentItem.translation : currentItem.word
                       )}</div>
                       ${renderCrossMiniBadgeHtml(currentItem.word, currentItem.language === 'fr' ? 'fr' : 'en')}
-                      ${
-                        currentItem.synonyms?.length
-                          ? `<div class="clean-word-syns" style="margin-top:0.35rem;">Synonyme: ${escapeHtml(
-                              currentItem.synonyms.join(', ')
-                            )}</div>`
-                          : ''
-                      }
+                      ${(() => {
+                        const allPool = [...(getAllVocab?.() || []), ...(getFrenchVocab?.() || [])];
+                        const synData = getWordSynonymsList(currentItem, allPool);
+                        const wordsHtml = synData.words.length
+                          ? synData.words
+                              .map(
+                                (sw) =>
+                                  `<button type="button" class="syn-word-chip" data-speak-synonym="${escapeHtml(sw)}" title="Anhören">${escapeHtml(sw)}</button>`
+                              )
+                              .join(', ')
+                          : '<span class="muted">über KI-Erklärung laden</span>';
+                        const showPanel = synAiOpenForId === currentItem.id;
+                        const aiExp = synData.cachedAi?.explanation || '';
+                        const isLoading = synAiLoadingForId === currentItem.id;
+                        return `
+                          <div class="syn-split-row">
+                            <div class="syn-split-left">
+                              <div class="syn-label">Synonyme:</div>
+                              <div class="syn-words-list">${wordsHtml}</div>
+                            </div>
+                            <button type="button" class="syn-wannwas-btn ${showPanel ? 'is-active' : ''}" id="dl-wannwas-btn" ${isLoading ? 'disabled' : ''}>
+                              <span class="syn-wannwas-title">${SVG.branch}<span>${isLoading ? 'Lädt…' : 'Wann was? (KI-Erklärung)'}</span></span>
+                              <small>Flash-Modell</small>
+                            </button>
+                          </div>
+                          ${
+                            showPanel && aiExp
+                              ? `<div class="syn-ai-result">${escapeHtml(aiExp).replace(/\n/g, '<br/>')}</div>`
+                              : ''
+                          }
+                        `;
+                      })()}
                     </div>
                     <div class="dl-answer-col-extra">
                       ${
@@ -946,6 +975,35 @@ export function createDailyLoopController({
       revealAnswer = true;
       if (currentItem && store.autoSpeak) speakItem(currentItem, { rate: 0.95 });
       render(container);
+    });
+    container.querySelectorAll('.syn-word-chip[data-speak-synonym]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (currentItem) speakItem(currentItem, { text: btn.dataset.speakSynonym, rate: 0.95 });
+      });
+    });
+    container.querySelector('#dl-wannwas-btn')?.addEventListener('click', async () => {
+      if (!currentItem || synAiLoadingForId === currentItem.id) return;
+      if (synAiOpenForId === currentItem.id) {
+        synAiOpenForId = null;
+        render(container);
+        return;
+      }
+      const allPool = [...(getAllVocab?.() || []), ...(getFrenchVocab?.() || [])];
+      const synData = getWordSynonymsList(currentItem, allPool);
+      synAiOpenForId = currentItem.id;
+      if (synData.cachedAi?.explanation) {
+        render(container);
+        return;
+      }
+      synAiLoadingForId = currentItem.id;
+      render(container);
+      try {
+        await explainSynonymNuancesWithAi(currentItem, synData.words, getSettings?.() || {});
+      } finally {
+        synAiLoadingForId = null;
+        render(container);
+      }
     });
     container.querySelector('#dl-rate-again')?.addEventListener('click', () => answerCurrentCard('again'));
     container.querySelector('#dl-rate-hard')?.addEventListener('click', () => answerCurrentCard('hard'));

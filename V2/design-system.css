@@ -1720,6 +1720,111 @@
     user-select: none;
   }
 
+  /* ---- Kompakte Synonyme + „Wann was? (KI-Erklärung)“-Zeile ------------- */
+  .syn-split-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 8px;
+    padding: 8px 0 4px;
+    border-top: 1px solid var(--border-hairline);
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .syn-split-left {
+    min-width: 0;
+    flex: 1;
+    text-align: left;
+  }
+
+  .syn-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-secondary);
+    margin-bottom: 2px;
+  }
+
+  .syn-words-list {
+    font-size: 13px;
+    line-height: 1.35;
+    color: var(--text-primary);
+    word-break: break-word;
+  }
+
+  .syn-word-chip {
+    appearance: none;
+    background: transparent;
+    border: none;
+    padding: 0;
+    margin: 0;
+    font: inherit;
+    color: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: var(--border-hairline);
+    text-underline-offset: 2px;
+  }
+
+  .syn-word-chip:hover {
+    color: var(--accent-primary);
+    text-decoration-color: var(--accent-primary);
+  }
+
+  .syn-wannwas-btn {
+    appearance: none;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 7px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    cursor: pointer;
+    max-width: 52%;
+  }
+
+  .syn-wannwas-btn.is-active {
+    border-color: var(--accent-primary);
+    background: var(--accent-soft);
+  }
+
+  .syn-wannwas-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .syn-wannwas-btn small {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--text-muted);
+    background: var(--bg-subtle);
+    padding: 1px 6px;
+    border-radius: 999px;
+  }
+
+  .syn-ai-result {
+    margin-top: 6px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: var(--text-primary);
+    text-align: left;
+  }
+
   /* ---- KI-Chat Markdown & Streaming Formatierung -------------------------- */
   .ux-md-body {
     display: flex;
@@ -2775,15 +2880,16 @@
     flex: 0 0 auto;
     height: auto;
     max-height: none;
-    min-height: 220px;
+    min-height: 200px;
     overflow: visible;
-    padding: 14px 16px;
+    padding: calc(14px * var(--fs-scale, 1)) calc(16px * var(--fs-scale, 1));
     border-radius: 20px;
     margin: 0;
     display: flex;
     flex-direction: column;
     justify-content: flex-start;
-    gap: 10px;
+    gap: calc(10px * var(--fs-scale, 1));
+    font-size: calc(15px * var(--fs-scale, 1));
   }
 
   body.learning-fullscreen #daily-stage .flip-card:not(.flipped) .flip-back,
@@ -2800,7 +2906,20 @@
 
   body.learning-fullscreen #daily-stage .word-hero,
   body.learning-fullscreen #triage-stage .word-hero {
-    margin: 18px 0;
+    margin: calc(16px * var(--fs-scale, 1)) 0;
+  }
+
+  body.learning-fullscreen .word-display,
+  body.learning-fullscreen .dl-prompt-word,
+  body.learning-fullscreen .back-word {
+    font-size: calc(clamp(1.7rem, 5.5vw, 2.5rem) * var(--fs-scale, 1));
+    line-height: 1.12;
+  }
+
+  body.learning-fullscreen .back-translation,
+  body.learning-fullscreen .dl-answer-main {
+    font-size: calc(17px * var(--fs-scale, 1));
+    line-height: 1.28;
   }
 
   body.learning-fullscreen #daily-stage .back-scroll-safe,
@@ -2813,7 +2932,7 @@
   body.learning-fullscreen #loop-stage .dl-answer-col-extra {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: calc(9px * var(--fs-scale, 1));
     overflow: visible;
     min-height: 0;
     margin: 0;
@@ -2823,19 +2942,35 @@
   body.learning-fullscreen .example-box,
   body.learning-fullscreen .mnemonic-box,
   body.learning-fullscreen #loop-stage .dl-answer-box {
-    padding: 10px 12px;
+    padding: calc(9px * var(--fs-scale, 1)) calc(11px * var(--fs-scale, 1));
     margin: 0;
     border-radius: 14px;
     overflow: visible;
   }
 
+  body.learning-fullscreen .example-text,
+  body.learning-fullscreen .mnemonic-text,
+  body.learning-fullscreen .dl-answer-example,
+  body.learning-fullscreen .dl-answer-mnemonic,
+  body.learning-fullscreen .syn-words-list,
+  body.learning-fullscreen .syn-ai-result {
+    font-size: calc(13.5px * var(--fs-scale, 1));
+    line-height: 1.35;
+  }
+
+  body.learning-fullscreen .syn-split-row {
+    margin-top: calc(6px * var(--fs-scale, 1));
+    padding: calc(7px * var(--fs-scale, 1)) 0 calc(4px * var(--fs-scale, 1));
+    gap: calc(8px * var(--fs-scale, 1));
+  }
+
   body.learning-fullscreen .dl-tts-bar {
-    margin: 2px 0 0;
+    margin: calc(2px * var(--fs-scale, 1)) 0 0;
   }
 
   body.learning-fullscreen .wortast-branch {
-    margin-top: 2px;
-    padding-top: 8px;
+    margin-top: calc(2px * var(--fs-scale, 1));
+    padding-top: calc(6px * var(--fs-scale, 1));
   }
 
   body.learning-fullscreen #triage-stage .triage-stack {
@@ -2853,7 +2988,7 @@
   body.learning-fullscreen .dl-rate-row,
   body.learning-fullscreen #triage-stage .triage-buttons {
     flex-shrink: 0;
-    margin-top: 10px;
+    margin-top: calc(10px * var(--fs-scale, 1));
     margin-bottom: 0;
     display: grid;
     grid-template-columns: 1fr 1fr;

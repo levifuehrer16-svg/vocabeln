@@ -175,13 +175,55 @@ for (const branch of CURATED_BRANCHES) {
   }
 }
 
-function normalizeGermanCore(translation) {
-  const first = String(translation || '')
-    .split(/[,;/()]/)[0]
-    .trim()
-    .toLowerCase();
-  if (first.length < 4) return '';
-  return first.replace(/^(sich|etwas|jemanden|jemandem)\s+/i, '').trim();
+import {
+  geminiGenerateContent,
+  normalizeApiKey,
+  GEMINI_FAST_TEXT_MODELS,
+} from './gemini-client.js';
+
+const SYN_AI_CACHE_KEY = 'vocabeln_synonym_ai_v1';
+
+function readSynAiCache() {
+  if (typeof localStorage === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(SYN_AI_CACHE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeSynAiCacheEntry(wordKey, entry) {
+  if (typeof localStorage === 'undefined' || !wordKey) return;
+  try {
+    const cache = readSynAiCache();
+    cache[wordKey] = entry;
+    localStorage.setItem(SYN_AI_CACHE_KEY, JSON.stringify(cache));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function getCachedSynonymAi(vocab) {
+  if (!vocab?.word) return null;
+  const lang = vocab.language === 'fr' ? 'fr' : 'en';
+  const key = `${lang}:${String(vocab.word).trim().toLowerCase()}`;
+  const hit = readSynAiCache()[key];
+  return hit && typeof hit === 'object' ? hit : null;
+}
+
+function extractGermanTokens(translation) {
+  return String(translation || '')
+    .split(/[,;/()]/)
+    .map((s) =>
+      s
+        .trim()
+        .toLowerCase()
+        .replace(/^(sich|etwas|jemanden|jemandem|jdn|jdm|etw|zu)\s+/i, '')
+        .trim()
+    )
+    .filter((s) => s.length >= 4);
 }
 
 function registerHintFromLevel(level) {
@@ -215,38 +257,210 @@ export function getSynonymBranch(vocab, allVocab = []) {
     };
   }
 
-  const core = normalizeGermanCore(vocab.translation);
-  if (!core || !Array.isArray(allVocab) || allVocab.length === 0) return null;
+  const tokens = extractGermanTokens(vocab.translation);
+  if (tokens.length > 0 && Array.isArray(allVocab) && allVocab.length > 0) {
+    const tokenSet = new Set(tokens);
+    const matches = [];
+    const seen = new Set([wordLower]);
+    for (const cand of allVocab) {
+      if (!cand || !cand.word) continue;
+      const candLang = cand.language === 'fr' ? 'fr' : 'en';
+      if (candLang !== lang) continue;
+      const candWordLower = String(cand.word).trim().toLowerCase();
+      if (seen.has(candWordLower)) continue;
+      const candTokens = extractGermanTokens(cand.translation);
+      if (candTokens.some((t) => tokenSet.has(t))) {
+        seen.add(candWordLower);
+        matches.push(cand);
+        if (matches.length >= 3) break;
+      }
+    }
 
-  const matches = [];
-  const seen = new Set([wordLower]);
-  for (const cand of allVocab) {
-    if (!cand || !cand.word) continue;
-    const candLang = cand.language === 'fr' ? 'fr' : 'en';
-    if (candLang !== lang) continue;
-    const candWordLower = String(cand.word).trim().toLowerCase();
-    if (seen.has(candWordLower)) continue;
-    if (normalizeGermanCore(cand.translation) === core) {
-      seen.add(candWordLower);
-      matches.push(cand);
-      if (matches.length >= 3) break;
+    if (matches.length > 0) {
+      const combined = [vocab, ...matches].sort((a, b) => {
+        const order = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 };
+        return (order[a.level] || 3) - (order[b.level] || 3);
+      });
+
+      return {
+        rootLabel: tokens[0],
+        siblings: combined.map((w) => ({
+          word: w.word,
+          nuance: registerHintFromLevel(w.level),
+          level: w.level || 'B1',
+          isCurrent: String(w.word).trim().toLowerCase() === wordLower,
+        })),
+      };
     }
   }
 
-  if (matches.length === 0) return null;
+  // Fallback: explizite Synonyme auf dem Vokabel-Objekt (z. B. Französisch-Deck)
+  const rawSyns = Array.isArray(vocab.synonyms)
+    ? vocab.synonyms
+    : Array.isArray(vocab.french_synonyms)
+      ? vocab.french_synonyms
+      : [];
+  const cleanSyns = rawSyns.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 4);
+  if (cleanSyns.length > 0) {
+    return {
+      rootLabel: tokens[0] || vocab.word,
+      siblings: [
+        { word: vocab.word, nuance: registerHintFromLevel(vocab.level), level: vocab.level || 'B1', isCurrent: true },
+        ...cleanSyns.map((sw) => ({ word: sw, nuance: 'Synonym', level: vocab.level || 'B1', isCurrent: false })),
+      ],
+    };
+  }
 
-  const combined = [vocab, ...matches].sort((a, b) => {
-    const order = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 };
-    return (order[a.level] || 3) - (order[b.level] || 3);
-  });
+  return null;
+}
+
+export function getWordSynonymsList(vocab, allVocab = []) {
+  const branch = getSynonymBranch(vocab, allVocab);
+  const cachedAi = getCachedSynonymAi(vocab);
+  const rawSyns = Array.isArray(vocab?.synonyms)
+    ? vocab.synonyms
+    : Array.isArray(vocab?.french_synonyms)
+      ? vocab.french_synonyms
+      : [];
+
+  const wordLower = String(vocab?.word || '').trim().toLowerCase();
+  const seen = new Set(wordLower ? [wordLower] : []);
+  const words = [];
+
+  for (const s of rawSyns) {
+    const clean = String(s || '').trim();
+    if (clean && !seen.has(clean.toLowerCase())) {
+      seen.add(clean.toLowerCase());
+      words.push(clean);
+    }
+  }
+  if (branch?.siblings?.length) {
+    for (const sib of branch.siblings) {
+      const clean = String(sib.word || '').trim();
+      if (clean && !seen.has(clean.toLowerCase())) {
+        seen.add(clean.toLowerCase());
+        words.push(clean);
+      }
+    }
+  }
+  if (Array.isArray(cachedAi?.synonyms)) {
+    for (const s of cachedAi.synonyms) {
+      const clean = String(s || '').trim();
+      if (clean && !seen.has(clean.toLowerCase())) {
+        seen.add(clean.toLowerCase());
+        words.push(clean);
+      }
+    }
+  }
 
   return {
-    rootLabel: core,
-    siblings: combined.map((w) => ({
-      word: w.word,
-      nuance: registerHintFromLevel(w.level),
-      level: w.level || 'B1',
-      isCurrent: String(w.word).trim().toLowerCase() === wordLower,
-    })),
+    words: words.slice(0, 5),
+    branch,
+    cachedAi,
   };
+}
+
+export async function explainSynonymNuancesWithAi(vocab, existingWords = [], settings = {}) {
+  if (!vocab?.word) return { synonyms: [], explanation: 'Keine Vokabel aktiv.', source: 'local' };
+  const lang = vocab.language === 'fr' ? 'fr' : 'en';
+  const cacheKey = `${lang}:${String(vocab.word).trim().toLowerCase()}`;
+  const cached = getCachedSynonymAi(vocab);
+  if (cached?.explanation) {
+    return { ...cached, source: 'cache' };
+  }
+
+  const langLabel = lang === 'fr' ? 'Französisch' : 'Englisch';
+  const knownSyns = (existingWords || []).filter(Boolean).slice(0, 5);
+  const prompt = [
+    `Sprache: ${langLabel}. Zielwort: "${vocab.word}" (Bedeutung: "${vocab.translation || ''}", Niveau: ${vocab.level || 'B2'}).`,
+    knownSyns.length
+      ? `Vorhandene Synonyme: ${knownSyns.join(', ')}.`
+      : `Nenne zuerst 3–4 passende ${langLabel}-Synonyme zu "${vocab.word}".`,
+    'Antworte EXAKT in diesem knappen Format auf Deutsch:',
+    'SYNONYMS: wort1, wort2, wort3',
+    '- <zielwort>: <wann genau benutzt? (max 10 Wörter)>',
+    '- <synonym1>: <Unterschied/Kontext (max 10 Wörter)>',
+    '- <synonym2>: <Unterschied/Kontext (max 10 Wörter)>',
+  ].join('\n');
+
+  const geminiKey = normalizeApiKey(settings?.geminiApiKey);
+  let rawText = '';
+  let sourceLabel = 'Lokal';
+
+  if (geminiKey) {
+    try {
+      const res = await geminiGenerateContent({
+        apiKey: geminiKey,
+        model: GEMINI_FAST_TEXT_MODELS[0],
+        fallbackModels: GEMINI_FAST_TEXT_MODELS.slice(1),
+        body: { contents: [{ role: 'user', parts: [{ text: prompt }] }] },
+        timeoutMs: 14000,
+      });
+      if (res.ok && res.text) {
+        rawText = res.text.trim();
+        sourceLabel = 'Flash-Modell';
+      }
+    } catch {
+      // fall through to OpenAI / local
+    }
+  }
+
+  if (!rawText && settings?.openaiApiKey?.trim()) {
+    try {
+      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${settings.openaiApiKey.trim()}`,
+        },
+        body: JSON.stringify({
+          model: 'gpt-4o-mini',
+          temperature: 0.3,
+          max_tokens: 180,
+          messages: [{ role: 'user', content: prompt }],
+        }),
+      });
+      if (res.ok) {
+        const j = await res.json();
+        rawText = j?.choices?.[0]?.message?.content?.trim() || '';
+        if (rawText) sourceLabel = 'GPT-4o-mini';
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  let parsedSyns = [...knownSyns];
+  let explanation = '';
+
+  if (rawText) {
+    const lines = rawText.split('\n').map((l) => l.trim()).filter(Boolean);
+    const synLine = lines.find((l) => /^SYNONYMS\s*:/i.test(l));
+    if (synLine) {
+      const extracted = synLine
+        .replace(/^SYNONYMS\s*:/i, '')
+        .split(/[,;]/)
+        .map((s) => s.trim())
+        .filter((s) => s && s.toLowerCase() !== String(vocab.word).trim().toLowerCase());
+      if (extracted.length > 0) {
+        parsedSyns = Array.from(new Set([...knownSyns, ...extracted])).slice(0, 5);
+      }
+    }
+    explanation = lines
+      .filter((l) => !/^SYNONYMS\s*:/i.test(l))
+      .slice(0, 4)
+      .join('\n');
+  }
+
+  if (!explanation) {
+    explanation = knownSyns.length
+      ? `${vocab.word} (${registerHintFromLevel(vocab.level)}): „${vocab.translation || ''}“ · Verwandt: ${knownSyns.join(', ')}. (Für KI-Nuancen API-Key in Einstellungen hinterlegen.)`
+      : `Für „${vocab.word}“ (${vocab.translation || ''}) liegt noch kein KI-Vergleich vor. Hinterlege einen Gemini-Key für automatische Synonyme & Nuancen.`;
+  }
+
+  const entry = { synonyms: parsedSyns, explanation, source: sourceLabel, updatedAt: Date.now() };
+  if (rawText) {
+    writeSynAiCacheEntry(cacheKey, entry);
+  }
+  return entry;
 }
