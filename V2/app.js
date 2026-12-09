@@ -248,6 +248,7 @@ let ui = {
   managerVisibleCount: 40,
   managerFrVisibleCount: 40,
   expandedWordId: null,
+  cardMoreMenuOpen: false,
   cardShownForId: null,
   cardShownAtMs: 0,
 };
@@ -1102,6 +1103,7 @@ function rateDailyCard(wordId, rating, sourceMode = null) {
     fsrsOptimizerController.notifyReviewRecorded();
   }
   ui.isFlipped = false;
+  ui.cardMoreMenuOpen = false;
   ui.showContextHint = false;
   ui.listeningRevealed = false;
   ui.showPromptDetails = false;
@@ -1509,6 +1511,46 @@ function syncAppearanceSettingsUi() {
 }
 
 // ============================================================================
+// VOLLBILD-LERNBOX HILFSFUNKTIONEN (Fortschritt & SVGs für alle 3 Lern-Modi)
+// ============================================================================
+
+const CARD_EXPAND_SVG = '<svg class="lg-svg sm" viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+const CARD_DOTS_SVG = '<svg class="lg-svg sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg>';
+
+function updateFullscreenTopBar() {
+  const counterEl = document.getElementById('fs-progress-counter');
+  const fillEl = document.getElementById('fs-progress-fill');
+  if (!counterEl || !fillEl) return;
+
+  let done = 0;
+  let total = 0;
+  if (ui.activeTab === 'loop') {
+    if (typeof dailyLoopController !== 'undefined' && typeof dailyLoopController.getProgressSummary === 'function') {
+      const sum = dailyLoopController.getProgressSummary();
+      done = sum.done || 0;
+      total = sum.total || 0;
+    }
+  } else if (ui.activeTab === 'triage') {
+    const queue = getTriageQueue();
+    const lvlSet = new Set(ui.triageLevels);
+    const pool = getAllVocab().filter((w) => lvlSet.has(w.level));
+    total = pool.length;
+    done = Math.max(0, total - queue.length);
+  } else {
+    done = state.dailyDeck?.completedIds?.length || 0;
+    total = state.dailyDeck?.totalInitial || 0;
+  }
+
+  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  counterEl.textContent = `${done} / ${total}`;
+  fillEl.style.width = `${pct}%`;
+}
+
+if (typeof window !== 'undefined') {
+  window.__updateFullscreenTopBar = updateFullscreenTopBar;
+}
+
+// ============================================================================
 // RENDERING: HEADER & STATS
 // ============================================================================
 
@@ -1618,6 +1660,7 @@ function renderHeaderStats() {
   }
 
   renderRouterStrip();
+  updateFullscreenTopBar();
 }
 
 // ============================================================================
@@ -1822,6 +1865,7 @@ function renderDailyMissionBar() {
 }
 
 function renderDailyStage() {
+  updateFullscreenTopBar();
   const deck = state.dailyDeck;
   const stage = document.getElementById('daily-stage');
   const progressBox = document.getElementById('round-progress');
@@ -2085,15 +2129,20 @@ function renderDailyStage() {
                   : ''
               }
             </div>
-            <span class="muted">${
-              isCloze
-                ? 'Satz-Einsetz-Übung'
-                : isReverse
-                  ? 'DE → EN'
-                  : isListeningHidden
-                    ? 'Hör-Modus'
-                    : 'Abfrage'
-            }</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="muted">${
+                isCloze
+                  ? 'Satz-Einsetz-Übung'
+                  : isReverse
+                    ? 'DE → EN'
+                    : isListeningHidden
+                      ? 'Hör-Modus'
+                      : 'Abfrage'
+              }</span>
+              <button type="button" class="icon-btn card-fs-toggle-btn" id="daily-card-front-fs-btn" title="Vollbild-Lernbox" aria-label="Vollbild umschalten">
+                ${CARD_EXPAND_SVG}
+              </button>
+            </div>
           </div>
 
           <div class="word-hero">
@@ -2182,9 +2231,9 @@ function renderDailyStage() {
           </div>
         </div>
 
-        <!-- RÜCKSEITE: Übersetzung, Wortart, Beispielsatz, Eselsbrücke, Merkbild, KI-Inspektor & Verlauf -->
+        <!-- RÜCKSEITE: Fokussierte Lern-Inhalte + Dreipunkt-Menü für Zusatzoptionen -->
         <div class="flip-face flip-back" id="card-back">
-          <div>
+          <div class="back-scroll-safe">
             <div class="back-header">
               <div>
                 <div class="back-word-row">
@@ -2197,25 +2246,108 @@ function renderDailyStage() {
                 ${renderCrossMiniBadgeHtml(vocab.word, vocab.language === 'fr' ? 'fr' : 'en')}
               </div>
               <div class="btn-row">
-                <button
-                  type="button"
-                  class="btn btn-sm ${isActiveScope ? 'btn-emerald-soft' : 'btn-secondary'}"
-                  id="toggle-active-scope-btn"
-                  title="Zwischen Aktiv-Wortschatz (aktiv anwenden/einsetzen) und Passiv-Wortschatz umschalten"
-                >
-                  ${isActiveScope ? 'Aktiv-Wort' : 'Passiv → Aktiv'}
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="card-edit-word-btn" title="Alle Felder dieser Vokabel manuell oder mit KI bearbeiten">
-                  Bearbeiten
-                </button>
                 <span class="badge-level ${escapeHtml(vocab.level)}">${escapeHtml(vocab.level)}</span>
                 <span class="badge-pos">${escapeHtml(vocab.pos)}</span>
                 <button type="button" class="icon-btn" id="flip-back-btn" title="Umdrehen">↩</button>
+                <button type="button" class="icon-btn card-fs-toggle-btn" id="daily-card-back-fs-btn" title="Vollbild-Lernbox" aria-label="Vollbild umschalten">
+                  ${CARD_EXPAND_SVG}
+                </button>
+                <button
+                  type="button"
+                  class="icon-btn card-more-menu-btn ${ui.cardMoreMenuOpen ? 'is-active' : ''}"
+                  id="card-more-menu-btn"
+                  aria-label="Weitere Karten-Optionen"
+                  aria-expanded="${ui.cardMoreMenuOpen || isEditingMnem || ui.showPromptDetails ? 'true' : 'false'}"
+                  title="Weitere Optionen (Bearbeiten, Merkbild, Verlauf)"
+                >
+                  ${CARD_DOTS_SVG}
+                </button>
               </div>
             </div>
 
             ${micBannerHtml}
 
+            <div class="back-essential-grid">
+              <div class="back-col-primary">
+                <div class="example-box">
+                  <div>
+                    <p class="box-label">Beispielsatz</p>
+                    <p class="example-text">„${highlightTargetWord(vocab.example, vocab.word)}“</p>
+                  </div>
+                  <button type="button" class="icon-btn" id="example-speak-btn" title="Beispielsatz vorlesen" aria-label="Beispielsatz vorlesen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></button>
+                </div>
+
+                ${(() => {
+                  const branch = getSynonymBranch(vocab, getAllVocab());
+                  if (!branch || !branch.siblings?.length) return '';
+                  return `<div class="wortast-branch" aria-label="Wortast Synonyme">
+                    <div class="wortast-header">Wortast · „${escapeHtml(branch.rootLabel)}“</div>
+                    <div class="wortast-nodes">
+                      ${branch.siblings
+                        .map(
+                          (s) => `<button type="button" class="wortast-node ${s.isCurrent ? 'is-current' : ''}" data-speak-synonym="${escapeHtml(s.word)}" title="Klicken zum Anhören">
+                            <span class="wortast-word">${escapeHtml(s.word)}</span>
+                            <span class="wortast-nuance">${escapeHtml(s.nuance)} · ${escapeHtml(s.level)}</span>
+                          </button>`
+                        )
+                        .join('<span class="wortast-sep" aria-hidden="true">—</span>')}
+                    </div>
+                  </div>`;
+                })()}
+              </div>
+
+              <div class="back-col-secondary">
+                <div class="mnemonic-box">
+                  <div class="mnemonic-top">
+                    <span class="box-label" style="margin:0;">Eselsbrücke (Merkhilfe)</span>
+                  </div>
+                  <p class="mnemonic-text">${escapeHtml(activeMnemonicText)}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Dreipunkt-Überlaufmenü: Sekundäre Werkzeuge & Details -->
+          <div class="card-more-popover ${
+            ui.cardMoreMenuOpen || isEditingMnem || ui.showPromptDetails ? '' : 'hidden'
+          }" id="card-more-menu-popover" role="dialog" aria-label="Weitere Karten-Optionen">
+            <div class="card-more-popover-head">
+              <strong>Optionen &amp; Details</strong>
+              <button type="button" class="icon-btn" id="card-more-menu-close" aria-label="Menü schließen">✕</button>
+            </div>
+            <div class="btn-row" style="flex-wrap:wrap;gap:6px;">
+              <button
+                type="button"
+                class="btn btn-sm ${isActiveScope ? 'btn-emerald-soft' : 'btn-secondary'}"
+                id="toggle-active-scope-btn"
+                title="Zwischen Aktiv-Wortschatz (aktiv anwenden/einsetzen) und Passiv-Wortschatz umschalten"
+              >
+                ${isActiveScope ? 'Aktiv-Wort' : 'Passiv → Aktiv'}
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="card-edit-word-btn" title="Alle Felder dieser Vokabel manuell oder mit KI bearbeiten">
+                Bearbeiten
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="edit-mnemonic-btn">Eigene Eselsbrücke</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="live-mnemonic-btn">KI-Eselsbrücke</button>
+            </div>
+            ${
+              isEditingMnem
+                ? `<div class="mnemonic-editor">
+                     <textarea id="personal-mnemonic-input" rows="2" placeholder="Deine eigene Merkhilfe für ${escapeHtml(
+                       vocab.word
+                     )}...">${escapeHtml(personalMnem || vocab.mnemonic || '')}</textarea>
+                     <div class="btn-row end" style="margin-top:0.4rem;">
+                       ${
+                         personalMnem
+                           ? '<button type="button" class="btn btn-secondary btn-sm" id="reset-mnemonic-btn">Standard</button>'
+                           : ''
+                       }
+                       <button type="button" class="btn btn-secondary btn-sm" id="cancel-mnemonic-btn">Abbrechen</button>
+                       <button type="button" class="btn btn-dark btn-sm" id="save-mnemonic-btn">Speichern</button>
+                     </div>
+                   </div>`
+                : ''
+            }
             <div class="review-log-strip">
               <span><strong>Verlauf (${reviewLog.length}×):</strong> ${escapeHtml(recentLogText)}</span>
               <span>${
@@ -2223,63 +2355,8 @@ function renderDailyStage() {
                   ? `Nächste FSRS-6 Abfrage: <strong>${escapeHtml(formatGermanDate(prevProg.nextDueAt))}</strong>`
                   : 'Neu im Spaced Repetition'
               }</span>
+              <span class="mini-provider-badge">${escapeHtml(activeMnemonicBadge)}</span>
             </div>
-
-            <div class="example-box">
-              <div>
-                <p class="box-label">Beispielsatz</p>
-                <p class="example-text">„${highlightTargetWord(vocab.example, vocab.word)}“</p>
-              </div>
-              <button type="button" class="icon-btn" id="example-speak-btn" title="Beispielsatz vorlesen" aria-label="Beispielsatz vorlesen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></button>
-            </div>
-
-            ${(() => {
-              const branch = getSynonymBranch(vocab, getAllVocab());
-              if (!branch || !branch.siblings?.length) return '';
-              return `<div class="wortast-branch" aria-label="Wortast Synonyme">
-                <div class="wortast-header">Wortast · „${escapeHtml(branch.rootLabel)}“</div>
-                <div class="wortast-nodes">
-                  ${branch.siblings
-                    .map(
-                      (s) => `<button type="button" class="wortast-node ${s.isCurrent ? 'is-current' : ''}" data-speak-synonym="${escapeHtml(s.word)}" title="Klicken zum Anhören">
-                        <span class="wortast-word">${escapeHtml(s.word)}</span>
-                        <span class="wortast-nuance">${escapeHtml(s.nuance)} · ${escapeHtml(s.level)}</span>
-                      </button>`
-                    )
-                    .join('<span class="wortast-sep" aria-hidden="true">—</span>')}
-                </div>
-              </div>`;
-            })()}
-
-            <div class="mnemonic-box">
-              <div class="mnemonic-top">
-                <span class="box-label" style="margin:0;">Eselsbrücke (Merkhilfe)</span>
-                <div class="btn-row">
-                  <span class="mini-provider-badge">${escapeHtml(activeMnemonicBadge)}</span>
-                  <button type="button" class="link-btn" id="edit-mnemonic-btn">Eigene</button>
-                  <button type="button" class="link-btn" id="live-mnemonic-btn">KI-Variante</button>
-                </div>
-              </div>
-              ${
-                isEditingMnem
-                  ? `<div class="mnemonic-editor">
-                       <textarea id="personal-mnemonic-input" rows="2" placeholder="Deine eigene Merkhilfe für ${escapeHtml(
-                         vocab.word
-                       )}...">${escapeHtml(personalMnem || vocab.mnemonic || '')}</textarea>
-                       <div class="btn-row end" style="margin-top:0.4rem;">
-                         ${
-                           personalMnem
-                             ? '<button type="button" class="btn btn-secondary btn-sm" id="reset-mnemonic-btn">Standard</button>'
-                             : ''
-                         }
-                         <button type="button" class="btn btn-secondary btn-sm" id="cancel-mnemonic-btn">Abbrechen</button>
-                         <button type="button" class="btn btn-dark btn-sm" id="save-mnemonic-btn">Speichern</button>
-                       </div>
-                     </div>`
-                  : `<p class="mnemonic-text">${escapeHtml(activeMnemonicText)}</p>`
-              }
-            </div>
-
             <div class="visual-section">${visualBlockHtml}</div>
           </div>
         </div>
@@ -2323,6 +2400,7 @@ function renderDailyStage() {
   // Event Bindings
   const flipCardAction = () => {
     ui.isFlipped = !ui.isFlipped;
+    if (!ui.isFlipped) ui.cardMoreMenuOpen = false;
     renderDailyStage();
     if (ui.isFlipped && state.settings.autoLoadImage && !state.imageCache[vocab.id]) {
       handleLoadVisual(vocab, false);
@@ -2334,6 +2412,27 @@ function renderDailyStage() {
     flipCardAction();
   });
   document.getElementById('flip-back-btn')?.addEventListener('click', flipCardAction);
+  document.getElementById('daily-card-front-fs-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    window.__toggleLearningFullscreen?.();
+  });
+  document.getElementById('daily-card-back-fs-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    window.__toggleLearningFullscreen?.();
+  });
+  document.getElementById('card-more-menu-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    ui.cardMoreMenuOpen = !ui.cardMoreMenuOpen;
+    renderDailyStage();
+  });
+  document.getElementById('card-more-menu-close')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    ui.cardMoreMenuOpen = false;
+    ui.editingMnemonicFor = null;
+    ui.showPromptDetails = false;
+    renderDailyStage();
+  });
+  updateFullscreenTopBar();
 
   stage.querySelectorAll('.wortast-node[data-speak-synonym]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
@@ -2849,6 +2948,7 @@ function renderTriage() {
   const next = queue[1];
 
   if (!current) {
+    updateFullscreenTopBar();
     stage.innerHTML = `
       <div class="card state-card">
         <h2>Alles aussortiert</h2>
@@ -2877,9 +2977,14 @@ function renderTriage() {
             <span class="badge-level ${escapeHtml(current.level)}">${escapeHtml(current.level)}</span>
             <span class="badge-pos">${escapeHtml(current.pos)}</span>
           </div>
-          <button type="button" class="icon-btn" id="triage-speak-btn" aria-label="Vorlesen">
-            <svg class="lg-svg sm" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
-          </button>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" class="icon-btn" id="triage-speak-btn" aria-label="Vorlesen">
+              <svg class="lg-svg sm" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </button>
+            <button type="button" class="icon-btn card-fs-toggle-btn" id="triage-card-fs-btn" title="Vollbild-Lernbox" aria-label="Vollbild umschalten">
+              ${CARD_EXPAND_SVG}
+            </button>
+          </div>
         </div>
 
         <div class="word-hero" style="margin:1.2rem 0;">
@@ -2923,6 +3028,14 @@ function renderTriage() {
     </div>
   `;
 
+  updateFullscreenTopBar();
+
+  document
+    .getElementById('triage-card-fs-btn')
+    ?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      window.__toggleLearningFullscreen?.();
+    });
   document
     .getElementById('triage-speak-btn')
     ?.addEventListener('click', () => handleSpeak(current.word));
@@ -4774,6 +4887,9 @@ function switchToTab(target) {
   }
   ui.activeTab = nextView;
   ui.dailyEngineMode = nextMode;
+  if (!(['loop', 'triage'].includes(nextView) || (nextView === 'daily' && nextMode === 'classic'))) {
+    window.__toggleLearningFullscreen?.(false);
+  }
   stopAllAudio();
   renderAll();
 }
@@ -5951,34 +6067,37 @@ function wireStaticEvents() {
     showToast('Design-Farben auf Standard zurückgesetzt');
   });
 
-  // Fokus-Vollbildmodus nur für den Lernblock (kein Browser-Fullscreen + Swipe-Down zum Beenden)
+  // Fokus-Vollbildmodus nur für die Lernbox (kein Browser-Fullscreen + Swipe-Down zum Beenden)
   const toggleLearningFullscreen = (force = null) => {
     const next = force === null ? !document.body.classList.contains('learning-fullscreen') : Boolean(force);
     document.body.classList.toggle('learning-fullscreen', next);
+    document.documentElement.classList.toggle('learning-fullscreen-lock', next);
+    if (next) updateFullscreenTopBar();
   };
   if (typeof window !== 'undefined') {
     window.__toggleLearningFullscreen = toggleLearningFullscreen;
   }
   document.getElementById('daily-fullscreen-btn')?.addEventListener('click', () => toggleLearningFullscreen(true));
   document.getElementById('exit-learning-fullscreen-btn')?.addEventListener('click', () => toggleLearningFullscreen(false));
+  document.getElementById('fs-close-btn')?.addEventListener('click', () => toggleLearningFullscreen(false));
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && document.body.classList.contains('learning-fullscreen')) {
       toggleLearningFullscreen(false);
     }
   });
 
-  // Wischgeste nach unten (> 60px) beendet Fokus-Vollbild (kollidiert nicht mit 4-Wege-Swipe auf umgedrehter Karte)
+  // Wischgeste nach unten auf Griff-Balken (> 50px) oder ungedrehter Karte (> 60px) beendet Fokus-Vollbild
   let fsDownPtr = null;
   document.addEventListener(
     'pointerdown',
     (e) => {
       if (!document.body.classList.contains('learning-fullscreen')) return;
       if (typeof e.button === 'number' && e.button > 0) return;
-      if (e.target.closest('button, input, textarea, select, a, label')) return;
-      // Auf der umgedrehten Karte gehört der Swipe dem 4-Wege-Bewertungs-Swipe (außer ganz oben am Rand)
-      const inFlippedCard = ui.isFlipped && e.target.closest('#active-flashcard');
-      if (inFlippedCard && e.clientY > 90) return;
-      fsDownPtr = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      if (e.target.closest('button, input, textarea, select, a, label, .card-more-popover')) return;
+      const inTopBar = Boolean(e.target.closest('#learning-fs-topbar'));
+      const inFlippedCard = ui.isFlipped && Boolean(e.target.closest('#active-flashcard'));
+      if (!inTopBar && inFlippedCard) return;
+      fsDownPtr = { id: e.pointerId, x: e.clientX, y: e.clientY, inTopBar };
     },
     { passive: true }
   );
@@ -5988,9 +6107,10 @@ function wireStaticEvents() {
       if (!fsDownPtr || fsDownPtr.id !== e.pointerId) return;
       const dx = e.clientX - fsDownPtr.x;
       const dy = e.clientY - fsDownPtr.y;
+      const minDy = fsDownPtr.inTopBar ? 50 : 60;
       fsDownPtr = null;
       if (!document.body.classList.contains('learning-fullscreen')) return;
-      if (dy > 60 && Math.abs(dy) > Math.abs(dx) * 1.25) {
+      if (dy > minDy && Math.abs(dy) > Math.abs(dx) * 1.35) {
         toggleLearningFullscreen(false);
       }
     },

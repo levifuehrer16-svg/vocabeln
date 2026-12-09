@@ -20,6 +20,8 @@ const SVG = {
   swap: '<svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
   check: '<svg class="lg-svg sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>',
   x: '<svg class="lg-svg xs" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+  expand: '<svg class="lg-svg sm" viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
+  dots: '<svg class="lg-svg sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg>',
 };
 
 function getTodayKey() {
@@ -80,6 +82,7 @@ export function createDailyLoopController({
   let direction = 'target_to_de';
   let hostEl = null;
   let lastAutoSpokenId = null;
+  let moreMenuOpen = false;
 
   function loadStore() {
     try {
@@ -369,6 +372,7 @@ export function createDailyLoopController({
 
     store.session.queueIds.shift();
     revealAnswer = false;
+    moreMenuOpen = false;
     lastAutoSpokenId = null;
 
     const prevSrs = store.srsById[currentId] || {
@@ -614,7 +618,7 @@ export function createDailyLoopController({
         `
             : currentItem
               ? `
-          <div class="card panel dl-card-stage">
+          <div class="card panel dl-card-stage" style="position:relative;">
             <div class="dl-card-meta">
               <span class="lang-code-tag ${currentItem.language === 'fr' ? 'fr' : ''}">${
                 currentItem.language === 'fr' ? 'FR' : 'EN'
@@ -626,6 +630,28 @@ export function createDailyLoopController({
                   : ''
               }
               <div style="margin-left:auto;display:flex;gap:0.4rem;align-items:center;">
+                <button type="button" class="icon-btn card-fs-toggle-btn" id="dl-card-fs-btn" title="Vollbild-Lernbox" aria-label="Vollbild umschalten">
+                  ${SVG.expand}
+                </button>
+                <button
+                  type="button"
+                  class="icon-btn card-more-menu-btn ${moreMenuOpen ? 'is-active' : ''}"
+                  id="dl-more-menu-btn"
+                  aria-label="Weitere Loop-Optionen"
+                  aria-expanded="${moreMenuOpen ? 'true' : 'false'}"
+                  title="Auto-TTS &amp; Lernrichtung"
+                >
+                  ${SVG.dots}
+                </button>
+              </div>
+            </div>
+
+            <div class="card-more-popover ${moreMenuOpen ? '' : 'hidden'}" id="dl-more-menu-popover" role="dialog" aria-label="Loop-Optionen">
+              <div class="card-more-popover-head">
+                <strong>Loop-Optionen</strong>
+                <button type="button" class="icon-btn" id="dl-more-menu-close" aria-label="Menü schließen">✕</button>
+              </div>
+              <div class="btn-row" style="flex-wrap:wrap;gap:8px;align-items:center;">
                 <label class="glass-icon-btn" style="cursor:pointer;padding:0 0.65rem;" title="Wort automatisch vorlesen">
                   <input type="checkbox" id="dl-autospeak-toggle" ${store.autoSpeak ? 'checked' : ''} style="margin:0;" />
                   <span>Auto-TTS</span>
@@ -668,34 +694,40 @@ export function createDailyLoopController({
                 revealAnswer
                   ? `
                 <div class="dl-answer-box">
-                  <div class="dl-answer-main">${escapeHtml(
-                    direction === 'target_to_de' ? currentItem.translation : currentItem.word
-                  )}</div>
-                  ${renderCrossMiniBadgeHtml(currentItem.word, currentItem.language === 'fr' ? 'fr' : 'en')}
-                  ${
-                    currentItem.synonyms?.length
-                      ? `<div class="clean-word-syns" style="margin-top:0.35rem;">Synonyme: ${escapeHtml(
-                          currentItem.synonyms.join(', ')
-                        )}</div>`
-                      : ''
-                  }
-                  ${
-                    currentItem.example
-                      ? `<p class="dl-answer-example">„${escapeHtml(currentItem.example)}“</p>
-                         <div style="margin-top:0.5rem;">
-                           <button type="button" class="glass-pill-btn" id="dl-speak-example-btn">
-                             ${SVG.audio} <span>Beispielsatz anhören</span>
-                           </button>
-                         </div>`
-                      : ''
-                  }
-                  ${
-                    currentItem.mnemonic
-                      ? `<p class="muted" style="margin:0.5rem 0 0;font-size:0.84rem;">${escapeHtml(
-                          currentItem.mnemonic
-                        )}</p>`
-                      : ''
-                  }
+                  <div class="dl-answer-grid">
+                    <div class="dl-answer-col-main">
+                      <div class="dl-answer-main">${escapeHtml(
+                        direction === 'target_to_de' ? currentItem.translation : currentItem.word
+                      )}</div>
+                      ${renderCrossMiniBadgeHtml(currentItem.word, currentItem.language === 'fr' ? 'fr' : 'en')}
+                      ${
+                        currentItem.synonyms?.length
+                          ? `<div class="clean-word-syns" style="margin-top:0.35rem;">Synonyme: ${escapeHtml(
+                              currentItem.synonyms.join(', ')
+                            )}</div>`
+                          : ''
+                      }
+                    </div>
+                    <div class="dl-answer-col-extra">
+                      ${
+                        currentItem.example
+                          ? `<p class="dl-answer-example">„${escapeHtml(currentItem.example)}“</p>
+                             <div style="margin-top:0.35rem;">
+                               <button type="button" class="glass-pill-btn" id="dl-speak-example-btn">
+                                 ${SVG.audio} <span>Beispielsatz anhören</span>
+                               </button>
+                             </div>`
+                          : ''
+                      }
+                      ${
+                        currentItem.mnemonic
+                          ? `<p class="muted dl-answer-mnemonic" style="margin:0.4rem 0 0;font-size:0.84rem;">${escapeHtml(
+                              currentItem.mnemonic
+                            )}</p>`
+                          : ''
+                      }
+                    </div>
+                  </div>
                 </div>
               `
                   : `
@@ -873,9 +905,20 @@ export function createDailyLoopController({
       setTimeout(() => speakItem(currentItem, { rate: 0.95 }), 120);
     }
 
+    window.__updateFullscreenTopBar?.();
+
     container.querySelector('#dl-open-wordlist-btn')?.addEventListener('click', () => onGoToWordList?.());
     container.querySelector('#dl-fullscreen-btn')?.addEventListener('click', () => window.__toggleLearningFullscreen?.(true));
+    container.querySelector('#dl-card-fs-btn')?.addEventListener('click', () => window.__toggleLearningFullscreen?.());
     container.querySelector('#dl-exit-fullscreen-btn')?.addEventListener('click', () => window.__toggleLearningFullscreen?.(false));
+    container.querySelector('#dl-more-menu-btn')?.addEventListener('click', () => {
+      moreMenuOpen = !moreMenuOpen;
+      render(container);
+    });
+    container.querySelector('#dl-more-menu-close')?.addEventListener('click', () => {
+      moreMenuOpen = false;
+      render(container);
+    });
     container.querySelector('#dl-empty-wordlist-btn')?.addEventListener('click', () => onGoToWordList?.());
     container.querySelector('#dl-seed-fr-btn')?.addEventListener('click', () => {
       const frPool = (getFrenchVocab?.() || []).slice(0, 5);
@@ -960,6 +1003,10 @@ export function createDailyLoopController({
     markPodcastListened,
     syncSamsungWidget,
     getStats,
+    getProgressSummary: () => ({
+      done: store.session.doneIds.length,
+      total: store.session.doneIds.length + store.session.queueIds.length,
+    }),
     getSnapshot: () => store,
     loadSnapshot: (snap) => {
       if (snap && typeof snap === 'object') {
