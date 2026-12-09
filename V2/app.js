@@ -3728,6 +3728,8 @@ function openSettingsModal() {
   const lQuotaEl = document.getElementById('setting-new-light-quota');
   if (lQuotaEl) lQuotaEl.value = String(state.settings.newLightPerDay ?? 3);
   renderFsrsOptimizerSettingsUi();
+  const resetPassEl = document.getElementById('setting-reset-passcode');
+  if (resetPassEl) resetPassEl.value = state.settings.resetPasscode || '';
   document.getElementById('setting-simulate').value = state.settings.simulateFailure || 'none';
   document.getElementById('setting-speech-lang').value = state.settings.speechLang || 'en-GB';
   document.getElementById('setting-speech-rate').value = state.settings.speechRate || 0.95;
@@ -3926,6 +3928,8 @@ function saveSettingsFromModal({ silent = false } = {}) {
   state.settings.openaiApiKey = normalizeApiKey(document.getElementById('key-openai')?.value || '');
   state.settings.anthropicApiKey = normalizeApiKey(document.getElementById('key-anthropic')?.value || '');
   state.settings.elevenlabsApiKey = normalizeApiKey(document.getElementById('key-elevenlabs')?.value || '');
+  const resetPassVal = document.getElementById('setting-reset-passcode')?.value;
+  if (resetPassVal !== undefined) state.settings.resetPasscode = String(resetPassVal || '').trim();
   if (prevGemini !== state.settings.geminiApiKey) {
     clearCachedGeminiSurface(state.settings.geminiApiKey);
     ui._shownCloudTtsFallbackHint = false;
@@ -6465,18 +6469,147 @@ function wireStaticEvents() {
     persistState();
     renderAll();
   });
-  document.getElementById('reset-all-btn').addEventListener('click', () => {
-    const keepSettings = { ...state.settings };
-    const keepCustom = [...state.customWords];
-    state = getFreshState();
-    state.settings = keepSettings;
-    state.customWords = keepCustom;
-    ui.triageHistory = [];
-    ensureDailyDeck(true);
-    persistState();
-    renderAll();
-    modal.classList.add('hidden');
-  });
+  {
+    const resetModal = document.getElementById('reset-confirm-modal');
+    const stepInd = document.getElementById('reset-step-indicator');
+    const step1 = document.getElementById('reset-step-1');
+    const step2 = document.getElementById('reset-step-2');
+    const step3 = document.getElementById('reset-step-3');
+    const ackBox = document.getElementById('reset-ack-checkbox');
+    const next1Btn = document.getElementById('reset-next-step1-btn');
+    const next2Btn = document.getElementById('reset-next-step2-btn');
+    const finalBtn = document.getElementById('reset-final-confirm-btn');
+    const passInput = document.getElementById('reset-passcode-input');
+    const passHint = document.getElementById('reset-passcode-hint');
+    const passErr = document.getElementById('reset-passcode-error');
+    let finalLockTimer = null;
+
+    const closeResetModal = () => {
+      if (finalLockTimer) {
+        clearInterval(finalLockTimer);
+        finalLockTimer = null;
+      }
+      resetModal?.classList.add('hidden');
+    };
+
+    const showResetStep = (step) => {
+      if (finalLockTimer) {
+        clearInterval(finalLockTimer);
+        finalLockTimer = null;
+      }
+      step1?.classList.toggle('hidden', step !== 1);
+      step2?.classList.toggle('hidden', step !== 2);
+      step3?.classList.toggle('hidden', step !== 3);
+      next1Btn?.classList.toggle('hidden', step !== 1);
+      next2Btn?.classList.toggle('hidden', step !== 2);
+      finalBtn?.classList.toggle('hidden', step !== 3);
+      if (stepInd) {
+        stepInd.textContent =
+          step === 1
+            ? 'Schritt 1 von 3 · Sicherheitsprüfung'
+            : step === 2
+              ? 'Schritt 2 von 3 · Passwort-Freigabe'
+              : 'Schritt 3 von 3 · Endgültige Bestätigung';
+      }
+      if (step === 1) {
+        if (ackBox) ackBox.checked = false;
+        if (next1Btn) next1Btn.disabled = true;
+      } else if (step === 2) {
+        const hasCustom = Boolean(String(state.settings.resetPasscode || '').trim());
+        if (passHint) {
+          passHint.textContent = hasCustom
+            ? 'Bitte gib dein festgelegtes Lösch-Passwort ein:'
+            : 'Bitte gib zur Freigabe das Sicherheits-Passwort „LÖSCHEN“ ein (oder lege in den Einstellungen ein eigenes fest):';
+        }
+        if (passInput) {
+          passInput.value = '';
+          setTimeout(() => passInput.focus(), 40);
+        }
+        passErr?.classList.add('hidden');
+      } else if (step === 3 && finalBtn) {
+        let secs = 2;
+        finalBtn.disabled = true;
+        finalBtn.textContent = `Endgültig löschen (${secs}s)`;
+        finalLockTimer = setInterval(() => {
+          secs -= 1;
+          if (secs <= 0) {
+            clearInterval(finalLockTimer);
+            finalLockTimer = null;
+            finalBtn.disabled = false;
+            finalBtn.textContent = 'Endgültig löschen';
+          } else {
+            finalBtn.textContent = `Endgültig löschen (${secs}s)`;
+          }
+        }, 1000);
+      }
+    };
+
+    document.getElementById('reset-all-btn')?.addEventListener('click', () => {
+      const learnedCount = Object.keys(state.progress || {}).length;
+      const streakDays = Number(state.streak?.count || 0);
+      const impactEl = document.getElementById('reset-impact-summary');
+      if (impactEl) {
+        impactEl.textContent = `Betroffen: ${learnedCount} gelernte Vokabeln und ${streakDays} Streak-Tage.`;
+      }
+      showResetStep(1);
+      resetModal?.classList.remove('hidden');
+    });
+
+    ackBox?.addEventListener('change', () => {
+      if (next1Btn) next1Btn.disabled = !ackBox.checked;
+    });
+
+    document.getElementById('reset-backup-first-btn')?.addEventListener('click', () => {
+      backupSyncController.saveLearningState({ silent: false, downloadInBrowser: true });
+    });
+
+    next1Btn?.addEventListener('click', () => {
+      if (ackBox?.checked) showResetStep(2);
+    });
+
+    const verifyPassAndAdvance = () => {
+      const entered = String(passInput?.value || '').trim();
+      const customPass = String(state.settings.resetPasscode || '').trim();
+      const expected = customPass || 'LÖSCHEN';
+      const matches = customPass ? entered === expected : entered.toUpperCase() === expected;
+      if (!matches) {
+        if (passErr) {
+          passErr.textContent = customPass
+            ? 'Passwort stimmt nicht überein.'
+            : 'Ungültig — bitte „LÖSCHEN“ eingeben.';
+          passErr.classList.remove('hidden');
+        }
+        return;
+      }
+      showResetStep(3);
+    };
+
+    next2Btn?.addEventListener('click', verifyPassAndAdvance);
+    passInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        verifyPassAndAdvance();
+      }
+    });
+
+    finalBtn?.addEventListener('click', () => {
+      const keepSettings = { ...state.settings };
+      const keepCustom = [...state.customWords];
+      state = getFreshState();
+      state.settings = keepSettings;
+      state.customWords = keepCustom;
+      ui.triageHistory = [];
+      ensureDailyDeck(true);
+      persistState();
+      renderAll();
+      closeResetModal();
+      modal.classList.add('hidden');
+      showToast('Lernstand vollständig zurückgesetzt');
+    });
+
+    document.getElementById('reset-cancel-btn')?.addEventListener('click', closeResetModal);
+    document.getElementById('reset-modal-close-btn')?.addEventListener('click', closeResetModal);
+  }
 
   // Global Keyboard Shortcuts
   window.addEventListener('keydown', (e) => {

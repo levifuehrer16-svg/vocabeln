@@ -1255,6 +1255,10 @@
                   Gesamten Lernfortschritt löschen
                 </button>
               </div>
+              <div class="field-row" style="margin-top:0.75rem;">
+                <label for="setting-reset-passcode" class="muted" style="font-size:12px;">Lösch-Passwort (optional, Standard: LÖSCHEN)</label>
+                <input type="password" id="setting-reset-passcode" placeholder="Eigenes Passwort zum Schutz vor Versehen" autocomplete="new-password" style="max-width:260px;" />
+              </div>
             </div>
           </div>
         </div>
@@ -1501,6 +1505,46 @@
           <button type="button" class="btn btn-secondary" id="qs-decline-btn">Ablehnen</button>
           <button type="button" class="btn btn-secondary" id="qs-accept-btn">Nur einmal übernehmen</button>
           <button type="button" class="btn btn-primary" id="qs-accept-pair-btn">Übernehmen &amp; verknüpfen</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: MEHRSTUFIGES LERNSTAND-LÖSCHEN ==================== -->
+    <div class="modal-backdrop hidden" id="reset-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="reset-confirm-title">
+      <div class="modal-card" style="max-width:440px;">
+        <div class="modal-header">
+          <div>
+            <h2 id="reset-confirm-title">Lernstand löschen</h2>
+            <p class="muted" id="reset-step-indicator">Schritt 1 von 3 · Sicherheitsprüfung</p>
+          </div>
+          <button type="button" class="icon-btn" id="reset-modal-close-btn" aria-label="Abbrechen">×</button>
+        </div>
+        <div class="modal-body">
+          <div id="reset-step-1">
+            <p id="reset-impact-summary" style="margin:0 0 10px;"></p>
+            <button type="button" class="btn btn-secondary btn-sm" id="reset-backup-first-btn" style="margin-bottom:12px;">
+              Vorher Backup sichern
+            </button>
+            <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;">
+              <input type="checkbox" id="reset-ack-checkbox" style="margin-top:2px;" />
+              <span>Ich verstehe, dass mein gesamter Lernfortschritt, FSRS-Verlauf und meine Streak unwiderruflich gelöscht werden.</span>
+            </label>
+          </div>
+          <div id="reset-step-2" class="hidden">
+            <p id="reset-passcode-hint" style="margin:0 0 8px;font-size:13px;"></p>
+            <input type="password" id="reset-passcode-input" placeholder="Passwort eingeben" autocomplete="off" style="width:100%;" />
+            <p id="reset-passcode-error" class="muted hidden" style="margin:6px 0 0;color:var(--status-danger);font-size:12px;"></p>
+          </div>
+          <div id="reset-step-3" class="hidden">
+            <p style="margin:0;font-weight:600;color:var(--status-danger);">Letzte Bestätigung: Lernstand jetzt komplett zurücksetzen?</p>
+            <p class="muted" style="margin:8px 0 0;font-size:13px;">Einstellungen, API-Keys und eigene Vokabeln bleiben erhalten.</p>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="reset-cancel-btn">Abbrechen</button>
+          <button type="button" class="btn btn-primary hidden" id="reset-next-step1-btn" disabled>Weiter (Schritt 2)</button>
+          <button type="button" class="btn btn-primary hidden" id="reset-next-step2-btn">Passwort prüfen</button>
+          <button type="button" class="btn btn-danger-soft hidden" id="reset-final-confirm-btn" disabled>Endgültig löschen</button>
         </div>
       </div>
     </div>
