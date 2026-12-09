@@ -13,12 +13,138 @@
 import {
   geminiGenerateContent,
   geminiStreamText,
+  normalizeApiKey,
+  isAqAuthKey,
   GEMINI_TEXT_MODELS,
   GEMINI_FAST_TEXT_MODELS,
+  GEMINI_LIVE_MODELS,
+  GEMINI_LIVE_VOICES,
 } from './gemini-client.js';
+import { getSelectedVoiceId } from './audio-engine.js';
 
 export const APP_VERSION = 'v2.4.0';
 const AUTO_MIGRATION_KEY = 'vocabeln_pending_update_migration_v1';
+
+export function downsampleFloat32ToInt16Pcm(float32Samples, inputSampleRate = 16000, targetSampleRate = 16000) {
+  if (!float32Samples || !float32Samples.length) return new Int16Array(0);
+  const srcRate = Number(inputSampleRate) > 0 ? Number(inputSampleRate) : targetSampleRate;
+  const dstRate = Number(targetSampleRate) > 0 ? Number(targetSampleRate) : 16000;
+  if (srcRate === dstRate) {
+    const pcm = new Int16Array(float32Samples.length);
+    for (let i = 0; i < float32Samples.length; i++) {
+      const s = Math.max(-1, Math.min(1, float32Samples[i]));
+      pcm[i] = s < 0 ? Math.round(s * 0x8000) : Math.round(s * 0x7fff);
+    }
+    return pcm;
+  }
+  const ratio = srcRate / dstRate;
+  const outLength = Math.max(1, Math.round(float32Samples.length / ratio));
+  const pcm = new Int16Array(outLength);
+  for (let i = 0; i < outLength; i++) {
+    const start = Math.floor(i * ratio);
+    const end = Math.min(float32Samples.length, Math.max(start + 1, Math.floor((i + 1) * ratio)));
+    let sum = 0;
+    for (let j = start; j < end; j++) {
+      sum += float32Samples[j];
+    }
+    const avg = sum / (end - start);
+    const s = Math.max(-1, Math.min(1, avg));
+    pcm[i] = s < 0 ? Math.round(s * 0x8000) : Math.round(s * 0x7fff);
+  }
+  return pcm;
+}
+
+export function encodePcm16Base64(int16Array) {
+  if (!int16Array || !int16Array.length) return '';
+  const bytes = new Uint8Array(int16Array.buffer, int16Array.byteOffset, int16Array.byteLength);
+  if (typeof btoa === 'function') {
+    let bin = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+  if (typeof Buffer !== 'undefined') {
+    return Buffer.from(bytes).toString('base64');
+  }
+  return '';
+}
+
+export function decodePcm16Base64ToFloat32(base64Str) {
+  const clean = String(base64Str || '').trim();
+  if (!clean) return new Float32Array(0);
+  let bytes;
+  if (typeof atob === 'function') {
+    const bin = atob(clean);
+    bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  } else if (typeof Buffer !== 'undefined') {
+    bytes = new Uint8Array(Buffer.from(clean, 'base64'));
+  } else {
+    return new Float32Array(0);
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const count = Math.floor(bytes.byteLength / 2);
+  const samples = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    samples[i] = view.getInt16(i * 2, true) / 32768;
+  }
+  return samples;
+}
+
+export function parseSampleRateFromMime(mimeType = '', fallback = 24000) {
+  const m = String(mimeType || '').match(/rate=(\d{4,6})/i);
+  if (m) {
+    const parsed = Number(m[1]);
+    if (Number.isFinite(parsed) && parsed >= 8000 && parsed <= 96000) return parsed;
+  }
+  return fallback;
+}
+
+export function buildGeminiLiveSetupMessage({
+  model = GEMINI_LIVE_MODELS[0],
+  systemText = '',
+  voiceName = 'Fenrir',
+  includeTranscription = true,
+} = {}) {
+  const rawModel = String(model || GEMINI_LIVE_MODELS[0]).trim();
+  const normalizedModel = rawModel.startsWith('models/') ? rawModel : `models/${rawModel}`;
+  const normalizedVoice = GEMINI_LIVE_VOICES.includes(voiceName) ? voiceName : 'Fenrir';
+  const setup = {
+    model: normalizedModel,
+    generationConfig: {
+      responseModalities: ['AUDIO'],
+      speechConfig: {
+        voiceConfig: {
+          prebuiltVoiceConfig: {
+            voiceName: normalizedVoice,
+          },
+        },
+      },
+    },
+    systemInstruction: {
+      parts: [{ text: String(systemText || '') }],
+    },
+  };
+  if (includeTranscription) {
+    setup.inputAudioTranscription = {};
+    setup.outputAudioTranscription = {};
+  }
+  return { setup };
+}
+
+export function buildGeminiLiveAudioChunkMessage(base64Pcm16, sampleRate = 16000) {
+  const rate = Number(sampleRate) > 0 ? Math.round(Number(sampleRate)) : 16000;
+  return {
+    realtimeInput: {
+      audio: {
+        mimeType: `audio/pcm;rate=${rate}`,
+        data: String(base64Pcm16 || ''),
+      },
+    },
+  };
+}
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -181,13 +307,29 @@ export function createUxAssistantController({
 
   // Gemini Live API WebSocket state
   let liveWs = null;
-  let liveStatus = 'idle'; // 'idle' | 'connecting' | 'connected' | 'error'
+  let liveStatus = 'idle'; // 'idle' | 'connecting' | 'listening' | 'speaking' | 'error'
   let liveStatusNote = '';
   let liveMicStream = null;
   let liveAudioCtx = null;
+  let liveMicSource = null;
+  let liveMicWorkletNode = null;
   let liveProcessor = null;
+  let liveSilentGain = null;
   let livePlayCtx = null;
   let liveNextPlayTime = 0;
+  const liveActiveSources = new Set();
+  let liveSetupComplete = false;
+  let liveMuted = false;
+  let liveUserStopped = false;
+  let liveMicError = '';
+  let liveActiveModel = '';
+  let liveSetupTimer = null;
+  let liveModelIndex = 0;
+  let liveRetryNoTranscript = false;
+  let liveUserTranscript = '';
+  let liveModelTranscript = '';
+  let liveReplyTextFallback = '';
+  let liveTurnHadInterrupted = false;
 
   function loadCustomContext() {
     try {
@@ -423,9 +565,12 @@ export function createUxAssistantController({
           showToast?.(`Diktiert: „${transcript.slice(0, 48)}“`);
         }
       };
-      recognition.onerror = () => {
+      recognition.onerror = (ev) => {
         isDictating = false;
         btn?.classList.remove('active');
+        if (ev?.error && ev.error !== 'aborted') {
+          showToast?.(`Diktat-Fehler: ${ev.error}`);
+        }
       };
       recognition.onend = () => {
         isDictating = false;
@@ -443,15 +588,15 @@ export function createUxAssistantController({
     const clean = String(userMsg || '').trim();
     if (!clean || isSending) return;
 
-    if (liveWs && liveStatus === 'connected' && liveWs.readyState === WebSocket.OPEN && !pendingScreenshot) {
+    const isLiveConnected = liveStatus === 'listening' || liveStatus === 'speaking';
+    if (liveWs && isLiveConnected && liveSetupComplete && liveWs.readyState === WebSocket.OPEN && !pendingScreenshot) {
       chatHistory.push({ role: 'user', text: clean, screenshotUrl: '' });
       renderChatDrawer();
       try {
         liveWs.send(
           JSON.stringify({
-            clientContent: {
-              turns: [{ role: 'user', parts: [{ text: clean }] }],
-              turnComplete: true,
+            realtimeInput: {
+              text: clean,
             },
           })
         );
@@ -642,11 +787,84 @@ export function createUxAssistantController({
       .join('');
   }
 
-  function stopGeminiLiveSession({ silent = false } = {}) {
+  function clearLiveSetupTimer() {
+    if (liveSetupTimer) {
+      clearTimeout(liveSetupTimer);
+      liveSetupTimer = null;
+    }
+  }
+
+  function buildListeningNote() {
+    const modelShort = liveActiveModel.replace(/^models\//, '') || 'Gemini Live';
+    if (liveMicError) {
+      return `Verbunden (${modelShort} · Nur Text · ${liveMicError})`;
+    }
+    if (liveMuted) {
+      return `Verbunden (${modelShort} · Mikrofon stumm)`;
+    }
+    return 'Verbunden – ich höre zu';
+  }
+
+  function updateLiveStatusBarDom() {
+    const bar = document.getElementById('ux-live-status-bar');
+    if (!bar) return;
+    bar.className = `ux-live-status-bar ${liveStatus}`;
+    const lbl = document.getElementById('ux-live-status-label');
+    if (lbl) lbl.textContent = liveStatusNote || '';
+    const muteBtn = document.getElementById('ux-chat-live-mute-btn');
+    if (muteBtn) {
+      muteBtn.textContent = liveMuted ? 'Mikro an' : 'Stumm';
+      muteBtn.classList.toggle('is-active', liveMuted);
+    }
+  }
+
+  function flushLiveAudioPlayback() {
+    for (const src of Array.from(liveActiveSources)) {
+      try {
+        src.onended = null;
+        src.stop();
+        src.disconnect();
+      } catch {
+        // ignore already-stopped sources
+      }
+    }
+    liveActiveSources.clear();
+    liveNextPlayTime = 0;
+  }
+
+  function cleanupLiveMediaAndWs() {
+    clearLiveSetupTimer();
+    flushLiveAudioPlayback();
+    try {
+      if (liveMicWorkletNode) {
+        liveMicWorkletNode.port.onmessage = null;
+        liveMicWorkletNode.disconnect();
+        liveMicWorkletNode = null;
+      }
+    } catch {
+      // ignore
+    }
     try {
       if (liveProcessor) {
+        liveProcessor.onaudioprocess = null;
         liveProcessor.disconnect();
         liveProcessor = null;
+      }
+    } catch {
+      // ignore
+    }
+    try {
+      if (liveMicSource) {
+        liveMicSource.disconnect();
+        liveMicSource = null;
+      }
+    } catch {
+      // ignore
+    }
+    try {
+      if (liveSilentGain) {
+        liveSilentGain.disconnect();
+        liveSilentGain = null;
       }
     } catch {
       // ignore
@@ -660,186 +878,505 @@ export function createUxAssistantController({
       // ignore
     }
     try {
-      if (liveAudioCtx) {
+      if (liveAudioCtx && liveAudioCtx.state !== 'closed') {
         liveAudioCtx.close().catch(() => {});
-        liveAudioCtx = null;
       }
+      liveAudioCtx = null;
     } catch {
       // ignore
     }
-    try {
-      if (liveWs) {
-        liveWs.close();
-        liveWs = null;
+    const ws = liveWs;
+    liveWs = null;
+    if (ws) {
+      try {
+        ws.onopen = null;
+        ws.onmessage = null;
+        ws.onerror = null;
+        ws.onclose = null;
+        if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+          ws.close(1000, 'Client stopped');
+        }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
     }
-    liveNextPlayTime = 0;
-    liveStatus = 'idle';
-    liveStatusNote = '';
+    liveSetupComplete = false;
+  }
+
+  function stopGeminiLiveSession({ silent = false, preserveError = false } = {}) {
+    liveUserStopped = !preserveError;
+    cleanupLiveMediaAndWs();
+    if (!preserveError) {
+      liveStatus = 'idle';
+      liveStatusNote = '';
+      liveMicError = '';
+      liveMuted = false;
+      liveActiveModel = '';
+    }
     if (!silent) renderChatDrawer();
   }
 
-  function playLivePcm24k(base64Data) {
+  function toggleLiveMute() {
+    if (liveStatus !== 'listening' && liveStatus !== 'speaking') return;
+    liveMuted = !liveMuted;
     try {
-      const bin = atob(base64Data);
-      const len = bin.length;
-      const bytes = new Uint8Array(len);
-      for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
-      const view = new DataView(bytes.buffer);
-      const samples = new Float32Array(len / 2);
-      for (let i = 0; i < samples.length; i++) {
-        samples[i] = view.getInt16(i * 2, true) / 32768;
+      if (liveMicStream) {
+        liveMicStream.getAudioTracks().forEach((t) => {
+          t.enabled = !liveMuted;
+        });
       }
+    } catch {
+      // ignore
+    }
+    liveStatusNote = liveStatus === 'speaking' ? 'KI spricht…' : buildListeningNote();
+    updateLiveStatusBarDom();
+  }
+
+  function playLivePcmChunk(base64Data, sampleRate = 24000) {
+    try {
+      const samples = decodePcm16Base64ToFloat32(base64Data);
+      if (!samples.length) return;
       if (!livePlayCtx || livePlayCtx.state === 'closed') {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        livePlayCtx = new AudioCtx({ sampleRate: 24000 });
+        try {
+          livePlayCtx = new AudioCtx({ sampleRate });
+        } catch {
+          livePlayCtx = new AudioCtx();
+        }
       }
       if (livePlayCtx.state === 'suspended') {
         livePlayCtx.resume().catch(() => {});
       }
-      const buf = livePlayCtx.createBuffer(1, samples.length, 24000);
+      const buf = livePlayCtx.createBuffer(1, samples.length, sampleRate);
       buf.copyToChannel(samples, 0);
       const src = livePlayCtx.createBufferSource();
       src.buffer = buf;
       src.connect(livePlayCtx.destination);
-      const startAt = Math.max(livePlayCtx.currentTime, liveNextPlayTime);
+      const startAt = Math.max(livePlayCtx.currentTime + 0.015, liveNextPlayTime);
+      liveActiveSources.add(src);
+      liveStatus = 'speaking';
+      liveStatusNote = 'KI spricht…';
+      updateLiveStatusBarDom();
+
+      src.onended = () => {
+        liveActiveSources.delete(src);
+        if (liveActiveSources.size === 0 && liveWs && liveSetupComplete && !liveUserStopped) {
+          liveStatus = 'listening';
+          liveStatusNote = buildListeningNote();
+          updateLiveStatusBarDom();
+        }
+      };
       src.start(startAt);
       liveNextPlayTime = startAt + buf.duration;
     } catch {
-      // ignore audio decode error
+      // ignore single malformed audio chunk
     }
   }
 
-  async function startGeminiLiveSession() {
-    if (liveStatus === 'connected' || liveStatus === 'connecting') {
-      stopGeminiLiveSession();
-      return;
+  async function attachMicPipelineToAudioContext() {
+    if (!liveMicStream || !liveAudioCtx || liveMicWorkletNode || liveProcessor) return;
+    if (liveAudioCtx.state === 'suspended') {
+      liveAudioCtx.resume().catch(() => {});
     }
-    const settings = getSettings?.() || {};
-    const apiKey = settings.geminiApiKey?.trim();
-    if (!apiKey) {
-      showToast?.('Bitte zuerst einen Google Gemini API-Key in den Einstellungen hinterlegen.');
-      return;
+    const captureRate = liveAudioCtx.sampleRate || 16000;
+    const targetChunkSamples = 1600; // ~100ms at 16 kHz (matches Google Live API spec)
+    let pendingSamples = [];
+
+    const pushFloat32Samples = (float32Chunk) => {
+      if (!liveWs || !liveSetupComplete || liveMuted || liveWs.readyState !== WebSocket.OPEN) {
+        return;
+      }
+      const pcm = downsampleFloat32ToInt16Pcm(float32Chunk, captureRate, 16000);
+      if (!pcm.length) return;
+      for (let i = 0; i < pcm.length; i++) {
+        pendingSamples.push(pcm[i]);
+      }
+      while (pendingSamples.length >= targetChunkSamples) {
+        const slice = new Int16Array(pendingSamples.splice(0, targetChunkSamples));
+        const b64 = encodePcm16Base64(slice);
+        if (b64 && liveWs && liveWs.readyState === WebSocket.OPEN && liveSetupComplete) {
+          try {
+            liveWs.send(JSON.stringify(buildGeminiLiveAudioChunkMessage(b64, 16000)));
+          } catch {
+            // ignore closed frame error; onclose handles reporting
+          }
+        }
+      }
+    };
+
+    try {
+      liveMicSource = liveAudioCtx.createMediaStreamSource(liveMicStream);
+      liveSilentGain = liveAudioCtx.createGain();
+      liveSilentGain.gain.value = 0;
+
+      // Prefer inline Blob AudioWorklet (zero external file path -> reliable in Android WebView)
+      if (liveAudioCtx.audioWorklet && typeof Blob !== 'undefined' && typeof URL?.createObjectURL === 'function') {
+        let blobUrl = '';
+        try {
+          const workletSrc = [
+            'class VocabelnPcmWorklet extends AudioWorkletProcessor {',
+            '  process(inputs) {',
+            '    const ch = inputs?.[0]?.[0];',
+            '    if (ch && ch.length) {',
+            '      const copy = new Float32Array(ch.length);',
+            '      copy.set(ch);',
+            '      this.port.postMessage(copy.buffer, [copy.buffer]);',
+            '    }',
+            '    return true;',
+            '  }',
+            '}',
+            "registerProcessor('vocabeln-pcm-capture', VocabelnPcmWorklet);",
+          ].join('\n');
+          blobUrl = URL.createObjectURL(new Blob([workletSrc], { type: 'application/javascript' }));
+          await liveAudioCtx.audioWorklet.addModule(blobUrl);
+          if (!liveAudioCtx || liveAudioCtx.state === 'closed' || liveUserStopped) return;
+          const workletNode = new AudioWorkletNode(liveAudioCtx, 'vocabeln-pcm-capture');
+          workletNode.port.onmessage = (ev) => {
+            if (ev?.data) pushFloat32Samples(new Float32Array(ev.data));
+          };
+          liveMicWorkletNode = workletNode;
+          liveMicSource.connect(workletNode);
+          workletNode.connect(liveSilentGain);
+          liveSilentGain.connect(liveAudioCtx.destination);
+          return;
+        } catch {
+          // Fall back cleanly to ScriptProcessorNode below
+        } finally {
+          if (blobUrl) {
+            try {
+              URL.revokeObjectURL(blobUrl);
+            } catch {
+              // ignore
+            }
+          }
+        }
+      }
+
+      if (typeof liveAudioCtx.createScriptProcessor === 'function') {
+        liveProcessor = liveAudioCtx.createScriptProcessor(2048, 1, 1);
+        liveProcessor.onaudioprocess = (ev) => {
+          const input = ev.inputBuffer?.getChannelData?.(0);
+          if (input) pushFloat32Samples(input);
+        };
+        liveMicSource.connect(liveProcessor);
+        liveProcessor.connect(liveSilentGain);
+        liveSilentGain.connect(liveAudioCtx.destination);
+      }
+    } catch (err) {
+      liveMicError = `${err?.name || 'AudioPipeline'}: ${err?.message || 'Aufnahme fehlgeschlagen'}`;
+      if (liveStatus === 'listening') {
+        liveStatusNote = buildListeningNote();
+        updateLiveStatusBarDom();
+      }
+    }
+  }
+
+  function openGeminiLiveWebSocketAttempt(apiKey) {
+    if (liveUserStopped) return;
+    clearLiveSetupTimer();
+
+    const prevWs = liveWs;
+    liveWs = null;
+    if (prevWs) {
+      try {
+        prevWs.onopen = null;
+        prevWs.onmessage = null;
+        prevWs.onerror = null;
+        prevWs.onclose = null;
+        if (prevWs.readyState === WebSocket.OPEN || prevWs.readyState === WebSocket.CONNECTING) {
+          prevWs.close(1000, 'Retry next model');
+        }
+      } catch {
+        // ignore
+      }
     }
 
+    liveSetupComplete = false;
+    liveActiveModel = GEMINI_LIVE_MODELS[liveModelIndex] || GEMINI_LIVE_MODELS[0];
+    const shortModel = liveActiveModel.replace(/^models\//, '');
     liveStatus = 'connecting';
-    liveStatusNote = 'Verbinde mit Gemini Live API…';
+    liveStatusNote = liveModelIndex > 0 ? `Verbinde (${shortModel})…` : 'Verbinde…';
     renderChatDrawer();
 
     const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(apiKey)}`;
+    const settings = getSettings?.() || {};
+    let ws;
     try {
-      const ws = new WebSocket(wsUrl);
-      liveWs = ws;
-      let liveReplyBuffer = '';
-
-      ws.onopen = async () => {
-        const sysText = buildCombinedContextBlock(extractVisibleScreenText());
-        ws.send(
-          JSON.stringify({
-            setup: {
-              model: 'models/gemini-2.0-flash-live-001',
-              generationConfig: {
-                responseModalities: ['AUDIO', 'TEXT'],
-                speechConfig: {
-                  voiceConfig: {
-                    prebuiltVoiceConfig: {
-                      voiceName: settings.aiVoice || 'Fenrir',
-                    },
-                  },
-                },
-              },
-              systemInstruction: {
-                parts: [{ text: sysText }],
-              },
-            },
-          })
-        );
-        liveStatus = 'connected';
-        liveStatusNote = 'Gemini Live verbunden · Text & Sprache aktiv';
-        renderChatDrawer();
-
-        // Optional microphone streaming if permitted
-        if (navigator.mediaDevices?.getUserMedia) {
-          try {
-            liveMicStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            const AudioCtx = window.AudioContext || window.webkitAudioContext;
-            liveAudioCtx = new AudioCtx({ sampleRate: 16000 });
-            const source = liveAudioCtx.createMediaStreamSource(liveMicStream);
-            liveProcessor = liveAudioCtx.createScriptProcessor(4096, 1, 1);
-            liveProcessor.onaudioprocess = (ev) => {
-              if (!liveWs || liveWs.readyState !== WebSocket.OPEN) return;
-              const input = ev.inputBuffer.getChannelData(0);
-              const pcm = new Int16Array(input.length);
-              for (let i = 0; i < input.length; i++) {
-                const s = Math.max(-1, Math.min(1, input[i]));
-                pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
-              }
-              const bytes = new Uint8Array(pcm.buffer);
-              let bin = '';
-              for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-              liveWs.send(
-                JSON.stringify({
-                  realtimeInput: {
-                    mediaChunks: [{ mimeType: 'audio/pcm;rate=16000', data: btoa(bin) }],
-                  },
-                })
-              );
-            };
-            source.connect(liveProcessor);
-            liveProcessor.connect(liveAudioCtx.destination);
-            liveStatusNote = 'Gemini Live aktiv · Mikrofon streamt';
-            renderChatDrawer();
-          } catch {
-            liveStatusNote = 'Gemini Live aktiv (Text-Modus · kein Mikrofon)';
-            renderChatDrawer();
-          }
-        }
-      };
-
-      ws.onmessage = async (ev) => {
-        try {
-          const raw = typeof ev.data === 'string' ? ev.data : await ev.data.text();
-          const msg = JSON.parse(raw);
-          const parts = msg?.serverContent?.modelTurn?.parts || [];
-          for (const p of parts) {
-            if (p.text) {
-              liveReplyBuffer += p.text;
-            }
-            if (p.inlineData?.data && String(p.inlineData?.mimeType || '').includes('audio/pcm')) {
-              playLivePcm24k(p.inlineData.data);
-            }
-          }
-          if (msg?.serverContent?.turnComplete && liveReplyBuffer.trim()) {
-            chatHistory.push({ role: 'assistant', text: liveReplyBuffer.trim(), screenshotUrl: '' });
-            liveReplyBuffer = '';
-            renderChatDrawer();
-          }
-        } catch {
-          // ignore malformed chunk
-        }
-      };
-
-      ws.onerror = () => {
-        liveStatus = 'error';
-        liveStatusNote = 'Gemini Live Verbindung fehlgeschlagen (Key / Netzwerk prüfen)';
-        stopGeminiLiveSession({ silent: true });
-        liveStatus = 'error';
-        liveStatusNote = 'Gemini Live nicht erreichbar — Standard-Chat bleibt aktiv';
-        renderChatDrawer();
-      };
-
-      ws.onclose = () => {
-        if (liveStatus === 'connected' || liveStatus === 'connecting') {
-          stopGeminiLiveSession();
-        }
-      };
+      ws = new WebSocket(wsUrl);
     } catch (err) {
       liveStatus = 'error';
-      liveStatusNote = err?.message || 'WebSocket-Fehler';
+      liveStatusNote = `WebSocket-Start fehlgeschlagen: ${err?.message || 'Unbekannter Fehler'}`;
+      cleanupLiveMediaAndWs();
       renderChatDrawer();
+      return;
     }
+
+    liveWs = ws;
+    let lastServerError = '';
+    liveUserTranscript = '';
+    liveModelTranscript = '';
+    liveReplyTextFallback = '';
+    liveTurnHadInterrupted = false;
+
+    liveSetupTimer = setTimeout(() => {
+      if (ws === liveWs && !liveSetupComplete && !liveUserStopped) {
+        lastServerError = 'Setup-Timeout (keine setupComplete-Antwort vom Server)';
+        try {
+          ws.close(4000, 'Setup timeout');
+        } catch {
+          // ignore
+        }
+      }
+    }, 10000);
+
+    ws.onopen = () => {
+      if (ws !== liveWs || liveUserStopped) return;
+      const sysText = buildCombinedContextBlock(extractVisibleScreenText());
+      const preferredVoice =
+        (typeof getSelectedVoiceId === 'function' ? getSelectedVoiceId() : '') ||
+        settings.aiVoice ||
+        'Fenrir';
+      const setupPayload = buildGeminiLiveSetupMessage({
+        model: liveActiveModel,
+        systemText: sysText,
+        voiceName: preferredVoice,
+        includeTranscription: !liveRetryNoTranscript,
+      });
+      try {
+        ws.send(JSON.stringify(setupPayload));
+      } catch (err) {
+        lastServerError = `Setup konnte nicht gesendet werden: ${err?.message || 'Sende-Fehler'}`;
+        try {
+          ws.close(4001, 'Setup send failed');
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    ws.onmessage = async (ev) => {
+      if (ws !== liveWs || liveUserStopped) return;
+      try {
+        let raw = '';
+        if (typeof ev.data === 'string') {
+          raw = ev.data;
+        } else if (ev.data instanceof ArrayBuffer) {
+          raw = new TextDecoder().decode(ev.data);
+        } else if (ev.data && typeof ev.data.text === 'function') {
+          raw = await ev.data.text();
+        }
+        if (!raw) return;
+        const msg = JSON.parse(raw);
+
+        if (msg?.error?.message) {
+          lastServerError = `${msg.error.code || ''} ${msg.error.message}`.trim();
+        }
+
+        if (msg?.setupComplete !== undefined) {
+          liveSetupComplete = true;
+          clearLiveSetupTimer();
+          liveStatus = 'listening';
+          liveStatusNote = buildListeningNote();
+          renderChatDrawer();
+          if (liveMicStream && liveAudioCtx) {
+            attachMicPipelineToAudioContext();
+          }
+          return;
+        }
+
+        const sc = msg?.serverContent;
+        if (!sc) return;
+
+        if (sc.interrupted) {
+          flushLiveAudioPlayback();
+          liveTurnHadInterrupted = true;
+          liveModelTranscript = '';
+          liveReplyTextFallback = '';
+          liveStatus = 'listening';
+          liveStatusNote = buildListeningNote();
+          updateLiveStatusBarDom();
+        }
+
+        if (sc.inputTranscription?.text) {
+          liveUserTranscript += sc.inputTranscription.text;
+        }
+        if (sc.outputTranscription?.text) {
+          liveModelTranscript += sc.outputTranscription.text;
+        }
+
+        const parts = sc.modelTurn?.parts || [];
+        for (const p of parts) {
+          if (p.text && !p.thought) {
+            liveReplyTextFallback += p.text;
+          }
+          if (p.inlineData?.data && String(p.inlineData?.mimeType || '').toLowerCase().includes('audio/pcm')) {
+            const rate = parseSampleRateFromMime(p.inlineData.mimeType, 24000);
+            playLivePcmChunk(p.inlineData.data, rate);
+          }
+        }
+
+        if (sc.turnComplete) {
+          const userTxt = liveUserTranscript.trim();
+          const modelTxt = (liveModelTranscript || liveReplyTextFallback).trim();
+          liveUserTranscript = '';
+          liveModelTranscript = '';
+          liveReplyTextFallback = '';
+          liveTurnHadInterrupted = false;
+          let added = false;
+          if (userTxt) {
+            chatHistory.push({ role: 'user', text: userTxt, screenshotUrl: '' });
+            added = true;
+          }
+          if (modelTxt) {
+            chatHistory.push({ role: 'assistant', text: modelTxt, screenshotUrl: '' });
+            added = true;
+          }
+          if (liveActiveSources.size === 0 && liveStatus !== 'error') {
+            liveStatus = 'listening';
+            liveStatusNote = buildListeningNote();
+          }
+          if (added) renderChatDrawer();
+          else updateLiveStatusBarDom();
+        }
+      } catch {
+        // ignore single malformed frame
+      }
+    };
+
+    ws.onerror = () => {
+      if (ws !== liveWs || liveUserStopped) return;
+      if (!lastServerError) {
+        lastServerError = 'Netzwerk- oder Handshake-Fehler';
+      }
+    };
+
+    ws.onclose = (ev) => {
+      if (ws !== liveWs) return;
+      clearLiveSetupTimer();
+      liveWs = null;
+      if (liveUserStopped) return;
+
+      const code = typeof ev?.code === 'number' ? ev.code : 1006;
+      const reason = String(ev?.reason || lastServerError || '').trim();
+      const isAuthError = /api key|invalid.*key|permission|unauthorized|unauthenticated|forbidden/i.test(reason) || code === 1008 && /api key/i.test(reason);
+
+      if (!liveSetupComplete && !isAuthError) {
+        if ((code === 1007 || /transcription|unknown field/i.test(reason)) && !liveRetryNoTranscript) {
+          liveRetryNoTranscript = true;
+          openGeminiLiveWebSocketAttempt(apiKey);
+          return;
+        }
+        if (liveModelIndex + 1 < GEMINI_LIVE_MODELS.length) {
+          liveModelIndex += 1;
+          liveRetryNoTranscript = false;
+          openGeminiLiveWebSocketAttempt(apiKey);
+          return;
+        }
+      }
+
+      const aqHint = isAqAuthKey(apiKey)
+        ? ' · Hinweis: Live-WebSocket erfordert i. d. R. einen AI-Studio-Key (AIza…)'
+        : '';
+      const detail = `WebSocket Code ${code}${reason ? ` · ${reason}` : ''}${aqHint}`;
+      liveMicError = '';
+      liveMuted = false;
+      cleanupLiveMediaAndWs();
+      liveStatus = 'error';
+      liveStatusNote = `Verbindung getrennt (${detail})`;
+      showToast?.(liveStatusNote);
+      renderChatDrawer();
+    };
+  }
+
+  async function startGeminiLiveSession() {
+    if (liveStatus === 'connecting' || liveStatus === 'listening' || liveStatus === 'speaking') {
+      stopGeminiLiveSession();
+      return;
+    }
+
+    const settings = getSettings?.() || {};
+    const apiKey = normalizeApiKey(settings.geminiApiKey);
+    if (!apiKey) {
+      liveStatus = 'error';
+      liveStatusNote = 'Fehlender Gemini API-Key — bitte in Einstellungen → KI & Stimme hinterlegen.';
+      showToast?.(liveStatusNote);
+      renderChatDrawer();
+      return;
+    }
+
+    liveUserStopped = false;
+    liveSetupComplete = false;
+    liveMuted = false;
+    liveMicError = '';
+    liveModelIndex = 0;
+    liveRetryNoTranscript = false;
+    liveStatus = 'connecting';
+    liveStatusNote = 'Verbinde…';
+
+    // User-Gesture-Pflicht in Android WebView: AudioContexts synchron IM Klick-Handler öffnen & resumen!
+    const AudioCtx = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+    if (AudioCtx) {
+      try {
+        if (!liveAudioCtx || liveAudioCtx.state === 'closed') {
+          try {
+            liveAudioCtx = new AudioCtx({ sampleRate: 16000 });
+          } catch {
+            liveAudioCtx = new AudioCtx();
+          }
+        }
+        if (liveAudioCtx.state === 'suspended') {
+          liveAudioCtx.resume().catch(() => {});
+        }
+      } catch (err) {
+        liveMicError = `AudioContext: ${err?.message || 'nicht verfügbar'}`;
+      }
+      try {
+        if (!livePlayCtx || livePlayCtx.state === 'closed') {
+          try {
+            livePlayCtx = new AudioCtx({ sampleRate: 24000 });
+          } catch {
+            livePlayCtx = new AudioCtx();
+          }
+        }
+        if (livePlayCtx.state === 'suspended') {
+          livePlayCtx.resume().catch(() => {});
+        }
+      } catch {
+        // ignore playback init fallback
+      }
+    }
+
+    renderChatDrawer();
+
+    // Mikrofon noch vor setupComplete anfordern, während User-Gesture frisch ist
+    if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
+      try {
+        liveMicStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            channelCount: 1,
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+      } catch (err) {
+        const errName = err?.name || 'Mikrofonfehler';
+        const errMsg = err?.message || 'Zugriff verweigert';
+        liveMicError = `${errName}: ${errMsg}`;
+        liveMicStream = null;
+      }
+    } else {
+      liveMicError = 'Kein getUserMedia im Browser/WebView verfügbar';
+      liveMicStream = null;
+    }
+
+    if (liveUserStopped) {
+      cleanupLiveMediaAndWs();
+      return;
+    }
+
+    // Falls WebSocket bereits vor Abschluss von getUserMedia eröffnet wurde, würde openGeminiLiveWebSocketAttempt unten starten
+    openGeminiLiveWebSocketAttempt(apiKey);
   }
 
   function renderChatDrawer() {
@@ -855,7 +1392,7 @@ export function createUxAssistantController({
 
     const customCtx = loadCustomContext();
     const vocabLines = getActiveVocabLines();
-    const isLiveActive = liveStatus === 'connected' || liveStatus === 'connecting';
+    const isLiveActive = liveStatus === 'connecting' || liveStatus === 'listening' || liveStatus === 'speaking';
 
     drawer.innerHTML = `
       <div class="ux-chat-head">
@@ -872,7 +1409,17 @@ export function createUxAssistantController({
       </div>
       ${
         liveStatus !== 'idle' && liveStatusNote
-          ? `<div class="ux-live-status-bar ${liveStatus}">${escapeHtml(liveStatusNote)}</div>`
+          ? `<div class="ux-live-status-bar ${liveStatus}" id="ux-live-status-bar">
+               <span class="ux-live-status-text"><span class="ux-live-dot" aria-hidden="true"></span><span id="ux-live-status-label">${escapeHtml(liveStatusNote)}</span></span>
+               ${
+                 isLiveActive
+                   ? `<div class="ux-live-actions">
+                        <button type="button" class="btn btn-secondary btn-xs ${liveMuted ? 'is-active' : ''}" id="ux-chat-live-mute-btn">${liveMuted ? 'Mikro an' : 'Stumm'}</button>
+                        <button type="button" class="btn btn-danger-soft btn-xs" id="ux-chat-live-stop-btn">Stopp</button>
+                      </div>`
+                   : ''
+               }
+             </div>`
           : ''
       }
       ${
@@ -931,7 +1478,7 @@ export function createUxAssistantController({
         <button type="button" class="ux-quick-chip" data-q="Übersetze den sichtbaren Inhalt kurz ins Deutsche.">Übersetzen</button>
       </div>
       <form class="ux-chat-form" id="ux-chat-form">
-        <button type="button" class="glass-icon-btn" id="ux-chat-mic-btn" title="Frage einsprechen" aria-label="Frage einsprechen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg></button>
+        <button type="button" class="glass-icon-btn ${isLiveActive && !liveMuted ? 'is-active' : ''}" id="ux-chat-mic-btn" title="${isLiveActive ? (liveMuted ? 'Live-Mikrofon einschalten' : 'Live-Mikrofon stummschalten') : 'Frage einsprechen / Live-Sprache'}" aria-label="Frage einsprechen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg></button>
         <input type="text" id="ux-chat-input" placeholder="${isLiveActive ? 'Nachricht an Gemini Live…' : 'Frage zu Vokabeln oder Lernstelle…'}" autocomplete="off" />
         <button type="submit" class="btn btn-primary btn-sm" ${isSending ? 'disabled' : ''}>Senden</button>
       </form>
@@ -948,6 +1495,12 @@ export function createUxAssistantController({
     });
     drawer.querySelector('#ux-chat-live-btn')?.addEventListener('click', () => {
       startGeminiLiveSession();
+    });
+    drawer.querySelector('#ux-chat-live-stop-btn')?.addEventListener('click', () => {
+      stopGeminiLiveSession();
+    });
+    drawer.querySelector('#ux-chat-live-mute-btn')?.addEventListener('click', () => {
+      toggleLiveMute();
     });
     drawer.querySelector('#ux-chat-custom-ctx-save')?.addEventListener('click', () => {
       const val = drawer.querySelector('#ux-chat-custom-ctx-input')?.value || '';
@@ -977,6 +1530,15 @@ export function createUxAssistantController({
       a.click();
     });
     drawer.querySelector('#ux-chat-mic-btn')?.addEventListener('click', () => {
+      if (liveStatus === 'listening' || liveStatus === 'speaking') {
+        toggleLiveMute();
+        return;
+      }
+      const SpeechRec = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
+      if (!SpeechRec) {
+        startGeminiLiveSession();
+        return;
+      }
       const inp = drawer.querySelector('#ux-chat-input');
       if (inp) toggleLiveDictation(inp);
     });

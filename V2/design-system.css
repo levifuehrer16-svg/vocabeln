@@ -2033,17 +2033,68 @@
   }
 
   .ux-live-status-bar {
-    padding: 6px 12px;
+    padding: 8px 12px;
     font-size: 12px;
     font-weight: 600;
     border-bottom: 1px solid var(--border-hairline);
     background: var(--accent-soft);
     color: var(--accent-primary);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .ux-live-status-text {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ux-live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    background: currentColor;
+  }
+
+  .ux-live-status-bar.listening {
+    background: color-mix(in srgb, var(--status-success) 12%, var(--bg-surface));
+    color: var(--status-success);
+  }
+
+  .ux-live-status-bar.speaking {
+    background: var(--accent-soft);
+    color: var(--accent-primary);
+  }
+
+  .ux-live-status-bar.connecting {
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
   }
 
   .ux-live-status-bar.error {
     background: var(--rose-soft);
     color: var(--status-danger);
+  }
+
+  .ux-live-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .ux-live-actions .btn-xs {
+    min-height: 28px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+    border-radius: 7px;
   }
 
   .glass-icon-btn.is-active {
@@ -2192,15 +2243,40 @@
     border-width: 1.5px;
   }
 
-  /* ---- Einstellungen: Horizontale Seiten-Tabs oben ---------------------- */
-  .settings-tabs-bar {
+  /* ---- Einstellungen: Horizontale Seiten-Tabs oben (nie abgeschnitten) -- */
+  #settings-modal .modal-card {
     display: flex;
-    gap: 6px;
-    padding: 10px 18px 8px;
+    flex-direction: column;
+    overflow: hidden;
+    max-height: 90dvh;
+  }
+
+  #settings-modal .modal-header {
+    flex-shrink: 0;
+    padding: 14px 16px 10px;
+  }
+
+  #settings-modal .modal-footer {
+    flex-shrink: 0;
+  }
+
+  #settings-modal .settings-tabs-bar,
+  .settings-tabs-bar {
+    flex-shrink: 0;
+    height: auto;
+    min-height: 52px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
     border-bottom: 1px solid var(--border-hairline);
     background: var(--bg-subtle);
     overflow-x: auto;
+    overflow-y: hidden;
     scrollbar-width: none;
+    position: relative;
+    z-index: 2;
+    box-sizing: border-box;
   }
 
   .settings-tabs-bar::-webkit-scrollbar {
@@ -2208,6 +2284,7 @@
   }
 
   .settings-tab-btn {
+    flex-shrink: 0;
     appearance: none;
     border: 1px solid var(--border-hairline);
     background: var(--bg-surface);
@@ -2215,16 +2292,28 @@
     font-family: var(--font-sans);
     font-size: 13px;
     font-weight: 600;
-    padding: 7px 12px;
+    line-height: 1.25;
+    height: auto;
+    min-height: 36px;
+    padding: 8px 14px;
     border-radius: 8px;
     white-space: nowrap;
     cursor: pointer;
+    box-sizing: border-box;
   }
 
   .settings-tab-btn.active {
     background: var(--accent-primary);
     color: var(--on-accent);
     border-color: var(--accent-primary);
+  }
+
+  #settings-modal .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    margin-top: 0;
+    -webkit-overflow-scrolling: touch;
   }
 
   .settings-tab-page {
@@ -2519,7 +2608,7 @@
     min-width: 0;
   }
 
-  /* ---- Vollbild-Lernbox (kein Scrollen, Tablet-adaptiv, 3 Modi) -------- */
+  /* ---- Vollbild-Lernbox (3-teilige Tagesrunde, kein Stauchen, 3 Modi) ---- */
   .fs-top-bar {
     display: none;
   }
@@ -2529,9 +2618,9 @@
   }
 
   html.learning-fullscreen-lock,
-  body.learning-fullscreen {
+  body.learning-fullscreen,
+  body.focus-fullscreen-active {
     height: 100dvh;
-    max-height: 100dvh;
     overflow: hidden;
     margin: 0;
     padding: 0;
@@ -2543,6 +2632,7 @@
   body.learning-fullscreen .deck-controls,
   body.learning-fullscreen #daily-mission-bar,
   body.learning-fullscreen #round-progress,
+  body.learning-fullscreen .manager-clean-head,
   body.learning-fullscreen .dl-header-card,
   body.learning-fullscreen .dl-bottom-grid,
   body.learning-fullscreen #vocab-calendar-stage,
@@ -2555,24 +2645,34 @@
     display: none;
   }
 
-  body.learning-fullscreen .container {
-    max-width: 100%;
+  body.learning-fullscreen .container,
+  body.focus-fullscreen-active .container {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
     width: 100%;
+    max-width: 100%;
     height: 100dvh;
-    max-height: 100dvh;
-    padding: 0;
-    margin: 0;
+    background: var(--bg-canvas);
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    justify-content: flex-start;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    padding: max(12px, env(safe-area-inset-top)) 14px max(28px, calc(env(safe-area-inset-bottom) + 18px)) 14px;
+    margin: 0;
+    box-sizing: border-box;
   }
 
+  /* Teil 1: Kompakte Kopfzeile + Fortschritt */
   body.learning-fullscreen .fs-top-bar {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: max(6px, env(safe-area-inset-top)) 14px 6px;
+    gap: 6px;
     flex-shrink: 0;
+    margin: 0 0 10px 0;
+    padding: 0;
     touch-action: none;
   }
 
@@ -2581,7 +2681,23 @@
     height: 4px;
     border-radius: 999px;
     background: var(--border-hairline);
-    margin: 0 auto;
+    margin: 0 auto 2px;
+  }
+
+  body.learning-fullscreen .fs-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  body.learning-fullscreen .fs-mode-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--text-primary);
+    line-height: 1.2;
   }
 
   body.learning-fullscreen .fs-top-row {
@@ -2590,7 +2706,8 @@
     gap: 10px;
   }
 
-  body.learning-fullscreen .fs-counter {
+  body.learning-fullscreen .fs-counter,
+  body.learning-fullscreen .fs-pct {
     font-size: 12px;
     font-weight: 600;
     color: var(--text-muted);
@@ -2599,7 +2716,7 @@
 
   body.learning-fullscreen .fs-progress-track {
     flex: 1;
-    height: 3px;
+    height: 5px;
     border-radius: 999px;
     background: var(--bg-subtle);
     overflow: hidden;
@@ -2612,226 +2729,193 @@
   }
 
   body.learning-fullscreen .fs-close-btn {
-    width: 32px;
-    height: 32px;
-    min-width: 32px;
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    border-radius: 999px;
     padding: 0;
   }
 
-  /* Stretch active learning tab container cleanly to 100% height */
+  /* Wrapper nicht stauchen */
   body.learning-fullscreen .tab-view:not(.hidden),
   body.learning-fullscreen #classic-daily-wrap:not(.hidden),
   body.learning-fullscreen #daily-stage,
+  body.learning-fullscreen #daily-stage.is-fullscreen,
   body.learning-fullscreen #loop-stage,
+  body.learning-fullscreen #loop-stage.is-fullscreen,
   body.learning-fullscreen .dl-shell,
-  body.learning-fullscreen #triage-stage {
-    flex: 1;
-    min-height: 0;
+  body.learning-fullscreen #triage-stage,
+  body.learning-fullscreen #triage-stage.is-fullscreen {
+    flex: 0 0 auto;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    overflow: visible;
+    padding: 0;
     margin: 0;
+    gap: 0;
+    width: 100%;
   }
 
-  body.learning-fullscreen #daily-stage,
-  body.learning-fullscreen #loop-stage,
-  body.learning-fullscreen #triage-stage {
-    padding: 0 12px max(12px, env(safe-area-inset-bottom));
-    gap: 10px;
-  }
-
-  /* 1. Mode: Neue Vokabeln / SRS-Review (#daily-stage) */
+  /* Teil 2: Mittlere Lernkarte (flex: 0 0 auto, kein vertikales Zusammendrücken) */
   body.learning-fullscreen #daily-stage .flip-scene {
-    flex: 1;
-    min-height: 0;
-    height: 100%;
+    flex: 0 0 auto;
+    height: auto;
     margin: 0;
-    display: flex;
-    flex-direction: column;
+    display: block;
   }
 
   body.learning-fullscreen #daily-stage .flip-card {
-    flex: 1;
-    min-height: 0;
-    height: 100%;
-    grid-template-rows: minmax(0, 1fr);
+    height: auto;
+    grid-template-rows: auto;
   }
 
-  body.learning-fullscreen #daily-stage .flip-face {
-    height: 100%;
-    max-height: 100%;
-    min-height: 0;
-    overflow: hidden;
-    padding: 14px;
-    border-radius: 16px;
+  body.learning-fullscreen #daily-stage .flip-face,
+  body.learning-fullscreen #loop-stage .dl-card-stage,
+  body.learning-fullscreen #triage-stage .triage-card {
+    flex: 0 0 auto;
+    height: auto;
+    max-height: none;
+    min-height: 220px;
+    overflow: visible;
+    padding: 14px 16px;
+    border-radius: 20px;
+    margin: 0;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    justify-content: flex-start;
+    gap: 10px;
   }
 
   body.learning-fullscreen #daily-stage .flip-card:not(.flipped) .flip-back,
   body.learning-fullscreen #daily-stage .flip-card.flipped .flip-front {
+    height: 0;
+    min-height: 0;
+    max-height: 0;
+    padding: 0;
+    border-width: 0;
+    overflow: hidden;
     visibility: hidden;
     pointer-events: none;
   }
 
-  body.learning-fullscreen #daily-stage .word-hero {
-    margin: auto 0;
+  body.learning-fullscreen #daily-stage .word-hero,
+  body.learning-fullscreen #triage-stage .word-hero {
+    margin: 18px 0;
   }
 
-  body.learning-fullscreen #daily-stage .back-scroll-safe {
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  body.learning-fullscreen #daily-stage .back-essential-grid {
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-    justify-content: center;
-    gap: 8px;
-  }
-
-  body.learning-fullscreen #daily-stage .srs-bar {
-    flex-shrink: 0;
-    margin-top: 0;
-  }
-
-  /* 2. Mode: Wiederholen (SRS) / Tagesrunde (#loop-stage) */
-  body.learning-fullscreen #loop-stage .dl-card-stage {
-    flex: 1;
-    min-height: 0;
-    margin: 0;
-    padding: 14px;
-    border-radius: 16px;
+  body.learning-fullscreen #daily-stage .back-scroll-safe,
+  body.learning-fullscreen #daily-stage .back-essential-grid,
+  body.learning-fullscreen #daily-stage .back-col-primary,
+  body.learning-fullscreen #daily-stage .back-col-secondary,
+  body.learning-fullscreen #loop-stage .dl-flashcard,
+  body.learning-fullscreen #loop-stage .dl-answer-grid,
+  body.learning-fullscreen #loop-stage .dl-answer-col-main,
+  body.learning-fullscreen #loop-stage .dl-answer-col-extra {
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    overflow: hidden;
-  }
-
-  body.learning-fullscreen #loop-stage .dl-flashcard {
-    flex: 1;
+    gap: 10px;
+    overflow: visible;
     min-height: 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    overflow: hidden;
     margin: 0;
-    padding: 4px 0;
+    padding: 0;
   }
 
+  body.learning-fullscreen .example-box,
+  body.learning-fullscreen .mnemonic-box,
   body.learning-fullscreen #loop-stage .dl-answer-box {
-    margin-top: 8px;
     padding: 10px 12px;
-    overflow: hidden;
+    margin: 0;
+    border-radius: 14px;
+    overflow: visible;
   }
 
-  body.learning-fullscreen #loop-stage .dl-rate-row {
-    flex-shrink: 0;
-    margin-top: 8px;
+  body.learning-fullscreen .dl-tts-bar {
+    margin: 2px 0 0;
   }
 
-  /* 3. Mode: Schnell-Sortierung (#triage-stage) */
+  body.learning-fullscreen .wortast-branch {
+    margin-top: 2px;
+    padding-top: 8px;
+  }
+
   body.learning-fullscreen #triage-stage .triage-stack {
-    flex: 1;
-    min-height: 0;
+    flex: 0 0 auto;
     display: flex;
     flex-direction: column;
-    justify-content: center;
-  }
-
-  body.learning-fullscreen #triage-stage .triage-card {
-    flex: 1;
-    min-height: 0;
-    max-height: 100%;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    overflow: hidden;
-    border-radius: 16px;
-    padding: 16px;
   }
 
   body.learning-fullscreen #triage-stage .triage-under-card {
     display: none;
   }
 
-  body.learning-fullscreen #triage-stage .word-hero {
-    margin: auto 0;
-  }
-
+  /* Teil 3: Untere Bewertungs-Kästchen (nah an der Karte, ergonomisch angehoben) */
+  body.learning-fullscreen .srs-bar,
+  body.learning-fullscreen .dl-rate-row,
   body.learning-fullscreen #triage-stage .triage-buttons {
     flex-shrink: 0;
-    margin-top: 0;
+    margin-top: 10px;
+    margin-bottom: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
   }
 
-  /* Compact non-scrolling clamp on small phones (< 768px) */
-  @media (max-width: 767px) {
-    body.learning-fullscreen .example-box,
-    body.learning-fullscreen .mnemonic-box {
-      padding: 8px 10px;
-    }
-
-    body.learning-fullscreen .example-text,
-    body.learning-fullscreen .mnemonic-text,
-    body.learning-fullscreen .dl-answer-example,
-    body.learning-fullscreen .dl-answer-mnemonic {
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 3;
-      overflow: hidden;
-      font-size: 13.5px;
-      line-height: 1.4;
-      margin-bottom: 0;
-    }
-
-    body.learning-fullscreen .wortast-branch {
-      margin-top: 4px;
-      padding-top: 6px;
-    }
+  body.learning-fullscreen .srs-bar .srs-btn,
+  body.learning-fullscreen .dl-rate-row .dl-rate-btn,
+  body.learning-fullscreen #triage-stage .triage-buttons .btn,
+  body.learning-fullscreen #triage-stage .triage-buttons .triage-action {
+    min-height: 52px;
+    padding: 8px 10px;
+    border-radius: 14px;
+    font-size: 14px;
   }
 
-  /* Tablet & Wide-Display Adaptation (>= 768px): 2-Spalten-Rückseite + große Daumen-Buttons */
+  /* Tablet & Wide-Display Adaptation (>= 768px): Zentrierte 920px-Stage + 2-Spalten-Rückseite */
   @media (min-width: 768px) {
-    body.learning-fullscreen #daily-stage,
-    body.learning-fullscreen #loop-stage,
-    body.learning-fullscreen #triage-stage {
-      padding: 0 24px 20px;
+    body.learning-fullscreen .container,
+    body.focus-fullscreen-active .container {
+      padding: max(18px, env(safe-area-inset-top)) 24px max(32px, calc(env(safe-area-inset-bottom) + 20px)) 24px;
+    }
+
+    body.learning-fullscreen .fs-top-bar,
+    body.learning-fullscreen .tab-view:not(.hidden) {
+      max-width: 920px;
+      width: 100%;
+      margin-left: auto;
+      margin-right: auto;
     }
 
     body.learning-fullscreen #daily-stage .flip-face,
     body.learning-fullscreen #loop-stage .dl-card-stage,
     body.learning-fullscreen #triage-stage .triage-card {
-      padding: 22px 26px;
+      padding: 20px 24px;
+      gap: 12px;
     }
 
     body.learning-fullscreen .word-display,
     body.learning-fullscreen .dl-prompt-word {
-      font-size: clamp(2.6rem, 5vw, 3.6rem);
+      font-size: clamp(2.4rem, 4.5vw, 3.3rem);
     }
 
-    body.learning-fullscreen .back-essential-grid,
-    body.learning-fullscreen .dl-answer-grid {
+    body.learning-fullscreen #daily-stage .back-essential-grid,
+    body.learning-fullscreen #loop-stage .dl-answer-grid {
       display: grid;
       grid-template-columns: 1.15fr 1fr;
-      gap: 20px;
-      align-items: center;
+      gap: 16px;
+      align-items: start;
     }
 
     body.learning-fullscreen .srs-bar,
     body.learning-fullscreen .dl-rate-row {
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 12px;
+      gap: 10px;
     }
 
     body.learning-fullscreen .srs-bar .srs-btn,
     body.learning-fullscreen .dl-rate-row .dl-rate-btn {
-      min-height: 68px;
-      font-size: 16px;
+      min-height: 58px;
+      font-size: 15px;
     }
   }
 }

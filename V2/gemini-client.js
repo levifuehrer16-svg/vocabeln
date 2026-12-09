@@ -35,6 +35,25 @@ export const GEMINI_TTS_MODELS = [
   'gemini-2.5-pro-preview-tts',
 ];
 
+export const GEMINI_LIVE_MODELS = [
+  'models/gemini-2.5-flash-native-audio-latest',
+  'models/gemini-3.1-flash-live-preview',
+  'models/gemini-4-live',
+  'models/gemini-3.8-live',
+  'models/gemini-2.5-flash-native-audio-preview-12-2025',
+];
+
+export const GEMINI_LIVE_VOICES = [
+  'Fenrir',
+  'Kore',
+  'Puck',
+  'Aoede',
+  'Charon',
+  'Leda',
+  'Orus',
+  'Zephyr',
+];
+
 const STUDIO_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const VERTEX_BASE = 'https://aiplatform.googleapis.com/v1/publishers/google/models';
 

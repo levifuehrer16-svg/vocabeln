@@ -1384,11 +1384,15 @@ function normalizeHexColor(raw, fallback = '#FFFFFF') {
 
 function getReadableOnAccent(hex) {
   const clean = normalizeHexColor(hex, '#1E4D7B').slice(1);
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-  return lum > 155 ? '#121214' : '#FFFFFF';
+  const chan = (offset) => {
+    const c = parseInt(clean.slice(offset, offset + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const lumBg = 0.2126 * chan(0) + 0.7152 * chan(2) + 0.0722 * chan(4);
+  const lumDark = 0.006; // #121214 relative luminance
+  const contrastWithDark = (Math.max(lumBg, lumDark) + 0.05) / (Math.min(lumBg, lumDark) + 0.05);
+  const contrastWithWhite = (1.0 + 0.05) / (lumBg + 0.05);
+  return contrastWithDark >= contrastWithWhite ? '#121214' : '#FFFFFF';
 }
 
 function getAppearanceSettings() {
@@ -1518,19 +1522,24 @@ const CARD_EXPAND_SVG = '<svg class="lg-svg sm" viewBox="0 0 24 24" aria-hidden=
 const CARD_DOTS_SVG = '<svg class="lg-svg sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg>';
 
 function updateFullscreenTopBar() {
+  const titleEl = document.getElementById('fs-mode-title');
   const counterEl = document.getElementById('fs-progress-counter');
   const fillEl = document.getElementById('fs-progress-fill');
+  const pctEl = document.getElementById('fs-progress-pct');
   if (!counterEl || !fillEl) return;
 
   let done = 0;
   let total = 0;
+  let modeTitle = 'Neue Vokabeln';
   if (ui.activeTab === 'loop') {
+    modeTitle = 'Tagesrunde';
     if (typeof dailyLoopController !== 'undefined' && typeof dailyLoopController.getProgressSummary === 'function') {
       const sum = dailyLoopController.getProgressSummary();
       done = sum.done || 0;
       total = sum.total || 0;
     }
   } else if (ui.activeTab === 'triage') {
+    modeTitle = 'Schnell-Sortierung';
     const queue = getTriageQueue();
     const lvlSet = new Set(ui.triageLevels);
     const pool = getAllVocab().filter((w) => lvlSet.has(w.level));
@@ -1542,8 +1551,10 @@ function updateFullscreenTopBar() {
   }
 
   const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
-  counterEl.textContent = `${done} / ${total}`;
+  if (titleEl) titleEl.textContent = modeTitle;
+  counterEl.textContent = `${done} von ${total}`;
   fillEl.style.width = `${pct}%`;
+  if (pctEl) pctEl.textContent = `${pct}%`;
 }
 
 if (typeof window !== 'undefined') {
@@ -6067,12 +6078,20 @@ function wireStaticEvents() {
     showToast('Design-Farben auf Standard zurückgesetzt');
   });
 
-  // Fokus-Vollbildmodus nur für die Lernbox (kein Browser-Fullscreen + Swipe-Down zum Beenden)
+  // Fokus-Vollbildmodus nur für die Lernbox (ohne Browser-Fullscreen-API + Swipe-Down zum Beenden)
   const toggleLearningFullscreen = (force = null) => {
     const next = force === null ? !document.body.classList.contains('learning-fullscreen') : Boolean(force);
     document.body.classList.toggle('learning-fullscreen', next);
+    document.body.classList.toggle('focus-fullscreen-active', next);
     document.documentElement.classList.toggle('learning-fullscreen-lock', next);
-    if (next) updateFullscreenTopBar();
+    ['daily-stage', 'loop-stage', 'triage-stage'].forEach((id) => {
+      document.getElementById(id)?.classList.toggle('is-fullscreen', next);
+    });
+    if (next) {
+      const containerEl = document.querySelector('main.container');
+      if (containerEl) containerEl.scrollTop = 0;
+      updateFullscreenTopBar();
+    }
   };
   if (typeof window !== 'undefined') {
     window.__toggleLearningFullscreen = toggleLearningFullscreen;
@@ -6086,7 +6105,7 @@ function wireStaticEvents() {
     }
   });
 
-  // Wischgeste nach unten auf Griff-Balken (> 50px) oder ungedrehter Karte (> 60px) beendet Fokus-Vollbild
+  // Wischgeste nach unten auf Griff-/Kopfzeile (> 50px) oder oben auf ungedrehter Karte (> 60px) beendet Fokus-Vollbild
   let fsDownPtr = null;
   document.addEventListener(
     'pointerdown',
@@ -6097,6 +6116,9 @@ function wireStaticEvents() {
       const inTopBar = Boolean(e.target.closest('#learning-fs-topbar'));
       const inFlippedCard = ui.isFlipped && Boolean(e.target.closest('#active-flashcard'));
       if (!inTopBar && inFlippedCard) return;
+      const containerEl = document.querySelector('main.container');
+      const startScrollTop = containerEl ? containerEl.scrollTop : 0;
+      if (!inTopBar && startScrollTop > 2) return;
       fsDownPtr = { id: e.pointerId, x: e.clientX, y: e.clientY, inTopBar };
     },
     { passive: true }
@@ -6108,8 +6130,11 @@ function wireStaticEvents() {
       const dx = e.clientX - fsDownPtr.x;
       const dy = e.clientY - fsDownPtr.y;
       const minDy = fsDownPtr.inTopBar ? 50 : 60;
+      const wasInTopBar = fsDownPtr.inTopBar;
       fsDownPtr = null;
       if (!document.body.classList.contains('learning-fullscreen')) return;
+      const containerEl = document.querySelector('main.container');
+      if (!wasInTopBar && containerEl && containerEl.scrollTop > 2) return;
       if (dy > minDy && Math.abs(dy) > Math.abs(dx) * 1.35) {
         toggleLearningFullscreen(false);
       }

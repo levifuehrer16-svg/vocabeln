@@ -208,11 +208,22 @@ public class MainActivity extends Activity {
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
                 runOnUiThread(() -> {
+                    if (request == null) return;
+                    if (pendingWebPermissionRequest != null && pendingWebPermissionRequest != request) {
+                        try {
+                            pendingWebPermissionRequest.deny();
+                        } catch (Exception ignored) {
+                        }
+                        pendingWebPermissionRequest = null;
+                    }
                     boolean wantsAudio = false;
-                    for (String res : request.getResources()) {
-                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
-                            wantsAudio = true;
-                            break;
+                    String[] requested = request.getResources();
+                    if (requested != null) {
+                        for (String res : requested) {
+                            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                                wantsAudio = true;
+                                break;
+                            }
                         }
                     }
                     if (wantsAudio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
@@ -221,10 +232,22 @@ public class MainActivity extends Activity {
                         requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_RECORD_AUDIO);
                     } else {
                         try {
-                            request.grant(request.getResources());
+                            request.grant(requested != null ? requested : new String[0]);
                         } catch (Exception ignored) {
-                            request.deny();
+                            try {
+                                request.deny();
+                            } catch (Exception ignored2) {
+                            }
                         }
+                    }
+                });
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(final PermissionRequest request) {
+                runOnUiThread(() -> {
+                    if (pendingWebPermissionRequest == request) {
+                        pendingWebPermissionRequest = null;
                     }
                 });
             }
@@ -384,17 +407,28 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQ_RECORD_AUDIO && pendingWebPermissionRequest != null) {
-            PermissionRequest req = pendingWebPermissionRequest;
+            final PermissionRequest req = pendingWebPermissionRequest;
             pendingWebPermissionRequest = null;
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                try {
-                    req.grant(req.getResources());
-                } catch (Exception ignored) {
-                    req.deny();
+            final boolean granted = grantResults != null && grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            runOnUiThread(() -> {
+                if (granted) {
+                    try {
+                        String[] res = req.getResources();
+                        req.grant(res != null ? res : new String[0]);
+                    } catch (Exception ignored) {
+                        try {
+                            req.deny();
+                        } catch (Exception ignored2) {
+                        }
+                    }
+                } else {
+                    try {
+                        req.deny();
+                    } catch (Exception ignored) {
+                    }
                 }
-            } else {
-                req.deny();
-            }
+            });
         }
     }
 

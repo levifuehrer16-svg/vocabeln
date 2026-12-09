@@ -98,14 +98,18 @@
     <main class="container">
       <div class="fs-top-bar" id="learning-fs-topbar" aria-label="Vollbild-Steuerung">
         <div class="fs-grab-handle" id="fs-grab-handle" aria-hidden="true"></div>
-        <div class="fs-top-row">
-          <span class="fs-counter mono-metric" id="fs-progress-counter">0 / 0</span>
-          <div class="fs-progress-track">
-            <div class="fs-progress-fill" id="fs-progress-fill" style="width:0%"></div>
-          </div>
+        <div class="fs-title-row">
+          <h2 class="fs-mode-title" id="fs-mode-title">Tagesrunde</h2>
           <button type="button" class="icon-btn fs-close-btn" id="fs-close-btn" aria-label="Vollbild schließen" title="Vollbild beenden">
             <svg class="lg-svg sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
+        </div>
+        <div class="fs-top-row">
+          <span class="fs-counter mono-metric" id="fs-progress-counter">0 von 0</span>
+          <div class="fs-progress-track">
+            <div class="fs-progress-fill" id="fs-progress-fill" style="width:0%"></div>
+          </div>
+          <span class="fs-pct mono-metric" id="fs-progress-pct">0%</span>
         </div>
       </div>
 
