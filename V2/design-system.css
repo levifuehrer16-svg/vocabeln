@@ -101,20 +101,20 @@
   }
 
   [data-theme="eink"] {
-    --bg-canvas: #F4F3EF;
-    --bg-surface: #FAF9F5;
-    --bg-subtle: #EBE9E1;
-    --text-primary: #222222;
-    --text-secondary: #3F3F3F;
-    --text-muted: #595959;
-    --border-hairline: #C8C5BC;
-    --accent-primary: #222222;
+    --bg-canvas: #F5F2EA;
+    --bg-surface: #FAF8F2;
+    --bg-subtle: #ECE8DD;
+    --text-primary: #1E1E1C;
+    --text-secondary: #3A3A36;
+    --text-muted: #565650;
+    --border-hairline: rgba(30, 30, 28, 0.28);
+    --accent-primary: #1E1E1C;
     --accent-hover: #000000;
-    --accent-soft: #E3E1D8;
-    --on-accent: #F4F3EF;
-    --status-success: #222222;
-    --status-warning: #3F3F3F;
-    --status-danger: #222222;
+    --accent-soft: #E5E0D3;
+    --on-accent: #F5F2EA;
+    --status-success: #1E1E1C;
+    --status-warning: #3A3A36;
+    --status-danger: #1E1E1C;
 
     --shadow-float: none;
 
@@ -131,15 +131,15 @@
     --primary: var(--accent-primary);
     --primary-hover: var(--accent-hover);
     --primary-soft: var(--accent-soft);
-    --emerald: #222222;
-    --emerald-soft: #E3E1D8;
-    --amber: #3F3F3F;
-    --amber-soft: #EBE9E1;
-    --rose: #222222;
-    --rose-soft: #E3E1D8;
-    --glass-bg: #F4F3EF;
-    --glass-pill-bg: #EBE9E1;
-    --glass-border: #C8C5BC;
+    --emerald: #1E1E1C;
+    --emerald-soft: #E5E0D3;
+    --amber: #3A3A36;
+    --amber-soft: #ECE8DD;
+    --rose: #1E1E1C;
+    --rose-soft: #E5E0D3;
+    --glass-bg: #F5F2EA;
+    --glass-pill-bg: #ECE8DD;
+    --glass-border: rgba(30, 30, 28, 0.28);
     --glass-shadow: none;
     --glass-specular: none;
   }
@@ -2063,6 +2063,33 @@
   /* ---- E-Ink Papier-Look & Schreibschrift-Option ------------------------ */
   html[data-theme="eink"] {
     filter: grayscale(100%);
+    font-size: 16.5px;
+  }
+
+  html[data-theme="eink"] body {
+    background-color: #F5F2EA;
+    background-image:
+      radial-gradient(rgba(30, 30, 28, 0.025) 0.75px, transparent 0.75px),
+      radial-gradient(rgba(30, 30, 28, 0.02) 0.5px, #F5F2EA 0.5px);
+    background-size: 18px 18px, 11px 11px;
+    background-position: 0 0, 5px 6px;
+    font-size: 16.5px;
+    line-height: 1.55;
+  }
+
+  html[data-theme="eink"] .example-box,
+  html[data-theme="eink"] .mnemonic-text,
+  html[data-theme="eink"] .muted {
+    font-size: 16px;
+    line-height: 1.55;
+  }
+
+  html[data-theme="eink"] .badge-level,
+  html[data-theme="eink"] .badge-pos,
+  html[data-theme="eink"] .clean-word-meta,
+  html[data-theme="eink"] .srs-btn small,
+  html[data-theme="eink"] .dl-rate-interval {
+    font-size: 13px;
   }
 
   html[data-theme="eink"] *,
@@ -2080,11 +2107,37 @@
   html[data-theme="eink"].eink-handwriting h3,
   html[data-theme="eink"].eink-handwriting .flashcard-word,
   html[data-theme="eink"].eink-handwriting .back-word,
+  html[data-theme="eink"].eink-handwriting .back-translation,
+  html[data-theme="eink"].eink-handwriting .triage-word,
+  html[data-theme="eink"].eink-handwriting .dl-hero-word,
+  html[data-theme="eink"].eink-handwriting .dl-hero-trans {
+    font-family: 'Caveat', 'Patrick Hand', 'Segoe Script', 'Bradley Hand', cursive;
+    letter-spacing: 0.015em;
+    line-height: 1.25;
+  }
+
+  html[data-theme="eink"].eink-handwriting .flashcard-word,
+  html[data-theme="eink"].eink-handwriting .back-word,
   html[data-theme="eink"].eink-handwriting .triage-word,
   html[data-theme="eink"].eink-handwriting .dl-hero-word {
-    font-family: 'Caveat', 'Patrick Hand', 'Segoe Script', 'Bradley Hand', cursive;
-    letter-spacing: 0.01em;
-    line-height: 1.18;
+    font-size: clamp(2.4rem, 5.5vw, 2.8rem);
+  }
+
+  html[data-theme="eink"].eink-handwriting .back-translation,
+  html[data-theme="eink"].eink-handwriting .dl-hero-trans {
+    font-size: 1.35rem;
+  }
+
+  html[data-theme="eink"].eink-handwriting h1 {
+    font-size: 1.85rem;
+  }
+
+  html[data-theme="eink"].eink-handwriting h2 {
+    font-size: 1.55rem;
+  }
+
+  html[data-theme="eink"].eink-handwriting h3 {
+    font-size: 1.25rem;
   }
 
   html[data-theme="eink"]:not(.eink-handwriting) h1,

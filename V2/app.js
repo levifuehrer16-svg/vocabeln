@@ -5677,15 +5677,10 @@ function wireStaticEvents() {
     renderHeaderStats();
   });
 
-  // Vollbild-Lernmodus (blendet Ober- & Unterleiste aus)
+  // Fokus-Vollbildmodus nur für den Lernblock (kein Browser-Fullscreen + Swipe-Down zum Beenden)
   const toggleLearningFullscreen = (force = null) => {
     const next = force === null ? !document.body.classList.contains('learning-fullscreen') : Boolean(force);
     document.body.classList.toggle('learning-fullscreen', next);
-    if (next) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
-    } else if (document.fullscreenElement) {
-      document.exitFullscreen?.().catch(() => {});
-    }
   };
   if (typeof window !== 'undefined') {
     window.__toggleLearningFullscreen = toggleLearningFullscreen;
@@ -5696,6 +5691,39 @@ function wireStaticEvents() {
     if (e.key === 'Escape' && document.body.classList.contains('learning-fullscreen')) {
       toggleLearningFullscreen(false);
     }
+  });
+
+  // Wischgeste nach unten (> 60px) beendet Fokus-Vollbild (kollidiert nicht mit 4-Wege-Swipe auf umgedrehter Karte)
+  let fsDownPtr = null;
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!document.body.classList.contains('learning-fullscreen')) return;
+      if (typeof e.button === 'number' && e.button > 0) return;
+      if (e.target.closest('button, input, textarea, select, a, label')) return;
+      // Auf der umgedrehten Karte gehört der Swipe dem 4-Wege-Bewertungs-Swipe (außer ganz oben am Rand)
+      const inFlippedCard = ui.isFlipped && e.target.closest('#active-flashcard');
+      if (inFlippedCard && e.clientY > 90) return;
+      fsDownPtr = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    },
+    { passive: true }
+  );
+  document.addEventListener(
+    'pointerup',
+    (e) => {
+      if (!fsDownPtr || fsDownPtr.id !== e.pointerId) return;
+      const dx = e.clientX - fsDownPtr.x;
+      const dy = e.clientY - fsDownPtr.y;
+      fsDownPtr = null;
+      if (!document.body.classList.contains('learning-fullscreen')) return;
+      if (dy > 60 && Math.abs(dy) > Math.abs(dx) * 1.25) {
+        toggleLearningFullscreen(false);
+      }
+    },
+    { passive: true }
+  );
+  document.addEventListener('pointercancel', () => {
+    fsDownPtr = null;
   });
   document.getElementById('close-settings-btn').addEventListener('click', () => {
     modal.classList.add('hidden');
