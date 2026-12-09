@@ -151,7 +151,12 @@ export function buildGeminiUrl(surface, model) {
 export function buildGeminiCandidateRoutes(apiKey, model = GEMINI_TEXT_MODELS[0], fallbackModels = []) {
   const cleanKey = normalizeApiKey(apiKey);
   const cached = getCachedSurface(cleanKey);
-  const surfaces = cached === 'vertex' ? ['vertex', 'studio'] : ['studio', 'vertex'];
+  const allowVertex = isAqAuthKey(cleanKey);
+  const surfaces = allowVertex
+    ? cached === 'vertex'
+      ? ['vertex', 'studio']
+      : ['studio', 'vertex']
+    : ['studio'];
 
   const models = [];
   for (const m of [model, ...(Array.isArray(fallbackModels) ? fallbackModels : [])]) {

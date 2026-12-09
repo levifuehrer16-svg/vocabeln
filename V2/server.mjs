@@ -481,8 +481,8 @@ const server = http.createServer(async (req, res) => {
     try {
       const payload = await readJsonBody(req, 14 * 1024 * 1024);
       const apiKey = String(payload?.apiKey || process.env.GEMINI_API_KEY || '').trim();
-      const model = String(payload?.model || 'gemini-3.8-flash').trim();
-      const surface = payload?.surface === 'vertex' ? 'vertex' : 'studio';
+      const model = String(payload?.model || 'gemini-2.5-flash').trim();
+      const surface = payload?.surface === 'vertex' && apiKey.startsWith('AQ.') ? 'vertex' : 'studio';
       const body = payload?.body;
       if (!apiKey || !body) {
         sendJson(res, 400, { error: { message: 'missing_apiKey_or_body' } });

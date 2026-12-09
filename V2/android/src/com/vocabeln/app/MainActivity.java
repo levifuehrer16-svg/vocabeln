@@ -1247,8 +1247,9 @@ public class MainActivity extends Activity {
                 byte[] rawBytes = readExactBytes(rawIn, contentLength);
                 JSONObject reqJson = new JSONObject(new String(rawBytes, StandardCharsets.UTF_8));
                 String apiKey = reqJson.optString("apiKey", "").trim();
-                String model = reqJson.optString("model", "gemini-3.8-flash").trim();
-                String surface = reqJson.optString("surface", "studio").trim();
+                String model = reqJson.optString("model", "gemini-2.5-flash").trim();
+                String requestedSurface = reqJson.optString("surface", "studio").trim();
+                String surface = ("vertex".equals(requestedSurface) && apiKey.startsWith("AQ.")) ? "vertex" : "studio";
                 JSONObject bodyObj = reqJson.optJSONObject("body");
                 if (apiKey.isEmpty() || bodyObj == null) {
                     sendResponse(out, 400, "Bad Request", "application/json; charset=utf-8",

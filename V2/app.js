@@ -6361,7 +6361,17 @@ function wireStaticEvents() {
     modal.classList.add('hidden');
   });
   for (const keyInputId of ['key-gemini', 'key-google-tts', 'key-openai', 'key-anthropic', 'key-elevenlabs']) {
-    document.getElementById(keyInputId)?.addEventListener('change', () => {
+    const keyEl = document.getElementById(keyInputId);
+    if (!keyEl) continue;
+    let keySaveTimer = null;
+    keyEl.addEventListener('input', () => {
+      if (keySaveTimer) clearTimeout(keySaveTimer);
+      keySaveTimer = setTimeout(() => {
+        saveSettingsFromModal({ silent: true });
+      }, 250);
+    });
+    keyEl.addEventListener('change', () => {
+      if (keySaveTimer) clearTimeout(keySaveTimer);
       saveSettingsFromModal({ silent: true });
       const statusEl = document.getElementById('api-connection-status');
       if (statusEl) statusEl.textContent = '✓ Key lokal gespeichert — klicke „live anhören“ zum Testen.';
