@@ -710,9 +710,9 @@ public class MainActivity extends Activity {
             PackageManager pm = getPackageManager();
             String pkg = getPackageName();
             String[] aliases = new String[]{
-                    pkg + ".LauncherAlias1",
-                    pkg + ".LauncherAlias2",
-                    pkg + ".LauncherAlias3"
+                    pkg + ".MainActivityDefault",
+                    pkg + ".MainActivityGlass",
+                    pkg + ".MainActivityRed"
             };
             int targetIdx = Math.max(0, Math.min(2, variant - 1));
             // 1. Gewünschten Alias zuerst aktivieren
