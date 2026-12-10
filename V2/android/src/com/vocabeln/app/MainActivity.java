@@ -465,6 +465,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStop() {
+        super.onStop();
+        applyPendingLauncherIconVariant();
+    }
+
+    @Override
     protected void onDestroy() {
         if (quickShareManager != null) {
             quickShareManager.shutdown();
