@@ -1,4 +1,4 @@
-const CACHE_NAME = 'oxford5000-hig-pwa-v15';
+const CACHE_NAME = 'oxford5000-hig-pwa-v16';
 const APP_SHELL = [
   './',
   './index.html',
@@ -49,6 +49,9 @@ const APP_SHELL = [
   './assets/icon-variants/variant-1.jpg',
   './assets/icon-variants/variant-2.jpg',
   './assets/icon-variants/variant-3.jpg',
+  './assets/icon-variants/variant-4.png',
+  './assets/icon-variants/variant-5.png',
+  './assets/icon-variants/variant-6.png',
 ];
 
 self.addEventListener('install', (event) => {

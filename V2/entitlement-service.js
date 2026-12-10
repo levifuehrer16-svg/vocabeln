@@ -15,6 +15,33 @@ export const ENTITLEMENT_DEV_MODE_KEY = 'vocabeln_entitlement_dev_mode_v1';
 
 export const APP_ICON_VARIANTS = Object.freeze([
   {
+    id: 4,
+    key: 'light_adaptive',
+    label: 'Hell-Glas',
+    subtitle: 'Kostenlos · Adaptiv',
+    previewSrc: 'assets/icon-variants/variant-4.png',
+    entitlement: null,
+    alias: 'MainActivityLight',
+  },
+  {
+    id: 5,
+    key: 'obsidian_adaptive',
+    label: 'Obsidian',
+    subtitle: 'Adaptiv Pro',
+    previewSrc: 'assets/icon-variants/variant-5.png',
+    entitlement: ENTITLEMENTS.PRO,
+    alias: 'MainActivityDark',
+  },
+  {
+    id: 6,
+    key: 'blue_adaptive',
+    label: 'Tiefblau',
+    subtitle: 'Adaptiv Pro',
+    previewSrc: 'assets/icon-variants/variant-6.png',
+    entitlement: ENTITLEMENTS.PRO,
+    alias: 'MainActivityBlue',
+  },
+  {
     id: 1,
     key: 'clear_glass',
     label: 'Klares Glas',
@@ -48,13 +75,13 @@ export const FEATURE_POLICIES = Object.freeze({
     key: 'custom_app_icons',
     entitlement: ENTITLEMENTS.PRO,
     title: 'Exklusive App-Icons',
-    description: 'Wähle zwischen Klares Glas, Milchglas und Kristallglas für deinen Homescreen.',
+    description: 'Wähle zwischen 6 App-Icons (Hell-Glas, Obsidian, Tiefblau und klassischem Liquid Glass) für deinen Homescreen.',
     benefits: [
-      '3 gestaltete Liquid-Glass App-Icons',
+      '6 gestaltete App-Icons (Adaptiv & Liquid Glass)',
       'Passende adaptive & monochrome Themes (One UI / Material You)',
-      'Sofortiger Wechsel beim Verlassen der App',
+      'Sofortige Übernahme für Launcher und Startbildschirm',
     ],
-    freeVariants: [1],
+    freeVariants: [1, 4],
   },
   unlimited_languages: {
     key: 'unlimited_languages',

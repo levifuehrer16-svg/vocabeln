@@ -88,11 +88,21 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE_CHOOSER = 1003;
     private static final String BACKUP_FILENAME = "Vocabeln_Lernstand.json";
 
+    private static final String[] ICON_ALIASES = new String[]{
+            ".MainActivityDefault",
+            ".MainActivityGlass",
+            ".MainActivityRed",
+            ".MainActivityLight",
+            ".MainActivityDark",
+            ".MainActivityBlue"
+    };
+
     private WebView webView;
     private LocalAssetServer localServer;
     private QuickShareManager quickShareManager;
     private TextToSpeech textToSpeech;
     private volatile boolean ttsReady = false;
+    private volatile boolean awaitingSystemPicker = false;
     private PermissionRequest pendingWebPermissionRequest = null;
     private ValueCallback<Uri[]> pendingFileChooserCallback = null;
 
@@ -302,9 +312,11 @@ public class MainActivity extends Activity {
                         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                     }
 
+                    awaitingSystemPicker = true;
                     startActivityForResult(Intent.createChooser(intent, "PDF, Foto oder Datei wählen"), REQ_FILE_CHOOSER);
                     return true;
                 } catch (Exception e) {
+                    awaitingSystemPicker = false;
                     if (pendingFileChooserCallback != null) {
                         try {
                             pendingFileChooserCallback.onReceiveValue(null);
@@ -359,6 +371,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        awaitingSystemPicker = false;
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_FILE_CHOOSER) {
             ValueCallback<Uri[]> cb = pendingFileChooserCallback;
@@ -447,6 +460,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        awaitingSystemPicker = false;
         if (quickShareManager != null) {
             quickShareManager.onHostResume();
         }
@@ -469,7 +483,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
-        applyPendingLauncherIconVariant();
+        if (!isChangingConfigurations() && !awaitingSystemPicker) {
+            applyPendingLauncherIconVariant(true);
+        }
     }
 
     @Override
@@ -668,9 +684,11 @@ public class MainActivity extends Activity {
                 int iconVariant, int iconOpacity
         ) {
             try {
-                int clampedVariant = Math.max(1, Math.min(3, iconVariant));
+                int clampedVariant = Math.max(1, Math.min(ICON_ALIASES.length, iconVariant));
                 SharedPreferences prefs = getSharedPreferences(VocabelnWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
                 int prevVariant = prefs.getInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, 1);
+                int activeVariant = getActiveLauncherIconVariant();
+                boolean variantChanged = (clampedVariant != prevVariant) || (clampedVariant != activeVariant);
                 SharedPreferences.Editor ed = prefs.edit()
                         .putInt(VocabelnWidgetProvider.KEY_WIDGET_OPACITY, Math.max(0, Math.min(100, largeOpacity)))
                         .putInt(VocabelnWidgetProvider.KEY_WIDGET_WHITE_ALPHA, Math.max(0, Math.min(100, largeWhite)))
@@ -683,10 +701,12 @@ public class MainActivity extends Activity {
                         .putInt(VocabelnWidgetProvider.KEY_SMALL_BLACK_ALPHA, Math.max(0, Math.min(100, smallBlack)))
                         .putInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, clampedVariant)
                         .putInt(VocabelnWidgetProvider.KEY_ICON_OPACITY, Math.max(0, Math.min(100, iconOpacity)));
-                if (clampedVariant != prevVariant) {
+                if (variantChanged) {
                     ed.putBoolean(VocabelnWidgetProvider.KEY_ICON_CHANGE_PENDING, true);
+                    ed.commit();
+                } else {
+                    ed.apply();
                 }
-                ed.apply();
                 VocabelnWidgetProvider.updateAllWidgets(MainActivity.this);
                 StreakWidgetProvider.updateAllWidgets(MainActivity.this);
             } catch (Exception e) {
@@ -697,12 +717,13 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setAppIconVariant(int iconVariant) {
             try {
-                int clampedVariant = Math.max(1, Math.min(3, iconVariant));
+                int clampedVariant = Math.max(1, Math.min(ICON_ALIASES.length, iconVariant));
+                int activeVariant = getActiveLauncherIconVariant();
                 SharedPreferences prefs = getSharedPreferences(VocabelnWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
                 prefs.edit()
                         .putInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, clampedVariant)
-                        .putBoolean(VocabelnWidgetProvider.KEY_ICON_CHANGE_PENDING, true)
-                        .apply();
+                        .putBoolean(VocabelnWidgetProvider.KEY_ICON_CHANGE_PENDING, clampedVariant != activeVariant)
+                        .commit();
             } catch (Exception e) {
                 Log.w("VocabelnIcon", "setAppIconVariant failed", e);
             }
@@ -712,10 +733,52 @@ public class MainActivity extends Activity {
         public int getAppIconVariant() {
             try {
                 SharedPreferences prefs = getSharedPreferences(VocabelnWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
-                return prefs.getInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, 1);
+                int stored = prefs.getInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, 1);
+                return Math.max(1, Math.min(ICON_ALIASES.length, stored));
             } catch (Exception e) {
                 Log.w("VocabelnIcon", "getAppIconVariant failed", e);
                 return 1;
+            }
+        }
+
+        @JavascriptInterface
+        public String getActiveLauncherIconStatus() {
+            try {
+                SharedPreferences prefs = getSharedPreferences(VocabelnWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
+                int selected = Math.max(1, Math.min(ICON_ALIASES.length, prefs.getInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, 1)));
+                boolean pending = prefs.getBoolean(VocabelnWidgetProvider.KEY_ICON_CHANGE_PENDING, false);
+                int active = getActiveLauncherIconVariant();
+                JSONObject obj = new JSONObject();
+                obj.put("activeVariant", active);
+                obj.put("selectedVariant", selected);
+                obj.put("pending", pending);
+                obj.put("activeAlias", ICON_ALIASES[Math.max(0, Math.min(ICON_ALIASES.length - 1, active - 1))]);
+                obj.put("totalVariants", ICON_ALIASES.length);
+                return obj.toString();
+            } catch (Exception e) {
+                Log.w("VocabelnIcon", "getActiveLauncherIconStatus failed", e);
+                return "{}";
+            }
+        }
+
+        @JavascriptInterface
+        public void applyAppIconNow(int iconVariant) {
+            try {
+                int clampedVariant = Math.max(1, Math.min(ICON_ALIASES.length, iconVariant));
+                SharedPreferences prefs = getSharedPreferences(VocabelnWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
+                prefs.edit()
+                        .putInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, clampedVariant)
+                        .putBoolean(VocabelnWidgetProvider.KEY_ICON_CHANGE_PENDING, true)
+                        .commit();
+                runOnUiThread(() -> {
+                    moveTaskToBack(true);
+                    new Handler(Looper.getMainLooper()).postDelayed(
+                            () -> applyPendingLauncherIconVariant(true),
+                            220
+                    );
+                });
+            } catch (Exception e) {
+                Log.w("VocabelnIcon", "applyAppIconNow failed", e);
             }
         }
 
@@ -730,56 +793,93 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void applyPendingLauncherIconVariant() {
+    private int getActiveLauncherIconVariant() {
+        try {
+            PackageManager pm = getPackageManager();
+            String pkg = getPackageName();
+            for (int i = 0; i < ICON_ALIASES.length; i++) {
+                ComponentName cn = new ComponentName(pkg, pkg + ICON_ALIASES[i]);
+                int state = pm.getComponentEnabledSetting(cn);
+                if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                        || (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && i == 0)) {
+                    return i + 1;
+                }
+            }
+        } catch (Exception e) {
+            Log.w("VocabelnIcon", "getActiveLauncherIconVariant failed", e);
+        }
+        return 1;
+    }
+
+    private synchronized void applyPendingLauncherIconVariant(boolean forceImmediateRefresh) {
         try {
             SharedPreferences prefs = getSharedPreferences(VocabelnWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
             if (!prefs.getBoolean(VocabelnWidgetProvider.KEY_ICON_CHANGE_PENDING, false)) {
                 return;
             }
-            int variant = prefs.getInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, 1);
-            applyLauncherIconVariant(variant);
-            prefs.edit().putBoolean(VocabelnWidgetProvider.KEY_ICON_CHANGE_PENDING, false).apply();
+            int variant = Math.max(1, Math.min(ICON_ALIASES.length, prefs.getInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, 1)));
+            // Clear pending synchronously BEFORE triggering PackageManager (which may terminate background process)
+            prefs.edit().putBoolean(VocabelnWidgetProvider.KEY_ICON_CHANGE_PENDING, false).commit();
+            applyLauncherIconVariant(variant, forceImmediateRefresh);
         } catch (Exception e) {
             Log.w("VocabelnIcon", "applyPendingLauncherIconVariant failed", e);
         }
     }
 
-    private void applyLauncherIconVariant(int variant) {
+    private void applyLauncherIconVariant(int variant, boolean forceImmediateRefresh) {
         try {
             PackageManager pm = getPackageManager();
             String pkg = getPackageName();
-            String[] aliases = new String[]{
-                    pkg + ".MainActivityDefault",
-                    pkg + ".MainActivityGlass",
-                    pkg + ".MainActivityRed"
-            };
-            int targetIdx = Math.max(0, Math.min(2, variant - 1));
-            // 1. Gewünschten Alias zuerst aktivieren (Default-Zustand aus Manifest berücksichtigen)
-            ComponentName targetCn = new ComponentName(pkg, aliases[targetIdx]);
+            int targetIdx = Math.max(0, Math.min(ICON_ALIASES.length - 1, variant - 1));
+            ComponentName targetCn = new ComponentName(pkg, pkg + ICON_ALIASES[targetIdx]);
             int targetState = pm.getComponentEnabledSetting(targetCn);
-            boolean targetAlreadyEnabled = (targetState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
-                    || (targetState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && targetIdx == 0);
-            if (!targetAlreadyEnabled) {
-                pm.setComponentEnabledSetting(
-                        targetCn,
-                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                        PackageManager.DONT_KILL_APP
-                );
-            }
-            // 2. Alle anderen Aliase danach deaktivieren
-            for (int i = 0; i < aliases.length; i++) {
+            boolean needEnableTarget = !(targetState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                    || (targetState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && targetIdx == 0));
+
+            List<ComponentName> toDisable = new ArrayList<>();
+            for (int i = 0; i < ICON_ALIASES.length; i++) {
                 if (i == targetIdx) continue;
-                ComponentName cn = new ComponentName(pkg, aliases[i]);
+                ComponentName cn = new ComponentName(pkg, pkg + ICON_ALIASES[i]);
                 int curState = pm.getComponentEnabledSetting(cn);
                 boolean alreadyDisabled = (curState == PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
                         || (curState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && i > 0);
                 if (!alreadyDisabled) {
-                    pm.setComponentEnabledSetting(
-                            cn,
-                            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                            PackageManager.DONT_KILL_APP
-                    );
+                    toDisable.add(cn);
                 }
+            }
+
+            if (!needEnableTarget && toDisable.isEmpty()) {
+                return;
+            }
+
+            final int lastFlag = forceImmediateRefresh ? 0 : PackageManager.DONT_KILL_APP;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                try {
+                    List<PackageManager.ComponentEnabledSetting> batch = new ArrayList<>();
+                    if (needEnableTarget) {
+                        int f = toDisable.isEmpty() ? lastFlag : PackageManager.DONT_KILL_APP;
+                        batch.add(new PackageManager.ComponentEnabledSetting(
+                                targetCn, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, f));
+                    }
+                    for (int i = 0; i < toDisable.size(); i++) {
+                        int f = (i == toDisable.size() - 1) ? lastFlag : PackageManager.DONT_KILL_APP;
+                        batch.add(new PackageManager.ComponentEnabledSetting(
+                                toDisable.get(i), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, f));
+                    }
+                    pm.setComponentEnabledSettings(batch);
+                    return;
+                } catch (Exception batchEx) {
+                    Log.w("VocabelnIcon", "Batch setComponentEnabledSettings fallback", batchEx);
+                }
+            }
+
+            if (needEnableTarget) {
+                int f = toDisable.isEmpty() ? lastFlag : PackageManager.DONT_KILL_APP;
+                pm.setComponentEnabledSetting(targetCn, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, f);
+            }
+            for (int i = 0; i < toDisable.size(); i++) {
+                int f = (i == toDisable.size() - 1) ? lastFlag : PackageManager.DONT_KILL_APP;
+                pm.setComponentEnabledSetting(toDisable.get(i), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, f);
             }
         } catch (Exception e) {
             Log.w("VocabelnIcon", "applyLauncherIconVariant failed", e);
@@ -1090,8 +1190,10 @@ public class MainActivity extends Activity {
                     intent.addCategory(Intent.CATEGORY_OPENABLE);
                     intent.setType("*/*");
                     intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "text/plain", "*/*"});
+                    awaitingSystemPicker = true;
                     startActivityForResult(intent, REQ_PICK_BACKUP);
                 } catch (Exception ignored) {
+                    awaitingSystemPicker = false;
                 }
             });
         }

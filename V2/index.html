@@ -1162,10 +1162,25 @@
             <div class="settings-section" id="settings-widget-glass-section">
               <h3>App-Icon &amp; Widget-Glas (Live)</h3>
               <p class="muted" style="margin:0 0 10px;">
-                Wähle ein App-Icon-Design (wirkt im Android-Launcher beim Schließen/Wechseln der App) sowie Live-Regler für Transparenz und Weiß-/Schwarz-Anteil beider Home-Screen-Widgets.
+                Wähle zwischen drei klaren Adaptive-Icons (oben) und den drei klassischen Liquid-Glass-Designs (unten) sowie Transparenz und Helligkeit für beide Home-Screen-Widgets.
               </p>
 
               <div class="widget-icon-variant-grid" id="widget-icon-variant-group" role="radiogroup" aria-label="App-Icon Variante wählen">
+                <button type="button" class="widget-icon-option" data-icon-variant="4" role="radio" aria-checked="false">
+                  <img src="assets/icon-variants/variant-4.png" alt="Hell-Glas" />
+                  <span class="icon-option-label">Hell-Glas</span>
+                  <span class="icon-lock-pill hidden" data-icon-lock="4">Pro</span>
+                </button>
+                <button type="button" class="widget-icon-option" data-icon-variant="5" role="radio" aria-checked="false">
+                  <img src="assets/icon-variants/variant-5.png" alt="Obsidian" />
+                  <span class="icon-option-label">Obsidian</span>
+                  <span class="icon-lock-pill hidden" data-icon-lock="5">Pro</span>
+                </button>
+                <button type="button" class="widget-icon-option" data-icon-variant="6" role="radio" aria-checked="false">
+                  <img src="assets/icon-variants/variant-6.png" alt="Tiefblau" />
+                  <span class="icon-option-label">Tiefblau</span>
+                  <span class="icon-lock-pill hidden" data-icon-lock="6">Pro</span>
+                </button>
                 <button type="button" class="widget-icon-option active" data-icon-variant="1" role="radio" aria-checked="true">
                   <img src="assets/icon-variants/variant-1.jpg" alt="Klares Glas" />
                   <span class="icon-option-label">Klares Glas</span>
@@ -1181,6 +1196,12 @@
                   <span class="icon-option-label">Kristallglas</span>
                   <span class="icon-lock-pill hidden" data-icon-lock="3">Pro</span>
                 </button>
+              </div>
+              <div class="btn-row mt-8" style="flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+                <button type="button" class="btn btn-secondary btn-sm hidden" id="apply-app-icon-now-btn">
+                  App-Icon jetzt übernehmen
+                </button>
+                <span class="clean-word-meta" id="app-icon-launcher-status">Standard-Icon aktiv</span>
               </div>
 
               <div class="widget-glass-target-tabs" id="widget-glass-target-tabs" role="tablist" aria-label="Widget auswählen">

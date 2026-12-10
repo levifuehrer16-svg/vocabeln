@@ -4348,7 +4348,7 @@ function getWidgetAppearance() {
   const rawLarge = raw.large || {};
   const rawSmall = raw.small || {};
   return {
-    iconVariant: [1, 2, 3].includes(variantNum) ? variantNum : 1,
+    iconVariant: [1, 2, 3, 4, 5, 6].includes(variantNum) ? variantNum : 1,
     iconOpacity: clampPct(raw.iconOpacity, DEFAULT_WIDGET_APPEARANCE.iconOpacity),
     large: {
       opacity: clampPct(rawLarge.opacity, legacyOpacity),
@@ -4407,11 +4407,41 @@ function renderWidgetGlassSettingsUi() {
   bindVal('setting-widget-white-alpha', 'setting-widget-white-alpha-val', targetCfg.whiteAlpha);
   bindVal('setting-widget-black-alpha', 'setting-widget-black-alpha-val', targetCfg.blackAlpha);
 
+  const variantMeta = entitlementService.getAppIconVariantMeta(cfg.iconVariant);
   const iconImg = document.getElementById('preview-app-icon-img');
   if (iconImg) {
-    const targetSrc = `assets/icon-variants/variant-${cfg.iconVariant}.jpg`;
+    const targetSrc = variantMeta?.previewSrc || 'assets/icon-variants/variant-1.jpg';
     if (iconImg.getAttribute('src') !== targetSrc) iconImg.setAttribute('src', targetSrc);
     iconImg.style.opacity = '1';
+  }
+
+  const applyNowBtn = document.getElementById('apply-app-icon-now-btn');
+  const statusEl = document.getElementById('app-icon-launcher-status');
+  const bridge = typeof window !== 'undefined' ? window.AndroidWidget : null;
+  let launcherStatus = null;
+  if (bridge && typeof bridge.getActiveLauncherIconStatus === 'function') {
+    try {
+      launcherStatus = JSON.parse(bridge.getActiveLauncherIconStatus());
+    } catch {
+      launcherStatus = null;
+    }
+  }
+  const hasNativeSwitcher = Boolean(bridge && typeof bridge.setAppIconVariant === 'function');
+  if (applyNowBtn) {
+    applyNowBtn.classList.toggle('hidden', !(hasNativeSwitcher && typeof bridge?.applyAppIconNow === 'function'));
+  }
+  if (statusEl) {
+    const chosenLabel = variantMeta?.label || `Variante ${cfg.iconVariant}`;
+    if (!hasNativeSwitcher) {
+      statusEl.textContent = `Vorschau: ${chosenLabel} (Launcher-Icon-Wechsel in der Android-App)`;
+    } else if (launcherStatus?.pending) {
+      statusEl.textContent = `Vorgemerkt: ${chosenLabel} — tippe „App-Icon jetzt übernehmen“ oder verlasse die App (falls Startbildschirm-Verknüpfung alt bleibt, einmal neu platzieren)`;
+    } else if (launcherStatus && Number.isFinite(launcherStatus.activeVariant)) {
+      const activeLabel = entitlementService.getAppIconVariantMeta(launcherStatus.activeVariant)?.label || chosenLabel;
+      statusEl.textContent = `Im Launcher aktiv: ${activeLabel} (One UI: Verknüpfung auf Startbildschirm ggf. einmal neu aus App-Übersicht ziehen)`;
+    } else {
+      statusEl.textContent = `Ausgewählt: ${chosenLabel} — wechselt beim Verlassen der App`;
+    }
   }
 
   const largePreview = document.getElementById('preview-large-widget');
@@ -4483,6 +4513,9 @@ function applyWidgetAppearanceChange(patch = {}, { pushAndroid = true, target = 
       }
     } catch {
       // ignore bridge errors in browser mode
+    }
+    if (patch.iconVariant !== undefined) {
+      renderWidgetGlassSettingsUi();
     }
   }
 }
@@ -6867,12 +6900,26 @@ function wireStaticEvents() {
             typeof window !== 'undefined' && typeof window.AndroidWidget?.setAppIconVariant === 'function';
           showToast(
             hasAndroidBridge
-              ? `App-Icon „${label}“ gewählt — wechselt beim Verlassen der App`
+              ? `App-Icon „${label}“ gewählt — tippe „App-Icon jetzt übernehmen“ oder verlasse die App`
               : `App-Icon „${label}“ in der Vorschau gespeichert (Launcher-Wechsel nur in der Android-App)`
           );
         },
       });
     });
+  });
+  document.getElementById('apply-app-icon-now-btn')?.addEventListener('click', () => {
+    const cfg = getWidgetAppearance();
+    const label = entitlementService.getAppIconVariantMeta(cfg.iconVariant)?.label || `Variante ${cfg.iconVariant}`;
+    if (typeof window !== 'undefined' && typeof window.AndroidWidget?.applyAppIconNow === 'function') {
+      try {
+        window.AndroidWidget.applyAppIconNow(cfg.iconVariant);
+        showToast(`App-Icon „${label}“ wird jetzt übernommen…`);
+      } catch {
+        showToast(`App-Icon „${label}“ konnte nicht direkt angewendet werden`);
+      }
+    } else {
+      showToast(`App-Icon „${label}“: Launcher-Wechsel ist nur in der Android-App verfügbar`);
+    }
   });
   document.getElementById('toggle-small-flame-swap-btn')?.addEventListener('click', () => {
     const cur = getWidgetAppearance();

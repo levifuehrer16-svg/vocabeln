@@ -26,13 +26,13 @@ test('default all_unlocked mode grants all icon variants and multi-language acce
   const service = createEntitlementService({ storage });
   assert.equal(service.getDevMode(), 'all_unlocked');
   assert.equal(service.hasEntitlement(ENTITLEMENTS.PRO), true);
-  assert.equal(service.canSelectAppIconVariant(1), true);
-  assert.equal(service.canSelectAppIconVariant(2), true);
-  assert.equal(service.canSelectAppIconVariant(3), true);
+  for (const id of [1, 2, 3, 4, 5, 6]) {
+    assert.equal(service.canSelectAppIconVariant(id), true);
+  }
   assert.equal(service.canUse('unlimited_languages', { nextCount: 3 }).allowed, true);
 });
 
-test('free_preview locks icon variants 2 & 3 and 2nd+ language and invokes onPaywallRequired', async () => {
+test('free_preview locks icon variants 2, 3, 5, 6 while keeping 1 & 4 free and invokes onPaywallRequired', async () => {
   const storage = createMemoryStorage({ [ENTITLEMENT_DEV_MODE_KEY]: 'free_preview' });
   let paywallCalls = [];
   const service = createEntitlementService({
@@ -43,8 +43,11 @@ test('free_preview locks icon variants 2 & 3 and 2nd+ language and invokes onPay
   assert.equal(service.getDevMode(), 'free_preview');
   assert.equal(service.hasEntitlement(ENTITLEMENTS.PRO), false);
   assert.equal(service.canSelectAppIconVariant(1), true);
+  assert.equal(service.canSelectAppIconVariant(4), true);
   assert.equal(service.canSelectAppIconVariant(2), false);
   assert.equal(service.canSelectAppIconVariant(3), false);
+  assert.equal(service.canSelectAppIconVariant(5), false);
+  assert.equal(service.canSelectAppIconVariant(6), false);
 
   assert.equal(service.canUse('unlimited_languages', { nextCount: 1 }).allowed, true);
   assert.equal(service.canUse('unlimited_languages', { nextCount: 2 }).allowed, false);
@@ -52,7 +55,7 @@ test('free_preview locks icon variants 2 & 3 and 2nd+ language and invokes onPay
   let allowedRuns = 0;
   const blocked = service.requestAccess(
     'custom_app_icons',
-    { variant: 2 },
+    { variant: 5 },
     { onAllowed: () => allowedRuns++ }
   );
   assert.equal(blocked.locked, true);
@@ -66,12 +69,14 @@ test('free_preview locks icon variants 2 & 3 and 2nd+ language and invokes onPay
   assert.equal(purchaseRes.ok, true);
   assert.equal(purchaseRes.unlocked, true);
   assert.equal(storage.getItem(ENTITLEMENT_DEV_MODE_KEY), 'all_unlocked');
-  assert.equal(service.canSelectAppIconVariant(2), true);
+  for (const id of [2, 3, 5, 6]) {
+    assert.equal(service.canSelectAppIconVariant(id), true);
+  }
   assert.equal(service.canUse('unlimited_languages', { nextCount: 2 }).allowed, true);
 
   const allowedResult = service.requestAccess(
     'custom_app_icons',
-    { variant: 2 },
+    { variant: 5 },
     { onAllowed: () => allowedRuns++ }
   );
   assert.equal(allowedResult.locked, false);
