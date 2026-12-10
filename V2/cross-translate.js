@@ -1,17 +1,22 @@
 /**
- * cross-translate.js — Shared EN <-> FR Mini-Translation Engine (V2.3.2)
+ * cross-translate.js — Modular Multi-Language Mini-Translation Engine
  *
- * Provides instant offline German-pivot EN<->FR mini-translations across all vocab cards
- * and lists, backed by localStorage caching + zero-key batched `/api/translate` hydration.
+ * Provides instant offline German-pivot mini-translations between any active
+ * target languages across all vocab cards and lists, backed by localStorage
+ * caching + zero-key batched `/api/translate` hydration.
+ * Automatically stays hidden when fewer than 2 target languages are active.
  */
 
 import { geminiGenerateContent, GEMINI_TEXT_MODELS } from './gemini-client.js';
+import { getLanguageMeta, normalizeLangCode, resolveTtsLocale } from './languages/registry.js';
 
 export const CROSS_TRANS_STORAGE_KEY = 'vocabeln_cross_trans_cache_v1';
 const MAX_CACHE_ENTRIES = 5000;
 
-const enToFrLocal = new Map();
-const frToEnLocal = new Map();
+// Dynamic map: `${from}->${to}` => Map<normWord, shortGloss>
+const pairLocalMaps = new Map();
+let activeCrossLanguages = ['en', 'fr'];
+let customCrossLanguages = [];
 let memoryCache = null;
 let speakHandlerInstalled = false;
 const inflightRequests = new Map();
@@ -102,108 +107,150 @@ function makeCacheKey(fromLang, toLang, word) {
   return `${fromLang}->${toLang}:${normWordKey(word)}`;
 }
 
-/**
- * Builds two fast offline lookup maps (EN->FR and FR->EN) via shared German translations
- * plus any explicit frTranslation / enTranslation fields on cards.
- */
-export function initCrossTranslationIndex(enVocabList = [], frVocabList = [], extraFrList = []) {
-  enToFrLocal.clear();
-  frToEnLocal.clear();
+function getOrCreatePairMap(fromLang, toLang) {
+  const key = `${fromLang}->${toLang}`;
+  let map = pairLocalMaps.get(key);
+  if (!map) {
+    map = new Map();
+    pairLocalMaps.set(key, map);
+  }
+  return map;
+}
 
-  const enByDe = new Map();
-  const frByDe = new Map();
-
-  const cleanFrItems = [];
-  for (const item of frVocabList || []) {
-    if (!item) continue;
-    const word = String(item.word || item.french_term || '').trim();
-    const trans = String(item.translation || item.meaning_de || '').trim();
-    if (!word) continue;
-    cleanFrItems.push({ word, trans, enTranslation: item.enTranslation });
-    const fk = normWordKey(word);
-    if (item.enTranslation && fk && !frToEnLocal.has(fk)) {
-      frToEnLocal.set(fk, cleanShortCrossGloss(item.enTranslation));
-    }
-    for (const de of normalizeGermanMeanings(trans)) {
-      if (!frByDe.has(de)) frByDe.set(de, word);
+export function setCrossActiveLanguages(langs = [], customLanguages = []) {
+  const list = Array.isArray(langs) ? langs : [];
+  const clean = [];
+  const seen = new Set();
+  for (const raw of list) {
+    const code = normalizeLangCode(raw, '');
+    if (code && !seen.has(code)) {
+      seen.add(code);
+      clean.push(code);
     }
   }
+  activeCrossLanguages = clean;
+  customCrossLanguages = Array.isArray(customLanguages) ? customLanguages : [];
+  return [...activeCrossLanguages];
+}
 
-  for (const fc of extraFrList || []) {
-    if (!fc) continue;
-    const word = String(fc.word || fc.french_term || '').trim();
-    const trans = String(fc.translation || fc.meaning_de || '').trim();
-    if (!word) continue;
-    cleanFrItems.push({ word, trans, enTranslation: fc.enTranslation });
-    const fk = normWordKey(word);
-    if (fc.enTranslation && fk && !frToEnLocal.has(fk)) {
-      frToEnLocal.set(fk, cleanShortCrossGloss(fc.enTranslation));
-    }
-    for (const de of normalizeGermanMeanings(trans)) {
-      if (!frByDe.has(de)) frByDe.set(de, word);
-    }
-  }
+export function getCrossActiveLanguages() {
+  return [...activeCrossLanguages];
+}
 
-  const cleanEnItems = [];
-  for (const item of enVocabList || []) {
-    if (!item || item.language === 'fr') continue;
-    const word = String(item.word || '').trim();
-    const trans = String(item.translation || '').trim();
-    if (!word) continue;
-    cleanEnItems.push({ word, trans, frTranslation: item.frTranslation });
-    const ek = normWordKey(word);
-    if (item.frTranslation && ek && !enToFrLocal.has(ek)) {
-      enToFrLocal.set(ek, cleanShortCrossGloss(item.frTranslation));
-    }
-    for (const de of normalizeGermanMeanings(trans)) {
-      if (!enByDe.has(de)) enByDe.set(de, word);
-    }
-  }
+export function clearCrossTranslationMemory() {
+  pairLocalMaps.clear();
+  memoryCache = null;
+}
 
-  for (const item of cleanEnItems) {
-    const ek = normWordKey(item.word);
-    if (!ek || enToFrLocal.has(ek)) continue;
-    for (const de of normalizeGermanMeanings(item.trans)) {
-      const frHit = frByDe.get(de);
-      if (frHit) {
-        const shortHit = cleanShortCrossGloss(frHit);
-        if (shortHit) {
-          enToFrLocal.set(ek, shortHit);
-          break;
-        }
-      }
-    }
-  }
-
-  for (const item of cleanFrItems) {
-    const fk = normWordKey(item.word);
-    if (!fk || frToEnLocal.has(fk)) continue;
-    for (const de of normalizeGermanMeanings(item.trans)) {
-      const enHit = enByDe.get(de);
-      if (enHit) {
-        const shortHit = cleanShortCrossGloss(enHit);
-        if (shortHit) {
-          frToEnLocal.set(fk, shortHit);
-          break;
-        }
-      }
-    }
-  }
-
-  return { enToFrCount: enToFrLocal.size, frToEnCount: frToEnLocal.size };
+export function resolveCrossTargetLang(fromLang) {
+  const from = normalizeLangCode(fromLang, '');
+  if (!from || activeCrossLanguages.length < 2) return null;
+  if (!activeCrossLanguages.includes(from)) return null;
+  const other = activeCrossLanguages.find((code) => code !== from);
+  return other || null;
 }
 
 /**
- * Synchronously resolves EN->FR or FR->EN mini-translation from cache or local pivot index.
- * Returns null when language is not 'en' or 'fr', or '' when not yet resolved.
+ * Builds fast offline German-pivot lookup maps across all active languages.
+ * Supports both:
+ *  - initCrossTranslationIndex(enList, frList, extraFrList)
+ *  - initCrossTranslationIndex(allVocabList, extraList, activeLanguages, customLanguages)
  */
-export function getCrossMiniTranslationSync(word, language) {
-  const from = String(language || '').toLowerCase();
-  if (from !== 'en' && from !== 'fr') return null;
+export function initCrossTranslationIndex(
+  primaryList = [],
+  secondaryList = [],
+  extraOrActiveLangs = [],
+  customLanguagesArg = null
+) {
+  pairLocalMaps.clear();
+  if (Array.isArray(customLanguagesArg)) {
+    customCrossLanguages = customLanguagesArg;
+  }
+
+  let extraItems = [];
+  if (Array.isArray(extraOrActiveLangs) && extraOrActiveLangs.length && typeof extraOrActiveLangs[0] === 'string') {
+    setCrossActiveLanguages(extraOrActiveLangs, customLanguagesArg || customCrossLanguages);
+  } else if (Array.isArray(extraOrActiveLangs)) {
+    extraItems = extraOrActiveLangs;
+  }
+
+  const itemsByLang = new Map();
+  const deToWordByLang = new Map();
+
+  const registerItem = (item, fallbackLang) => {
+    if (!item) return;
+    const lang = normalizeLangCode(item.language || fallbackLang, fallbackLang);
+    const word = String(item.word || item.target_expression || item.french_term || '').trim();
+    const trans = String(item.translation || item.meaning_de || '').trim();
+    if (!word) return;
+
+    if (!itemsByLang.has(lang)) itemsByLang.set(lang, []);
+    itemsByLang.get(lang).push({ word, trans });
+
+    if (!deToWordByLang.has(lang)) deToWordByLang.set(lang, new Map());
+    const deMap = deToWordByLang.get(lang);
+    for (const de of normalizeGermanMeanings(trans)) {
+      if (!deMap.has(de)) deMap.set(de, word);
+    }
+
+    const nk = normWordKey(word);
+    if (item.frTranslation && nk && lang !== 'fr') {
+      const m = getOrCreatePairMap(lang, 'fr');
+      if (!m.has(nk)) m.set(nk, cleanShortCrossGloss(item.frTranslation));
+    }
+    if (item.enTranslation && nk && lang !== 'en') {
+      const m = getOrCreatePairMap(lang, 'en');
+      if (!m.has(nk)) m.set(nk, cleanShortCrossGloss(item.enTranslation));
+    }
+  };
+
+  for (const item of primaryList || []) registerItem(item, 'en');
+  for (const item of secondaryList || []) registerItem(item, 'fr');
+  for (const item of extraItems || []) registerItem(item, 'fr');
+
+  const langs = Array.from(itemsByLang.keys());
+  for (const fromLang of langs) {
+    const items = itemsByLang.get(fromLang) || [];
+    for (const toLang of langs) {
+      if (fromLang === toLang) continue;
+      const targetDeMap = deToWordByLang.get(toLang);
+      if (!targetDeMap) continue;
+      const pMap = getOrCreatePairMap(fromLang, toLang);
+      for (const item of items) {
+        const nk = normWordKey(item.word);
+        if (!nk || pMap.has(nk)) continue;
+        for (const de of normalizeGermanMeanings(item.trans)) {
+          const hit = targetDeMap.get(de);
+          if (hit) {
+            const shortHit = cleanShortCrossGloss(hit);
+            if (shortHit) {
+              pMap.set(nk, shortHit);
+              break;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    enToFrCount: pairLocalMaps.get('en->fr')?.size || 0,
+    frToEnCount: pairLocalMaps.get('fr->en')?.size || 0,
+    pairCount: pairLocalMaps.size,
+  };
+}
+
+/**
+ * Synchronously resolves cross-language mini-translation from cache or local pivot index.
+ * Returns null when fewer than 2 languages are active or source is inactive, or '' when not yet resolved.
+ */
+export function getCrossMiniTranslationSync(word, language, targetLanguage = null) {
+  const from = normalizeLangCode(language, '');
+  const to = targetLanguage ? normalizeLangCode(targetLanguage, '') : resolveCrossTargetLang(from);
+  if (!from || !to || from === to) return null;
   const cleanWord = String(word || '').trim();
   if (!cleanWord) return null;
 
-  const to = from === 'en' ? 'fr' : 'en';
   const cache = readCache();
   const cKey = makeCacheKey(from, to, cleanWord);
   if (typeof cache[cKey] === 'string' && cache[cKey]) {
@@ -211,35 +258,43 @@ export function getCrossMiniTranslationSync(word, language) {
   }
 
   const norm = normWordKey(cleanWord);
-  const localMap = from === 'en' ? enToFrLocal : frToEnLocal;
-  const hit = localMap.get(norm);
+  const localMap = pairLocalMaps.get(`${from}->${to}`);
+  const hit = localMap?.get(norm);
   if (hit) return cleanShortCrossGloss(hit);
 
   return '';
 }
 
-export function renderCrossMiniBadgeHtml(word, language, { compact = false } = {}) {
-  const from = String(language || '').toLowerCase();
-  if ((from !== 'en' && from !== 'fr') || !String(word || '').trim()) return '';
-  const to = from === 'en' ? 'fr' : 'en';
-  const toLabel = to === 'fr' ? 'Französisch' : 'Englisch';
-  const cached = getCrossMiniTranslationSync(word, from) || '';
+export function renderCrossMiniBadgeHtml(word, language, { compact = false, targetLanguage = null } = {}) {
+  const from = normalizeLangCode(language, '');
+  const to = targetLanguage ? normalizeLangCode(targetLanguage, '') : resolveCrossTargetLang(from);
+  if (!from || !to || from === to || !String(word || '').trim()) return '';
+
+  const toMeta = getLanguageMeta(to, { customLanguages: customCrossLanguages });
+  const toLabel = toMeta.nameDe || to.toUpperCase();
+  const toTag = toMeta.shortBadge || to.toUpperCase();
+  const cached = getCrossMiniTranslationSync(word, from, to) || '';
   const isReady = Boolean(cached);
 
   return `<span class="mini-cross-pill ${compact ? 'compact' : ''} ${isReady ? '' : 'is-pending'}" data-cross-word="${escapeHtml(
     String(word).trim()
-  )}" data-cross-from="${from}" data-cross-to="${to}" data-cross-ready="${isReady ? '1' : '0'}" title="Mini-Übersetzung (${toLabel}) · Tippen zum Anhören"><span class="mini-cross-tag ${to}">${to.toUpperCase()}</span><span class="mini-cross-val">${
+  )}" data-cross-from="${escapeHtml(from)}" data-cross-to="${escapeHtml(to)}" data-cross-ready="${isReady ? '1' : '0'}" title="Mini-Übersetzung (${escapeHtml(toLabel)}) · Tippen zum Anhören"><span class="mini-cross-tag ${escapeHtml(to)}">${escapeHtml(toTag)}</span><span class="mini-cross-val">${
     isReady ? escapeHtml(cached) : '…'
   }</span></span>`;
 }
 
 async function translateSingleFallback(word, fromLang, toLang) {
+  const fromMeta = getLanguageMeta(fromLang, { customLanguages: customCrossLanguages });
+  const toMeta = getLanguageMeta(toLang, { customLanguages: customCrossLanguages });
+  const sl = fromMeta.translateCode || fromLang;
+  const tl = toMeta.translateCode || toLang;
+
   // 1. Local proxy
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
     const res = await fetch(
-      `/api/translate?sl=${encodeURIComponent(fromLang)}&tl=${encodeURIComponent(toLang)}&q=${encodeURIComponent(word)}`,
+      `/api/translate?sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(word)}`,
       { signal: controller.signal }
     );
     clearTimeout(timer);
@@ -257,8 +312,8 @@ async function translateSingleFallback(word, fromLang, toLang) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
     const res = await fetch(
-      `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(fromLang)}&tl=${encodeURIComponent(
-        toLang
+      `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(
+        tl
       )}&dt=t&q=${encodeURIComponent(word)}`,
       { signal: controller.signal }
     );
@@ -278,7 +333,7 @@ async function translateSingleFallback(word, fromLang, toLang) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
     const res = await fetch(
-      `https://api.mymemory.translated.net/get?q=${encodeURIComponent(word)}&langpair=${encodeURIComponent(`${fromLang}|${toLang}`)}`,
+      `https://api.mymemory.translated.net/get?q=${encodeURIComponent(word)}&langpair=${encodeURIComponent(`${sl}|${tl}`)}`,
       { signal: controller.signal }
     );
     clearTimeout(timer);
@@ -295,8 +350,8 @@ async function translateSingleFallback(word, fromLang, toLang) {
 
 async function tryAiJsonBatch(words, fromLang, toLang, settings) {
   if (!words.length) return {};
-  const fromLabel = fromLang === 'fr' ? 'Französisch' : 'Englisch';
-  const toLabel = toLang === 'fr' ? 'Französisch' : 'Englisch';
+  const fromLabel = getLanguageMeta(fromLang, { customLanguages: customCrossLanguages }).nameDe;
+  const toLabel = getLanguageMeta(toLang, { customLanguages: customCrossLanguages }).nameDe;
   const prompt = `Übersetze jedes dieser ${fromLabel}-Wörter kurz und natürlich ins ${toLabel} (1-3 Wörter pro Eintrag). Antworte NUR als JSON-Objekt {"translations":{"wort":"übersetzung"}}:\n${JSON.stringify(
     words
   )}`;
@@ -361,9 +416,9 @@ async function tryAiJsonBatch(words, fromLang, toLang, settings) {
 }
 
 export async function fetchCrossTranslationBatch(words = [], fromLang = 'en', toLang = 'fr', settings = {}) {
-  const from = String(fromLang || '').toLowerCase();
-  const to = String(toLang || '').toLowerCase();
-  if ((from !== 'en' && from !== 'fr') || (to !== 'en' && to !== 'fr') || from === to) {
+  const from = normalizeLangCode(fromLang, '');
+  const to = normalizeLangCode(toLang, '');
+  if (!from || !to || from === to) {
     return {};
   }
 
@@ -376,7 +431,7 @@ export async function fetchCrossTranslationBatch(words = [], fromLang = 'en', to
     const nk = normWordKey(w);
     if (!nk || seen.has(nk)) continue;
     seen.add(nk);
-    const syncVal = getCrossMiniTranslationSync(w, from);
+    const syncVal = getCrossMiniTranslationSync(w, from, to);
     if (syncVal) {
       results[nk] = syncVal;
     } else {
@@ -388,6 +443,8 @@ export async function fetchCrossTranslationBatch(words = [], fromLang = 'en', to
 
   const cache = readCache();
   let cacheDirty = false;
+  const fromTrans = getLanguageMeta(from, { customLanguages: customCrossLanguages }).translateCode || from;
+  const toTrans = getLanguageMeta(to, { customLanguages: customCrossLanguages }).translateCode || to;
 
   // Batch up to 8 words joined by '\n' via /api/translate
   for (let i = 0; i < missing.length; i += 8) {
@@ -400,7 +457,7 @@ export async function fetchCrossTranslationBatch(words = [], fromLang = 'en', to
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 6000);
         const res = await fetch(
-          `/api/translate?sl=${encodeURIComponent(from)}&tl=${encodeURIComponent(to)}&q=${encodeURIComponent(joined)}`,
+          `/api/translate?sl=${encodeURIComponent(fromTrans)}&tl=${encodeURIComponent(toTrans)}&q=${encodeURIComponent(joined)}`,
           { signal: controller.signal }
         );
         clearTimeout(timer);
@@ -481,19 +538,16 @@ export async function hydrateCrossTranslations(rootEl, { settings = {}, maxItems
   const pendingEls = Array.from(rootEl.querySelectorAll('.mini-cross-pill[data-cross-ready="0"]'));
   if (!pendingEls.length) return;
 
-  const grouped = {
-    'en->fr': new Map(),
-    'fr->en': new Map(),
-  };
+  const grouped = new Map();
 
   for (const el of pendingEls) {
     const word = (el.dataset.crossWord || '').trim();
-    const from = (el.dataset.crossFrom || '').toLowerCase();
-    const to = (el.dataset.crossTo || '').toLowerCase();
-    if (!word || (from !== 'en' && from !== 'fr') || (to !== 'en' && to !== 'fr')) continue;
+    const from = normalizeLangCode(el.dataset.crossFrom || '', '');
+    const to = normalizeLangCode(el.dataset.crossTo || '', '');
+    if (!word || !from || !to || from === to) continue;
 
     // Immediate sync re-check in case cache was populated
-    const syncVal = getCrossMiniTranslationSync(word, from);
+    const syncVal = getCrossMiniTranslationSync(word, from, to);
     if (syncVal) {
       const valNode = el.querySelector('.mini-cross-val');
       if (valNode) valNode.textContent = syncVal;
@@ -503,15 +557,19 @@ export async function hydrateCrossTranslations(rootEl, { settings = {}, maxItems
     }
 
     const pairKey = `${from}->${to}`;
-    const map = grouped[pairKey];
-    if (map && map.size < maxItems) {
+    let map = grouped.get(pairKey);
+    if (!map) {
+      map = new Map();
+      grouped.set(pairKey, map);
+    }
+    if (map.size < maxItems) {
       const nk = normWordKey(word);
       if (!map.has(nk)) map.set(nk, word);
     }
   }
 
   const jobs = [];
-  for (const [pairKey, wordMap] of Object.entries(grouped)) {
+  for (const [pairKey, wordMap] of grouped.entries()) {
     if (!wordMap.size) continue;
     const [from, to] = pairKey.split('->');
     const wordList = Array.from(wordMap.values());
@@ -551,9 +609,10 @@ export function installCrossMiniSpeakHandler(speakFn) {
     e.stopPropagation();
     e.preventDefault();
     const val = pill.querySelector('.mini-cross-val')?.textContent?.trim() || '';
-    const toLang = (pill.dataset.crossTo || 'en').toLowerCase();
+    const toLang = normalizeLangCode(pill.dataset.crossTo || 'en', 'en');
     if (val && val !== '…') {
-      speakFn(val, toLang === 'fr' ? 'fr-FR' : 'en-GB', 0.92);
+      const ttsLocale = resolveTtsLocale(toLang, { customLanguages: customCrossLanguages });
+      speakFn(val, ttsLocale, 0.92);
     }
   });
 }

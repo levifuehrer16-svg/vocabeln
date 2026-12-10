@@ -12,6 +12,8 @@
  *    with automatic fallback to direct browser `fetch()` when hosted statically (e.g. Firebase Hosting).
  */
 
+import { resolveChirp3Locale } from './languages/registry.js';
+
 export const GEMINI_ENDPOINT_CACHE_KEY = 'vocabeln_gemini_endpoint_v1';
 
 export const GEMINI_TEXT_MODELS = [
@@ -432,11 +434,8 @@ export function stripSsmlToPlainText(text) {
 export function resolveChirp3HdVoice(voiceId = 'Fenrir', lang = 'de-DE') {
   const allowed = ['Fenrir', 'Kore', 'Puck', 'Aoede', 'Charon', 'Sadaltager'];
   const cleanVoice = allowed.includes(voiceId) ? voiceId : 'Fenrir';
-  const norm = String(lang || 'de-DE').trim().toLowerCase();
-  let langCode = 'de-DE';
-  if (norm.startsWith('fr')) langCode = 'fr-FR';
-  else if (norm === 'en-us' || norm === 'en_us') langCode = 'en-US';
-  else if (norm.startsWith('en')) langCode = 'en-GB';
+  const langCode = resolveChirp3Locale(lang);
+  if (!langCode) return null;
   return `${langCode}-Chirp3-HD-${cleanVoice}`;
 }
 
@@ -458,11 +457,11 @@ export async function googleCloudTtsSynthesize({
   }
 
   const derivedLangCode =
-    (/^([a-z]{2}-[A-Z]{2})-/.exec(String(voiceName || '')) || [])[1] || lang;
+    (/^([a-z]{2,3}-[A-Z0-9]{2,4})-/i.exec(String(voiceName || '')) || [])[1] || lang;
 
   const payload = {
     input: { text: plainText },
-    voice: { languageCode: derivedLangCode, name: voiceName },
+    voice: voiceName ? { languageCode: derivedLangCode, name: voiceName } : { languageCode: derivedLangCode },
     audioConfig: { audioEncoding: 'MP3' },
   };
 

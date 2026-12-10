@@ -23,6 +23,7 @@ import {
   stripSsmlToPlainText,
   resolveChirp3HdVoice,
 } from './gemini-client.js';
+import { resolveTtsLocale } from './languages/registry.js';
 
 export const AUDIO_ENGINE_VOICES = [
   { id: 'Fenrir', label: 'Fenrir (Standard · markant & ruhig)', cloudDe: 'de-DE-Neural2-B', cloudEn: 'en-GB-Neural2-B', cloudFr: 'fr-FR-Neural2-B', chirpDe: 'de-DE-Chirp3-HD-Fenrir', chirpEnGb: 'en-GB-Chirp3-HD-Fenrir', chirpEnUs: 'en-US-Chirp3-HD-Fenrir', chirpFr: 'fr-FR-Chirp3-HD-Fenrir', openai: 'onyx' },
@@ -498,11 +499,14 @@ function speakLocalNativeOrNatural(text, { lang = 'de-DE', rate = 1.0 }) {
 const inflightPrefetches = new Map();
 
 function pickChirp3VoiceForMeta(voiceMeta, lang = 'de-DE') {
+  const resolved = resolveChirp3HdVoice(voiceMeta.id, lang);
+  if (!resolved) return null;
   const norm = String(lang || 'de-DE').toLowerCase();
-  if (norm.startsWith('fr')) return voiceMeta.chirpFr || resolveChirp3HdVoice(voiceMeta.id, lang);
-  if (norm === 'en-us' || norm === 'en_us') return voiceMeta.chirpEnUs || resolveChirp3HdVoice(voiceMeta.id, lang);
-  if (norm.startsWith('en')) return voiceMeta.chirpEnGb || resolveChirp3HdVoice(voiceMeta.id, lang);
-  return voiceMeta.chirpDe || resolveChirp3HdVoice(voiceMeta.id, lang);
+  if (norm.startsWith('fr') && voiceMeta.chirpFr) return voiceMeta.chirpFr;
+  if ((norm === 'en-us' || norm === 'en_us') && voiceMeta.chirpEnUs) return voiceMeta.chirpEnUs;
+  if (norm.startsWith('en') && voiceMeta.chirpEnGb) return voiceMeta.chirpEnGb;
+  if (norm.startsWith('de') && voiceMeta.chirpDe) return voiceMeta.chirpDe;
+  return resolved;
 }
 
 async function resolveCloudAudioBlob(cleanText, { lang = 'de-DE', rate = 1.0, voiceMeta, settings = {}, trace = [] }) {
@@ -516,6 +520,10 @@ async function resolveCloudAudioBlob(cleanText, { lang = 'de-DE', rate = 1.0, vo
   const tryChirp3 = async () => {
     if (!googleTtsKey) return null;
     const chirpVoice = pickChirp3VoiceForMeta(voiceMeta, lang);
+    if (!chirpVoice) {
+      trace.push(`Chirp 3 HD (${lang}): Sprache nicht unterstützt, übersprungen`);
+      return null;
+    }
     try {
       const { blob } = await synthGoogleCloudTier(plainText, {
         apiKey: googleTtsKey,
@@ -555,19 +563,28 @@ async function resolveCloudAudioBlob(cleanText, { lang = 'de-DE', rate = 1.0, vo
 
   // 3. Google Cloud TTS Quota Downgrade (Neural2 -> WaveNet -> Standard, plaintext)
   if (googleTtsKey) {
-    const langPrefix = lang.slice(0, 2).toLowerCase();
+    const targetLocale = resolveTtsLocale(lang, { settings });
+    const langPrefix = targetLocale.slice(0, 2).toLowerCase();
     const baseCloudVoice =
-      langPrefix === 'fr' ? voiceMeta.cloudFr : langPrefix === 'en' ? voiceMeta.cloudEn : voiceMeta.cloudDe;
-    const tiers = [
-      { name: baseCloudVoice, label: 'Neural2' },
-      { name: baseCloudVoice.replace('Neural2', 'Wavenet'), label: 'WaveNet' },
-      { name: baseCloudVoice.replace('Neural2', 'Standard'), label: 'Standard' },
-    ];
+      langPrefix === 'fr'
+        ? voiceMeta.cloudFr
+        : langPrefix === 'en'
+          ? voiceMeta.cloudEn
+          : langPrefix === 'de'
+            ? voiceMeta.cloudDe
+            : null;
+    const tiers = baseCloudVoice
+      ? [
+          { name: baseCloudVoice, label: 'Neural2' },
+          { name: baseCloudVoice.replace('Neural2', 'Wavenet'), label: 'WaveNet' },
+          { name: baseCloudVoice.replace('Neural2', 'Standard'), label: 'Standard' },
+        ]
+      : [{ name: '', label: `Cloud (${targetLocale})` }];
     for (const tier of tiers) {
       try {
         return await synthGoogleCloudTier(plainText, {
           apiKey: googleTtsKey,
-          lang,
+          lang: targetLocale,
           voiceName: tier.name,
           tierLabel: tier.label,
         });

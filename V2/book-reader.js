@@ -19,24 +19,22 @@ import {
 import { recordLearnedWordOnCalendar } from './vocab-calendar.js';
 import { renderCrossMiniBadgeHtml, hydrateCrossTranslations } from './cross-translate.js';
 import { geminiGenerateContent, GEMINI_TEXT_MODELS } from './gemini-client.js';
+import {
+  BUILTIN_LANGUAGES,
+  getLanguageMeta as registryGetLanguageMeta,
+} from './languages/registry.js';
 
 export const BOOK_READER_STORAGE_KEY = 'vocabeln_book_reader_v1';
 const READER_MEDIA_DB_NAME = 'vocabeln_reader_media_v1';
 const READER_MEDIA_STORE = 'pages';
 
 export const READER_LANGUAGES = [
-  { code: 'en', label: 'Englisch', ttsLang: 'en-GB', translateCode: 'en' },
-  { code: 'fr', label: 'Französisch', ttsLang: 'fr-FR', translateCode: 'fr' },
-  { code: 'es', label: 'Spanisch', ttsLang: 'es-ES', translateCode: 'es' },
-  { code: 'la', label: 'Latein', ttsLang: 'it-IT', translateCode: 'la' },
-  { code: 'it', label: 'Italienisch', ttsLang: 'it-IT', translateCode: 'it' },
-  { code: 'pt', label: 'Portugiesisch', ttsLang: 'pt-PT', translateCode: 'pt' },
-  { code: 'nl', label: 'Niederländisch', ttsLang: 'nl-NL', translateCode: 'nl' },
-  { code: 'ru', label: 'Russisch', ttsLang: 'ru-RU', translateCode: 'ru' },
-  { code: 'el', label: 'Griechisch / Altgriechisch', ttsLang: 'el-GR', translateCode: 'el' },
-  { code: 'ja', label: 'Japanisch', ttsLang: 'ja-JP', translateCode: 'ja' },
-  { code: 'zh', label: 'Chinesisch', ttsLang: 'zh-CN', translateCode: 'zh-CN' },
-  { code: 'de', label: 'Deutsch', ttsLang: 'de-DE', translateCode: 'de' },
+  ...BUILTIN_LANGUAGES.map((l) => ({
+    code: l.code,
+    label: l.code === 'el' ? 'Griechisch / Altgriechisch' : l.nameDe,
+    ttsLang: l.bcp47,
+    translateCode: l.translateCode || l.code,
+  })),
   { code: 'custom', label: 'Andere Sprache…', ttsLang: 'en-GB', translateCode: 'auto' },
 ];
 
@@ -50,17 +48,19 @@ export const PROMPT_TARGET_LANGUAGES = [
 
 export function getLanguageMeta(code = 'en', customName = '') {
   const cleanCode = String(code || 'en').trim().toLowerCase();
-  const base = READER_LANGUAGES.find((l) => l.code === cleanCode) || READER_LANGUAGES[READER_LANGUAGES.length - 1];
-  if (cleanCode === 'custom' || !READER_LANGUAGES.some((l) => l.code === cleanCode)) {
-    const label = String(customName || '').trim() || (cleanCode !== 'custom' ? code.toUpperCase() : 'Beliebige Sprache');
-    return {
-      code: cleanCode || 'custom',
-      label,
-      ttsLang: 'en-GB',
-      translateCode: cleanCode && cleanCode !== 'custom' && cleanCode.length <= 5 ? cleanCode : 'auto',
-    };
+  const base = READER_LANGUAGES.find((l) => l.code === cleanCode);
+  if (base && cleanCode !== 'custom') return base;
+  if (cleanCode === 'custom') {
+    const label = String(customName || '').trim() || 'Beliebige Sprache';
+    return { code: 'custom', label, ttsLang: 'en-GB', translateCode: 'auto' };
   }
-  return base;
+  const reg = registryGetLanguageMeta(cleanCode, { customName });
+  return {
+    code: reg.code,
+    label: reg.nameDe,
+    ttsLang: reg.bcp47,
+    translateCode: reg.translateCode || 'auto',
+  };
 }
 
 function renderLangOptionsHtml(selectedCode, list = READER_LANGUAGES) {

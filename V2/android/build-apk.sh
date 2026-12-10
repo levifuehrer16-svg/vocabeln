@@ -51,6 +51,7 @@ WEB_FILES=(
   "anti-shelf-help.js"
   "audio-engine.js"
   "backup-sync.js"
+  "entitlement-service.js"
   "quick-share.js"
   "book-reader.js"
   "cross-translate.js"
@@ -88,6 +89,12 @@ fi
 if [[ -d "${V2_DIR}/vendor" ]]; then
   cp -r "${V2_DIR}/vendor" "${ASSETS_WWW}/vendor"
 fi
+if [[ -d "${V2_DIR}/languages" ]]; then
+  cp -r "${V2_DIR}/languages" "${ASSETS_WWW}/languages"
+fi
+if [[ -d "${V2_DIR}/packs" ]]; then
+  cp -r "${V2_DIR}/packs" "${ASSETS_WWW}/packs"
+fi
 
 # 3. Compile Android resources with aapt2
 echo "[2/7] Compiling Android resources (incl. Samsung Widget layouts)..."
@@ -102,7 +109,7 @@ echo "[3/7] Linking resources and bundling assets..."
   --java "${BUILD_DIR}/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 35 \
-  --version-code 12 \
+  --version-code 14 \
   --version-name "2.4.0" \
   -o "${BUILD_DIR}/unaligned.apk" \
   "${BUILD_DIR}/compiled_res/res.zip"

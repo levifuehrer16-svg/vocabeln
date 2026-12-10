@@ -18,6 +18,7 @@ import {
   resolveChirp3HdVoice,
 } from './gemini-client.js';
 import { getSelectedVoiceId } from './audio-engine.js';
+import { getLanguageMeta, resolveTtsLocale } from './languages/registry.js';
 
 const DEFAULT_TIMEOUT_MS = 14000;
 
@@ -255,6 +256,13 @@ async function speakGeminiTts(text, apiKey, model = GEMINI_TTS_MODELS[0]) {
 
 async function speakGoogleCloudChirp3(text, apiKey, lang = 'en-GB', voiceId = getSelectedVoiceId() || 'Fenrir') {
   const chirpVoice = resolveChirp3HdVoice(voiceId, lang);
+  if (!chirpVoice) {
+    throw new FallbackableError(`Google Cloud Chirp 3 HD unterstützt Sprache ${lang} nicht`, {
+      status: 0,
+      provider: 'Chirp 3 HD',
+      reason: 'unsupported_lang',
+    });
+  }
   const res = await googleCloudTtsSynthesize({
     apiKey,
     text,
@@ -281,16 +289,23 @@ const dictionaryAudioCache = new Map();
 
 /**
  * Stufe 2a (kostenlos, ohne API-Key): Authentische Muttersprachler-MP3 aus dem
- * Free Dictionary API (Wiktionary/Oxford/Cambridge Aufnahmen) für Einzelwörter.
+ * Free Dictionary API (Wiktionary/Oxford/Cambridge Aufnahmen) für englische Einzelwörter.
  */
 async function speakDictionaryAudio(text, speechLang = 'en-GB', rate = 0.95) {
   const clean = String(text || '').trim();
+  const safeLang = resolveTtsLocale(speechLang);
+  if (!safeLang.toLowerCase().startsWith('en')) {
+    throw new FallbackableError('Wörterbuch-MP3 nur für Englisch verfügbar', {
+      provider: 'DictionaryAPI',
+      reason: 'unsupported_lang',
+    });
+  }
   // Nur für einzelne englische Wörter geeignet (Beispielsätze gehen an Online-TTS)
   if (!/^[a-zA-Z][a-zA-Z'-]{0,32}$/.test(clean)) {
     throw new FallbackableError('Kein Einzelwort für Wörterbuch-Audio', { reason: 'not_single_word' });
   }
-  const safeLang = speechLang === 'en-US' ? 'en-US' : 'en-GB';
-  const cacheKey = `${safeLang}::${clean.toLowerCase()}`;
+  const enVariant = safeLang === 'en-US' ? 'en-US' : 'en-GB';
+  const cacheKey = `${enVariant}::${clean.toLowerCase()}`;
   let audioUrl = dictionaryAudioCache.get(cacheKey);
 
   if (audioUrl === undefined) {
@@ -316,7 +331,7 @@ async function speakDictionaryAudio(text, speechLang = 'en-GB', rate = 0.95) {
         }
       }
     }
-    const wantUk = safeLang === 'en-GB';
+    const wantUk = enVariant === 'en-GB';
     const picked =
       candidates.find((u) => (wantUk ? /-uk\.mp3|\/uk\//i.test(u) : /-us\.mp3|\/us\//i.test(u))) ||
       candidates.find((u) => /-(uk|us|en)\.mp3/i.test(u)) ||
@@ -334,41 +349,40 @@ async function speakDictionaryAudio(text, speechLang = 'en-GB', rate = 0.95) {
   }
 
   await playAudioUrl(audioUrl, { rate });
-  return `Audio via Wörterbuch-MP3 (${safeLang})`;
+  return `Audio via Wörterbuch-MP3 (${enVariant})`;
 }
 
 /**
- * Stufe 2b (kostenlos, ohne API-Key): Glasklares englisches Online-TTS (en-GB / en-US)
- * über den lokalen /api/tts Proxy — funktioniert für Wörter UND volle Beispielsätze,
- * garantiert immer echtes Englisch (niemals Deutsch).
+ * Stufe 2b (kostenlos, ohne API-Key): Online-TTS über lokalen /api/tts Proxy
+ * für Wörter UND volle Beispielsätze in der jeweiligen Zielsprache.
  */
 async function speakFreeOnlineEnglishTts(text, speechLang = 'en-GB', rate = 0.95) {
-  const safeLang = speechLang === 'en-US' ? 'en-US' : 'en-GB';
+  const safeLang = resolveTtsLocale(speechLang);
   const url = `/api/tts?lang=${encodeURIComponent(safeLang)}&text=${encodeURIComponent(text)}`;
   const res = await fetchWithTimeout(url, {}, 7000);
   if (!res.ok) {
-    throw new FallbackableError(`Online-Englisch-TTS HTTP ${res.status}`, {
+    throw new FallbackableError(`Online-TTS HTTP ${res.status}`, {
       status: res.status,
-      provider: 'Online-Englisch-TTS',
+      provider: 'Online-TTS',
       reason: isFallbackableStatus(res.status) ? 'quota_or_limit' : 'api_error',
     });
   }
   const ct = res.headers.get('content-type') || '';
   if (!ct.includes('audio')) {
     throw new FallbackableError('Kein Audio-Stream erhalten', {
-      provider: 'Online-Englisch-TTS',
+      provider: 'Online-TTS',
       reason: 'invalid_content_type',
     });
   }
   const blob = await res.blob();
   if (blob.size < 128) {
     throw new FallbackableError('Audio-Datei zu klein', {
-      provider: 'Online-Englisch-TTS',
+      provider: 'Online-TTS',
       reason: 'empty_audio',
     });
   }
   await playBlobUrl(blob, rate);
-  return `Audio via Online-Englisch-TTS (${safeLang})`;
+  return `Audio via Online-TTS (${safeLang})`;
 }
 
 function loadSpeechVoices(timeoutMs = 700) {
@@ -395,29 +409,36 @@ function loadSpeechVoices(timeoutMs = 700) {
   });
 }
 
-function scoreEnglishVoice(voice, targetLang) {
+function scoreVoiceForLang(voice, targetLang) {
   const normLang = (voice.lang || '').toLowerCase().replace('_', '-');
-  if (!normLang.startsWith('en')) return -1;
+  const normTarget = String(targetLang || 'en-gb').toLowerCase().replace('_', '-');
+  const prefix = normTarget.split('-')[0];
+  if (!normLang.startsWith(prefix)) return -1;
   let score = 10;
-  if (normLang === targetLang) score += 40;
-  else if (normLang === 'en-gb' || normLang === 'en-us') score += 20;
+  if (normLang === normTarget) score += 40;
+  else if (normLang.startsWith(`${prefix}-`)) score += 20;
 
   const name = voice.name || '';
   if (/natural|neural|online/i.test(name)) score += 35;
-  if (/google\s+(uk|us)\s+english/i.test(name)) score += 30;
-  if (/libby|sonia|ryan|aria|guy|jenny|daniel|serena|samantha|ava|allison|kate|oliver/i.test(name)) {
+  if (/google/i.test(name)) score += 25;
+  if (/libby|sonia|ryan|aria|guy|jenny|daniel|serena|samantha|ava|allison|kate|oliver|denise|henri|conrad|katja/i.test(name)) {
     score += 20;
   }
   if (/desktop|espeak|compact/i.test(name)) score -= 12;
   return score;
 }
 
-export async function getEnglishBrowserVoices(targetLang = 'en-GB') {
+export async function getBrowserVoicesForLang(targetLang = 'en-GB') {
   const voices = await loadSpeechVoices(600);
-  const normTarget = (targetLang === 'en-US' ? 'en-us' : 'en-gb').toLowerCase();
+  const resolved = resolveTtsLocale(targetLang).toLowerCase();
+  const prefix = resolved.split('-')[0];
   return voices
-    .filter((v) => (v.lang || '').toLowerCase().replace('_', '-').startsWith('en'))
-    .sort((a, b) => scoreEnglishVoice(b, normTarget) - scoreEnglishVoice(a, normTarget));
+    .filter((v) => (v.lang || '').toLowerCase().replace('_', '-').startsWith(prefix))
+    .sort((a, b) => scoreVoiceForLang(b, resolved) - scoreVoiceForLang(a, resolved));
+}
+
+export async function getEnglishBrowserVoices(targetLang = 'en-GB') {
+  return getBrowserVoicesForLang(targetLang);
 }
 
 export async function speakBrowserFallback(
@@ -425,7 +446,7 @@ export async function speakBrowserFallback(
   { lang = 'en-GB', rate = 0.95, preferredVoiceName = '' } = {}
 ) {
   stopAllAudio();
-  const safeLang = lang === 'en-US' ? 'en-US' : lang === 'fr-FR' ? 'fr-FR' : 'en-GB';
+  const safeLang = resolveTtsLocale(lang);
   if (typeof window !== 'undefined' && window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
     try {
       window.AndroidTTS.speak(String(text || ''), safeLang);
@@ -438,11 +459,11 @@ export async function speakBrowserFallback(
     return 'Audio nicht unterstützt';
   }
 
-  const englishVoices = await getEnglishBrowserVoices(safeLang);
+  const matchedVoices = await getBrowserVoicesForLang(safeLang);
 
   return new Promise((resolve) => {
     const utterance = new SpeechSynthesisUtterance(text);
-    // Strikt auf Englisch setzen — niemals die deutsche Dokument-Sprache übernehmen
+    // Strikt auf Zielsprache setzen — niemals stillschweigend die UI-Sprache übernehmen
     utterance.lang = safeLang;
     utterance.rate = Math.max(0.65, Math.min(1.3, Number(rate) || 0.95));
     utterance.pitch = 1.0;
@@ -450,10 +471,10 @@ export async function speakBrowserFallback(
 
     let chosenVoice = null;
     if (preferredVoiceName) {
-      chosenVoice = englishVoices.find((v) => v.name === preferredVoiceName) || null;
+      chosenVoice = matchedVoices.find((v) => v.name === preferredVoiceName) || null;
     }
-    if (!chosenVoice && englishVoices.length > 0) {
-      chosenVoice = englishVoices[0];
+    if (!chosenVoice && matchedVoices.length > 0) {
+      chosenVoice = matchedVoices[0];
     }
 
     if (chosenVoice) {
@@ -462,11 +483,11 @@ export async function speakBrowserFallback(
     }
 
     const shortVoice = chosenVoice
-      ? chosenVoice.name.replace(/Microsoft\s+|\s+Online\s*\(Natural\)|\s+-\s+English.*$/gi, '').trim()
+      ? chosenVoice.name.replace(/Microsoft\s+|\s+Online\s*\(Natural\)|\s+-\s+(English|German|French|Spanish|Italian).*$/gi, '').trim()
       : `${safeLang} Standard`;
     const badgeLabel = chosenVoice
       ? `Audio via Browser-TTS (${shortVoice}, ${chosenVoice.lang})`
-      : `Audio via Browser-TTS (${safeLang} — keine lokale EN-Stimme)`;
+      : `Audio via Browser-TTS (${safeLang} — keine lokale Stimme)`;
 
     let finished = false;
     const done = () => {
@@ -485,12 +506,12 @@ export async function speakBrowserFallback(
 
 /**
  * Zentrale TTS-Routing-Funktion mit 3-Stufen-Fallback + Test-Simulation.
- * Erzwingt in jeder Stufe klares Englisch (en-GB / en-US).
+ * Unterstützt beliebige Zielsprachen über resolveTtsLocale().
  */
 export async function routeTTS(text, settings = {}) {
   const trace = [];
   const sim = settings.simulateFailure || 'none'; // 'none' | 'stage1' | 'stage1_2' | 'all_offline'
-  const lang = settings.speechLang === 'en-US' ? 'en-US' : 'en-GB';
+  const lang = resolveTtsLocale(settings.speechLang || 'en-GB', { settings });
   const rate = Number(settings.speechRate) || 0.95;
 
   // Stufe 1: Premium KI-TTS (Google Chirp 3 HD -> ElevenLabs -> Gemini 3.8 TTS -> OpenAI gpt-4o-mini-tts)
@@ -537,9 +558,9 @@ export async function routeTTS(text, settings = {}) {
     }
   }
 
-  // Stufe 2: Modell-Downgrade & kostenlose klare Englisch-Audio-Endpunkte (ohne API-Key)
+  // Stufe 2: Modell-Downgrade & kostenlose Audio-Endpunkte (ohne API-Key)
   if (sim === 'stage1_2' || sim === 'all_offline') {
-    trace.push('Stufe 2 (Downgrade & Online-Englisch-TTS): Simulierter HTTP 503 → Browser-Fallback');
+    trace.push('Stufe 2 (Downgrade & Online-TTS): Simulierter HTTP 503 → Browser-Fallback');
   } else {
     if (settings.geminiApiKey?.trim()) {
       try {
@@ -563,27 +584,29 @@ export async function routeTTS(text, settings = {}) {
         trace.push(`OpenAI tts-1 fehlgeschlagen (${err.status || err.reason})`);
       }
     }
-    // Stufe 2a: Echte englische Wörterbuch-Studio-Aufnahme für Einzelwörter (en-GB / en-US)
-    try {
-      const badge = await speakDictionaryAudio(text, lang, rate);
-      trace.push(`Wörterbuch-Studio-MP3 (${lang}): OK`);
-      return { badge, stage: 2, trace };
-    } catch (err) {
-      if (err.reason !== 'not_single_word') {
-        trace.push(`Wörterbuch-Audio übersprungen (${err.status || err.reason})`);
+    // Stufe 2a: Englische Wörterbuch-Studio-Aufnahme (nur für en-GB / en-US Einzelwörter)
+    if (lang.toLowerCase().startsWith('en')) {
+      try {
+        const badge = await speakDictionaryAudio(text, lang, rate);
+        trace.push(`Wörterbuch-Studio-MP3 (${lang}): OK`);
+        return { badge, stage: 2, trace };
+      } catch (err) {
+        if (err.reason !== 'not_single_word') {
+          trace.push(`Wörterbuch-Audio übersprungen (${err.status || err.reason})`);
+        }
       }
     }
-    // Stufe 2b: Klares kostenloses Online-Englisch-TTS (Wörter & ganze Beispielsätze)
+    // Stufe 2b: Kostenloses Online-TTS (Wörter & ganze Beispielsätze in Zielsprache)
     try {
       const badge = await speakFreeOnlineEnglishTts(text, lang, rate);
-      trace.push(`Online-Englisch-TTS (${lang}): OK`);
+      trace.push(`Online-TTS (${lang}): OK`);
       return { badge, stage: 2, trace };
     } catch (err) {
-      trace.push(`Online-Englisch-TTS fehlgeschlagen (${err.status || err.reason})`);
+      trace.push(`Online-TTS fehlgeschlagen (${err.status || err.reason})`);
     }
   }
 
-  // Stufe 3: Unzerstörbarer Offline-Fallback (Browser Web Speech API, strikt Englisch)
+  // Stufe 3: Unzerstörbarer Offline-Fallback (Browser Web Speech API in Zielsprache)
   const badge = await speakBrowserFallback(text, {
     lang,
     rate,
@@ -703,6 +726,7 @@ function sanitizeSvgMarkup(rawText) {
 }
 
 async function generateSvgViaClaude(vocab, prompt, apiKey, model) {
+  const langLabel = getLanguageMeta(vocab?.language || 'en').nameDe;
   const res = await fetchWithTimeout(
     'https://api.anthropic.com/v1/messages',
     {
@@ -719,7 +743,7 @@ async function generateSvgViaClaude(vocab, prompt, apiKey, model) {
         messages: [
           {
             role: 'user',
-            content: `Draw a clean, colorful, flat editorial SVG illustration (viewBox="0 0 768 432") as a visual mnemonic for the English word "${vocab.word}" (${vocab.translation}). Visual scene: ${prompt}. Use rich gradients and recognizable geometric/organic shapes. NO text or letters inside the SVG. Return ONLY raw <svg>...</svg> markup.`,
+            content: `Draw a clean, colorful, flat editorial SVG illustration (viewBox="0 0 768 432") as a visual mnemonic for the ${langLabel} vocabulary "${vocab.word}" (${vocab.translation}). Visual scene: ${prompt}. Use rich gradients and recognizable geometric/organic shapes. NO text or letters inside the SVG. Return ONLY raw <svg>...</svg> markup.`,
           },
         ],
       }),
@@ -774,6 +798,7 @@ async function generateSvgViaOpenAI(vocab, prompt, apiKey, model = 'gpt-4o-mini'
 }
 
 async function generateSvgViaGemini(vocab, prompt, apiKey, model = GEMINI_TEXT_MODELS[0]) {
+  const langLabel = getLanguageMeta(vocab?.language || 'en').nameDe;
   const res = await geminiGenerateContent({
     apiKey,
     model,
@@ -784,7 +809,7 @@ async function generateSvgViaGemini(vocab, prompt, apiKey, model = GEMINI_TEXT_M
           role: 'user',
           parts: [
             {
-              text: `Create a vivid, artistic flat SVG illustration (viewBox="0 0 768 432") for the English word "${vocab.word}" (${vocab.translation}). Scene: ${prompt}. Strictly NO text or letters inside the SVG. Return ONLY raw <svg>...</svg>.`,
+              text: `Create a vivid, artistic flat SVG illustration (viewBox="0 0 768 432") for the ${langLabel} vocabulary "${vocab.word}" (${vocab.translation}). Scene: ${prompt}. Strictly NO text or letters inside the SVG. Return ONLY raw <svg>...</svg>.`,
             },
           ],
         },
@@ -1149,7 +1174,8 @@ async function askOpenAIText(promptText, apiKey, model, maxTokens = 220) {
 export async function routeMnemonicExplanation(vocab, settings = {}) {
   const trace = [];
   const sim = settings.simulateFailure || 'none';
-  const instruction = `Erstelle eine ultra-einprägsame, kurze deutsche Eselsbrücke (max. 2 Sätze) plus ein kurzes Merkbild für das englische Oxford-5000-Wort "${vocab.word}" (${vocab.pos}, ${vocab.level}, Bedeutung: "${vocab.translation}"). Kein Markdown, direkt auf den Punkt.`;
+  const langLabel = getLanguageMeta(vocab?.language || 'en').nameDe;
+  const instruction = `Erstelle eine ultra-einprägsame, kurze deutsche Eselsbrücke (max. 2 Sätze) plus ein kurzes Merkbild für das ${langLabel}-Wort "${vocab.word}" (${vocab.pos || 'Vokabel'}, ${vocab.level || ''}, Bedeutung: "${vocab.translation}"). Kein Markdown, direkt auf den Punkt.`;
 
   // Stufe 1: Hauptmodelle
   if (sim === 'stage1' || sim === 'stage1_2' || sim === 'all_offline') {
@@ -1218,12 +1244,12 @@ export async function routeMnemonicExplanation(vocab, settings = {}) {
   }
 
   // Stufe 3: Lokale Eselsbrücke aus data/vocab.json
-  trace.push('Lokale data/vocab.json Eselsbrücke: OK');
+  trace.push('Lokale Eselsbrücke: OK');
   return {
     text:
       vocab.mnemonic ||
       `Merke dir „${vocab.word}“ (${vocab.translation}) im Kontext: „${vocab.example}“`,
-    badge: 'Eselsbrücke via Lokal (data/vocab.json)',
+    badge: 'Eselsbrücke via Lokal',
     stage: 3,
     trace,
   };
@@ -1238,7 +1264,8 @@ export async function routeFolderSuggestion(vocab, folderOptions = [], settings 
   const sim = settings.simulateFailure || 'none';
   const validIds = new Set(folderOptions.map((f) => f.id));
   const listText = folderOptions.map((f) => `${f.id} => ${f.pathLabel}`).join('\n');
-  const instruction = `Wähle aus folgender Ordnerliste exakt EINE passende folderId für das englische Wort "${vocab.word}" (${vocab.level}, ${vocab.pos}, Deutsch: "${vocab.translation}", Beispiel: "${vocab.example || ''}").\nAntworte NUR mit der exakten folderId ohne weiteren Text.\n\nOrdner:\n${listText}`;
+  const langLabel = getLanguageMeta(vocab?.language || 'en').nameDe;
+  const instruction = `Wähle aus folgender Ordnerliste exakt EINE passende folderId für das ${langLabel}-Wort "${vocab.word}" (${vocab.level || ''}, ${vocab.pos || ''}, Deutsch: "${vocab.translation}", Beispiel: "${vocab.example || ''}").\nAntworte NUR mit der exakten folderId ohne weiteren Text.\n\nOrdner:\n${listText}`;
 
   if (sim !== 'all_offline' && sim !== 'stage1_2') {
     const runners = [];

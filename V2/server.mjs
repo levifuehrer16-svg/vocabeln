@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveTtsLocale } from './languages/registry.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 5173;
@@ -19,7 +20,7 @@ const MIME = {
   '.ico': 'image/x-icon',
 };
 
-// In-Memory Audio-Cache für schnelle, wiederholte englische Aussprache
+// In-Memory Audio-Cache für schnelle, wiederholte Aussprache
 const ttsCache = new Map();
 const MAX_TTS_CACHE = 400;
 
@@ -40,8 +41,7 @@ function splitForTts(text, maxLen = 175) {
 }
 
 async function fetchTtsMp3(text, lang) {
-  // Unterstützte Lern-Sprachen: en-GB, en-US und fr-FR (niemals Deutsch!)
-  const safeLang = lang === 'fr-FR' ? 'fr-FR' : lang === 'en-US' ? 'en-US' : 'en-GB';
+  const safeLang = resolveTtsLocale(lang || 'en-GB');
   const cacheKey = `${safeLang}::${text.toLowerCase()}`;
   if (ttsCache.has(cacheKey)) {
     return ttsCache.get(cacheKey);
@@ -434,7 +434,7 @@ const server = http.createServer(async (req, res) => {
         }
       }
 
-      const voiceLang = language === 'fr' ? 'fr-FR' : 'en-GB';
+      const voiceLang = resolveTtsLocale(language || 'en');
       sendJson(res, 200, {
         ok: true,
         llmProvider: generated.llmProvider,
@@ -594,11 +594,11 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // Kostenloser TTS-Proxy (en-GB / en-US / fr-FR) für Wörter & Beispielsätze
+  // Kostenloser TTS-Proxy für Wörter & Beispielsätze in jeder Zielsprache
   if (cleanUrl === '/api/tts') {
     const text = (reqUrl.searchParams.get('text') || '').trim().slice(0, 450);
     const reqLang = reqUrl.searchParams.get('lang');
-    const lang = reqLang === 'fr-FR' ? 'fr-FR' : reqLang === 'en-US' ? 'en-US' : 'en-GB';
+    const lang = resolveTtsLocale(reqLang || 'en-GB');
     if (!text) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ error: 'Missing text parameter' }));

@@ -46,6 +46,7 @@ public class VocabelnWidgetProvider extends AppWidgetProvider {
     public static final String KEY_SMALL_FLAME_SWAP = "small_widget_flame_swap";
     public static final String KEY_ICON_VARIANT = "icon_variant";
     public static final String KEY_ICON_OPACITY = "icon_opacity";
+    public static final String KEY_ICON_CHANGE_PENDING = "icon_change_pending";
 
     public static final String ACTION_NEXT_WORD = "com.vocabeln.app.WIDGET_NEXT_WORD";
     public static final String EXTRA_OPEN_TAB = "extra_open_tab";

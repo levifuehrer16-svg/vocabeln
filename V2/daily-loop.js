@@ -10,6 +10,13 @@ import { FRENCH_ABITUR_SEED_CARDS } from './french-abitur-data.js';
 import { renderCrossMiniBadgeHtml, hydrateCrossTranslations } from './cross-translate.js';
 import { defaultSchedulerService } from './fsrs-scheduler.js';
 import { getWordSynonymsList, explainSynonymNuancesWithAi } from './synonym-branches.js';
+import {
+  getAllLanguages,
+  getLanguageMeta,
+  normalizeLangCode,
+  resolveTtsLocale,
+  getDirectionLabels,
+} from './languages/registry.js';
 
 export const DAILY_LOOP_STORAGE_KEY = 'oxford5000_daily_loop_v1';
 
@@ -69,6 +76,8 @@ export function createDailyLoopController({
   getAllVocab,
   getFrenchVocab,
   getSettings,
+  getActiveLanguages,
+  getCustomLanguages,
   onSpeakWord,
   onStartPodcast,
   onGoToWordList,
@@ -125,56 +134,81 @@ export function createDailyLoopController({
     onStateChanged?.();
   }
 
+  function resolveActiveLangs() {
+    const raw =
+      (typeof getActiveLanguages === 'function' ? getActiveLanguages() : null) ||
+      getSettings?.()?.activeLanguages || ['en', 'fr'];
+    const clean = (Array.isArray(raw) ? raw : ['en', 'fr']).map((c) => normalizeLangCode(c, '')).filter(Boolean);
+    return clean.length ? clean : ['en'];
+  }
+
+  function resolveCustomLangs() {
+    return (
+      (typeof getCustomLanguages === 'function' ? getCustomLanguages() : null) ||
+      getSettings?.()?.customLanguages ||
+      []
+    );
+  }
+
   function buildVocabLookupMap() {
+    const activeLangs = resolveActiveLangs();
+    const frActive = activeLangs.includes('fr');
     const map = new Map();
     for (const w of getAllVocab?.() || []) {
       map.set(w.id, {
         id: w.id,
         word: w.word,
         ipa: w.ipa || '',
+        reading: w.reading || '',
         translation: w.translation,
         example: w.example || '',
         mnemonic: w.mnemonic || '',
         synonyms: w.synonyms || [],
         level: w.level || 'B2',
-        language: w.language === 'fr' ? 'fr' : 'en',
+        language: normalizeLangCode(w.language),
         source: 'word_list',
       });
     }
-    for (const fw of getFrenchVocab?.() || []) {
-      map.set(fw.id, {
-        id: fw.id,
-        word: fw.word,
-        ipa: fw.ipa || '',
-        translation: fw.translation,
-        example: fw.example || '',
-        mnemonic: fw.mnemonic || '',
-        synonyms: fw.synonyms || [],
-        level: fw.level || 'B2',
-        language: 'fr',
-        source: 'french_vocab',
-      });
-    }
-    for (const fc of FRENCH_ABITUR_SEED_CARDS || []) {
-      if (!map.has(fc.id)) {
-        map.set(fc.id, {
-          id: fc.id,
-          word: fc.target_expression || fc.word,
-          ipa: '',
-          translation: fc.meaning_de || fc.translation || '',
-          example: fc.reference_sentence || '',
-          mnemonic: fc.grammar_trigger
-            ? `Grammatik: ${fc.grammar_trigger}${fc.french_synonyms?.length ? ` · Synonyme: ${fc.french_synonyms.join(', ')}` : ''}`
-            : '',
-          synonyms: fc.french_synonyms || [],
-          level: 'C1',
-          language: 'fr',
-          source: 'french_abitur',
-        });
+    if (frActive) {
+      for (const fw of getFrenchVocab?.() || []) {
+        if (!map.has(fw.id)) {
+          map.set(fw.id, {
+            id: fw.id,
+            word: fw.word,
+            ipa: fw.ipa || '',
+            reading: fw.reading || '',
+            translation: fw.translation,
+            example: fw.example || '',
+            mnemonic: fw.mnemonic || '',
+            synonyms: fw.synonyms || [],
+            level: fw.level || 'B2',
+            language: 'fr',
+            source: 'french_vocab',
+          });
+        }
+      }
+      for (const fc of FRENCH_ABITUR_SEED_CARDS || []) {
+        if (!map.has(fc.id)) {
+          map.set(fc.id, {
+            id: fc.id,
+            word: fc.target_expression || fc.word,
+            ipa: '',
+            reading: '',
+            translation: fc.meaning_de || fc.translation || '',
+            example: fc.reference_sentence || '',
+            mnemonic: fc.grammar_trigger
+              ? `Grammatik: ${fc.grammar_trigger}${fc.french_synonyms?.length ? ` · Synonyme: ${fc.french_synonyms.join(', ')}` : ''}`
+              : '',
+            synonyms: fc.french_synonyms || [],
+            level: 'C1',
+            language: 'fr',
+            source: 'french_abitur',
+          });
+        }
       }
     }
     for (const cw of store.customLoopWords || []) {
-      map.set(cw.id, cw);
+      map.set(cw.id, { ...cw, language: normalizeLangCode(cw.language) });
     }
     return map;
   }
@@ -257,12 +291,13 @@ export function createDailyLoopController({
     const cleanWord = String(word || '').trim();
     const cleanTrans = String(translation || '').trim();
     if (!cleanWord || !cleanTrans) return null;
-    const cleanLang = String(language || 'en').trim().toLowerCase() || 'en';
+    const cleanLang = normalizeLangCode(language, resolveActiveLangs()[0] || 'en');
     const id = `loop_custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const item = {
       id,
       word: cleanWord,
       ipa: '',
+      reading: '',
       translation: cleanTrans,
       example: String(example || '').trim(),
       mnemonic: 'Eigenes Extra-Wort im Daily Loop',
@@ -352,20 +387,10 @@ export function createDailyLoopController({
   function speakItem(item, { text = null, rate = 0.95 } = {}) {
     if (!item) return;
     const spoken = text || item.word;
-    const ttsMap = {
-      fr: 'fr-FR',
-      es: 'es-ES',
-      it: 'it-IT',
-      la: 'it-IT',
-      pt: 'pt-PT',
-      nl: 'nl-NL',
-      de: 'de-DE',
-      ru: 'ru-RU',
-      el: 'el-GR',
-      ja: 'ja-JP',
-      zh: 'zh-CN',
-    };
-    const langTag = ttsMap[String(item.language || 'en').toLowerCase()] || 'en-GB';
+    const langTag = resolveTtsLocale(item.language || 'en', {
+      customLanguages: resolveCustomLangs(),
+      settings: getSettings?.() || null,
+    });
     onSpeakWord?.(spoken, langTag, rate);
   }
 
@@ -566,6 +591,29 @@ export function createDailyLoopController({
     const securedToday = unified ? unified.completedToday : reviewedToday >= dailyGoal;
     const neededCards = unified ? unified.cardsNeededForStreak : Math.max(0, dailyGoal - reviewedToday);
 
+    const activeLangs = resolveActiveLangs();
+    const customLangs = resolveCustomLangs();
+    const frActive = activeLangs.includes('fr');
+    const settingsObj = getSettings?.() || {};
+    const nativeLang = settingsObj.nativeLang || 'de';
+    const activeLangBadges = activeLangs
+      .map((c) => getLanguageMeta(c, { customLanguages: customLangs, settings: settingsObj }).shortBadge)
+      .join(' · ');
+
+    const allKnownLangs = getAllLanguages(customLangs);
+    const activeSet = new Set(activeLangs);
+    const orderedLangChoices = [
+      ...activeLangs.map((c) => getLanguageMeta(c, { customLanguages: customLangs, settings: settingsObj })),
+      ...allKnownLangs.filter((l) => !activeSet.has(l.code) && l.code !== nativeLang),
+    ];
+
+    const curMeta = currentItem
+      ? getLanguageMeta(currentItem.language, { customLanguages: customLangs, settings: settingsObj })
+      : null;
+    const curDirLabels = currentItem
+      ? getDirectionLabels(currentItem.language, nativeLang, customLangs)
+      : null;
+
     container.innerHTML = `
       <div class="dl-shell">
         <div class="manager-clean-head">
@@ -573,7 +621,7 @@ export function createDailyLoopController({
             <div>
               <h1 style="margin:0;">Tagesrunde</h1>
               <p class="muted" style="margin:0.2rem 0 0;">
-                Deine persönlich ausgewählten Wörter (EN &amp; FR) · ${doneCount}/${totalSession} im Loop · Serie ${displayStreak} ${displayStreak === 1 ? 'Tag' : 'Tage'}
+                Deine persönlich ausgewählten Wörter (${escapeHtml(activeLangBadges)}) · ${doneCount}/${totalSession} im Loop · Serie ${displayStreak} ${displayStreak === 1 ? 'Tag' : 'Tage'}
               </p>
               <div id="dl-streak-status-banner" class="dl-streak-banner ${securedToday ? 'is-secured' : ''}">
                 ${
@@ -612,11 +660,11 @@ export function createDailyLoopController({
           <div class="card panel dl-empty">
             <h2 style="margin-top:0;">Deine Tagesrunde ist bereit</h2>
             <p class="muted">
-              Wähle in der <strong>Wortliste</strong> (Englisch oder Französisch) gezielt Wörter aus, die du täglich festigen willst — oder starte direkt mit 5 französischen Kern-Vokabeln.
+              Wähle in der <strong>Wortliste</strong> gezielt Wörter aus, die du täglich festigen willst — oder füge unten direkt eigene Vokabeln hinzu.
             </p>
             <div class="btn-row" style="justify-content:center;margin-top:1rem;">
               <button type="button" class="btn btn-primary" id="dl-empty-wordlist-btn">Wortliste öffnen</button>
-              <button type="button" class="btn btn-secondary" id="dl-seed-fr-btn">5 Französisch-Wörter laden</button>
+              <button type="button" class="btn btn-secondary ${frActive ? '' : 'hidden'}" id="dl-seed-fr-btn">5 Französisch-Wörter laden</button>
             </div>
           </div>
         `
@@ -624,9 +672,9 @@ export function createDailyLoopController({
               ? `
           <div class="card panel dl-card-stage" style="position:relative;">
             <div class="dl-card-meta">
-              <span class="lang-code-tag ${currentItem.language === 'fr' ? 'fr' : ''}">${
-                currentItem.language === 'fr' ? 'FR' : 'EN'
-              }</span>
+              <span class="lang-code-tag ${currentItem.language === 'fr' ? 'fr' : ''}">${escapeHtml(
+                curMeta.shortBadge
+              )}</span>
               <span class="clean-word-meta">${escapeHtml(currentItem.level)}</span>
               ${
                 (store.session.missedCounts[currentItem.id] || 0) > 0
@@ -667,18 +715,17 @@ export function createDailyLoopController({
             </div>
 
             <div class="dl-flashcard ${revealAnswer ? 'revealed' : ''}">
-              <div class="dl-prompt-label">${
-                direction === 'target_to_de'
-                  ? currentItem.language === 'fr'
-                    ? 'Französisch → Deutsch'
-                    : 'Englisch → Deutsch'
-                  : currentItem.language === 'fr'
-                    ? 'Deutsch → Französisch'
-                    : 'Deutsch → Englisch'
-              }</div>
-              <div class="dl-prompt-word">
+              <div class="dl-prompt-label">${escapeHtml(
+                direction === 'target_to_de' ? curDirLabels.targetToNative : curDirLabels.nativeToTarget
+              )}</div>
+              <div class="dl-prompt-word" dir="${direction === 'target_to_de' ? curMeta.dir : 'ltr'}">
                 ${escapeHtml(direction === 'target_to_de' ? currentItem.word : currentItem.translation)}
               </div>
+              ${
+                direction === 'target_to_de' && currentItem.reading
+                  ? `<div class="clean-word-meta" style="margin-top:0.25rem;">${escapeHtml(currentItem.reading)}</div>`
+                  : ''
+              }
               ${
                 direction === 'target_to_de' && currentItem.ipa
                   ? `<div class="clean-word-ipa" style="margin-top:0.35rem;">${escapeHtml(currentItem.ipa)}</div>`
@@ -700,10 +747,10 @@ export function createDailyLoopController({
                 <div class="dl-answer-box">
                   <div class="dl-answer-grid">
                     <div class="dl-answer-col-main">
-                      <div class="dl-answer-main">${escapeHtml(
+                      <div class="dl-answer-main" dir="${direction === 'target_to_de' ? 'ltr' : curMeta.dir}">${escapeHtml(
                         direction === 'target_to_de' ? currentItem.translation : currentItem.word
                       )}</div>
-                      ${renderCrossMiniBadgeHtml(currentItem.word, currentItem.language === 'fr' ? 'fr' : 'en')}
+                      ${renderCrossMiniBadgeHtml(currentItem.word, currentItem.language)}
                       ${(() => {
                         const allPool = [...(getAllVocab?.() || []), ...(getFrenchVocab?.() || [])];
                         const synData = getWordSynonymsList(currentItem, allPool);
@@ -740,7 +787,7 @@ export function createDailyLoopController({
                     <div class="dl-answer-col-extra">
                       ${
                         currentItem.example
-                          ? `<p class="dl-answer-example">„${escapeHtml(currentItem.example)}“</p>
+                          ? `<p class="dl-answer-example" dir="${curMeta.dir}">„${escapeHtml(currentItem.example)}“</p>
                              <div style="margin-top:0.35rem;">
                                <button type="button" class="glass-pill-btn" id="dl-speak-example-btn">
                                  ${SVG.audio} <span>Beispielsatz anhören</span>
@@ -854,13 +901,19 @@ export function createDailyLoopController({
               <span class="vocab-col-title">Extra-Wort hinzufügen</span>
             </div>
             <div class="dl-quick-add-form">
-              <input type="text" id="dl-add-word" placeholder="Vokabel (z. B. néanmoins / ubiquitous)" />
+              <input type="text" id="dl-add-word" placeholder="Vokabel in Zielsprache" />
               <input type="text" id="dl-add-trans" placeholder="Deutsche Bedeutung" />
               <input type="text" id="dl-add-example" placeholder="Optionaler Beispielsatz" />
               <div style="display:flex;gap:0.5rem;align-items:center;">
                 <select id="dl-add-lang" class="select-sm">
-                  <option value="fr">Französisch (FR)</option>
-                  <option value="en">Englisch (EN)</option>
+                  ${orderedLangChoices
+                    .map(
+                      (l, idx) =>
+                        `<option value="${escapeHtml(l.code)}" ${idx === 0 ? 'selected' : ''}>${escapeHtml(
+                          l.nameDe
+                        )} (${escapeHtml(l.shortBadge)})</option>`
+                    )
+                    .join('')}
                 </select>
                 <button type="button" class="btn btn-primary btn-sm" id="dl-add-submit-btn">Hinzufügen</button>
               </div>
@@ -886,17 +939,18 @@ export function createDailyLoopController({
                       .map((item) => {
                         const srs = store.srsById[item.id];
                         const isDone = store.session.doneIds.includes(item.id);
+                        const itemMeta = getLanguageMeta(item.language, { customLanguages: customLangs, settings: settingsObj });
                         return `
                           <div class="clean-word-row" style="padding:0.55rem 0.15rem;">
                             <div class="clean-word-top">
                               <div class="clean-word-main">
                                 <div class="clean-word-head">
-                                  <span class="lang-code-tag ${item.language === 'fr' ? 'fr' : ''}">${
-                                    item.language === 'fr' ? 'FR' : 'EN'
-                                  }</span>
+                                  <span class="lang-code-tag ${item.language === 'fr' ? 'fr' : ''}">${escapeHtml(
+                                    itemMeta.shortBadge
+                                  )}</span>
                                   <strong>${escapeHtml(item.word)}</strong>
                                   <span class="muted" style="font-size:0.82rem;">${escapeHtml(item.translation)}</span>
-                                  ${renderCrossMiniBadgeHtml(item.word, item.language === 'fr' ? 'fr' : 'en', { compact: true })}
+                                  ${renderCrossMiniBadgeHtml(item.word, item.language, { compact: true })}
                                 </div>
                               </div>
                               <div class="clean-word-actions">
@@ -1018,7 +1072,7 @@ export function createDailyLoopController({
       const w = container.querySelector('#dl-add-word')?.value || '';
       const t = container.querySelector('#dl-add-trans')?.value || '';
       const ex = container.querySelector('#dl-add-example')?.value || '';
-      const lang = container.querySelector('#dl-add-lang')?.value || 'fr';
+      const lang = container.querySelector('#dl-add-lang')?.value || activeLangs[0] || 'en';
       if (!w.trim() || !t.trim()) {
         showToast?.('Bitte Vokabel und deutsche Bedeutung eingeben.');
         return;

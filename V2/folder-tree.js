@@ -314,13 +314,13 @@ export function renderRecursiveFolderTree({
                          <span class="badge-level ${escapeHtml(w.level)}">${escapeHtml(w.level)}</span>
                          <strong>${escapeHtml(w.word)}</strong>
                          <span class="muted">— ${escapeHtml(w.translation)}</span>
-                         ${renderCrossMiniBadgeHtml(w.word, w.language === 'fr' ? 'fr' : 'en', { compact: true })}
+                         ${renderCrossMiniBadgeHtml(w.word, w.language || 'en', { compact: true })}
                          <span class="status-pill ${st}">${stLabel}</span>
                        </div>
                        <div class="btn-row">
                          <button type="button" class="btn btn-secondary btn-sm ft-speak-btn" data-word="${escapeHtml(
                            w.word
-                         )}" title="Vorlesen">${FT_SVG.audio}</button>
+                         )}" data-lang="${escapeHtml(w.language || 'en')}" title="Vorlesen">${FT_SVG.audio}</button>
                          <button type="button" class="btn btn-secondary btn-sm ft-edit-word-btn" data-id="${escapeHtml(
                            w.id
                          )}" title="Bearbeiten">Bearbeiten</button>
@@ -543,7 +543,7 @@ export function renderRecursiveFolderTree({
   container.querySelectorAll('.ft-speak-btn').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      callbacks.onSpeakWord(btn.dataset.word);
+      callbacks.onSpeakWord(btn.dataset.word, btn.dataset.lang);
     });
   });
 

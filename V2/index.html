@@ -177,7 +177,7 @@
                 Einsetzen: Aus
               </button>
               <button type="button" class="btn btn-secondary btn-sm" id="quick-direction-btn" title="Lernrichtung wechseln">
-                EN → DE
+                Ziel → DE
               </button>
               <button type="button" class="btn btn-secondary btn-sm" id="quick-listening-btn" title="Hör-Modus: Erst hören, dann aufdecken">
                 Hör-Modus: Aus
@@ -379,7 +379,7 @@
             <div>
               <h1 style="margin:0;">Wortliste <span class="clean-word-meta">(<span id="total-pill">0</span> Einträge)</span></h1>
               <p class="muted" id="manager-summary" style="margin:0.2rem 0 0;">
-                Englisch &amp; Französisch übersichtlich an einem Ort
+                Alle aktiven Sprachen übersichtlich an einem Ort
               </p>
             </div>
             <div class="btn-row">
@@ -405,11 +405,9 @@
             </div>
           </div>
 
-          <!-- Extra Spalte für Französisch & Sprach-Umschalter -->
+          <!-- Dynamische Sprach-Umschalter -->
           <div class="lang-column-bar" id="manager-lang-tabs" role="tablist" aria-label="Sprache oder Spalten wählen">
-            <button type="button" class="lang-pill active" data-lang-mode="split">EN + FR Spalten</button>
-            <button type="button" class="lang-pill" data-lang-mode="en">Englisch</button>
-            <button type="button" class="lang-pill" data-lang-mode="fr">Französisch</button>
+            <button type="button" class="lang-pill active" data-lang-mode="all">Alle Sprachen</button>
           </div>
 
           <!-- CEFR Level Fortschrittsbalken (kompakt & schlicht) -->
@@ -418,7 +416,7 @@
           <!-- Formular: Neue Vokabel -->
           <form class="add-word-form hidden" id="add-word-form">
             <div class="add-word-grid">
-              <input required id="new-word" placeholder="Wort (Englisch oder Französisch) *" />
+              <input required id="new-word" placeholder="Wort in Zielsprache *" />
               <input required id="new-translation" placeholder="Deutsche Übersetzung *" />
               <select id="new-lang">
                 <option value="en">Englisch (EN)</option>
@@ -912,6 +910,46 @@
 
           <!-- SEITE 2: LERNEN & SRS -->
           <div class="settings-tab-page hidden" id="settings-page-learning" data-settings-page="learning">
+            <div class="settings-section" id="settings-languages-section">
+              <h3>Aktive Lernsprachen</h3>
+              <p class="muted" style="margin:0 0 10px;">
+                Wähle eine oder mehrere Sprachen. Abitur-Aufgaben werden automatisch eingeblendet, sobald Englisch oder Französisch aktiv ist.
+              </p>
+              <div class="lang-chip-grid" id="settings-language-grid" role="group" aria-label="Aktive Lernsprachen verwalten"></div>
+              <div class="btn-row mt-8">
+                <button type="button" class="btn btn-secondary btn-sm" id="toggle-custom-lang-form-btn">
+                  + Eigene Sprache hinzufügen
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="reopen-onboarding-btn">
+                  Sprach-Auswahl öffnen
+                </button>
+              </div>
+              <div class="custom-lang-form hidden" id="custom-lang-form">
+                <div class="custom-lang-form-grid">
+                  <label class="input-group">
+                    <span>Name (z. B. Schwedisch) *</span>
+                    <input type="text" id="custom-lang-name" placeholder="Schwedisch" />
+                  </label>
+                  <label class="input-group">
+                    <span>Kürzel (2–4 Buchst.)</span>
+                    <input type="text" id="custom-lang-code" maxlength="6" placeholder="sv" />
+                  </label>
+                  <label class="input-group">
+                    <span>Stimm-Locale (optional)</span>
+                    <input type="text" id="custom-lang-bcp47" placeholder="sv-SE" />
+                  </label>
+                </div>
+                <label class="toggle-row small">
+                  <input type="checkbox" id="custom-lang-rtl" />
+                  <span>Rechts-nach-links-Schrift (RTL, z. B. Arabisch/Hebräisch)</span>
+                </label>
+                <div class="btn-row end">
+                  <button type="button" class="btn btn-secondary btn-sm" id="cancel-custom-lang-btn">Abbrechen</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="save-custom-lang-btn">Sprache anlegen</button>
+                </div>
+              </div>
+            </div>
+
             <div class="settings-section">
               <h3>Tagesziel &amp; Streak-Sicherung</h3>
               <p class="muted" style="margin:0 0 8px;">
@@ -1124,15 +1162,25 @@
             <div class="settings-section" id="settings-widget-glass-section">
               <h3>App-Icon &amp; Widget-Glas (Live)</h3>
               <p class="muted" style="margin:0 0 10px;">
-                Festes Liquid-Glass-App-Icon (Android Adaptive Layering) sowie Live-Regler für Gesamt-Transparenz und Weiß-/Schwarz-Anteil beider Home-Screen-Widgets.
+                Wähle ein App-Icon-Design (wirkt im Android-Launcher beim Schließen/Wechseln der App) sowie Live-Regler für Transparenz und Weiß-/Schwarz-Anteil beider Home-Screen-Widgets.
               </p>
 
-              <div class="widget-icon-fixed-row" style="display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:8px 10px;border-radius:12px;border:1px solid var(--border-hairline);background:var(--bg-subtle);">
-                <img src="assets/icon-fixed.png" alt="Vocabeln Liquid-Glass App-Icon" style="width:48px;height:48px;border-radius:12px;object-fit:cover;display:block;" />
-                <div>
-                  <div style="font-size:13px;font-weight:600;color:var(--text-primary);">Liquid-Glass App-Icon</div>
-                  <div class="muted" style="font-size:12px;">Mehrstufiges Adaptive Icon (Foreground, Glas-Verlauf &amp; Monochrom)</div>
-                </div>
+              <div class="widget-icon-variant-grid" id="widget-icon-variant-group" role="radiogroup" aria-label="App-Icon Variante wählen">
+                <button type="button" class="widget-icon-option active" data-icon-variant="1" role="radio" aria-checked="true">
+                  <img src="assets/icon-variants/variant-1.jpg" alt="Klares Glas" />
+                  <span class="icon-option-label">Klares Glas</span>
+                  <span class="icon-lock-pill hidden" data-icon-lock="1">Pro</span>
+                </button>
+                <button type="button" class="widget-icon-option" data-icon-variant="2" role="radio" aria-checked="false">
+                  <img src="assets/icon-variants/variant-2.jpg" alt="Milchglas" />
+                  <span class="icon-option-label">Milchglas</span>
+                  <span class="icon-lock-pill hidden" data-icon-lock="2">Pro</span>
+                </button>
+                <button type="button" class="widget-icon-option" data-icon-variant="3" role="radio" aria-checked="false">
+                  <img src="assets/icon-variants/variant-3.jpg" alt="Kristallglas" />
+                  <span class="icon-option-label">Kristallglas</span>
+                  <span class="icon-lock-pill hidden" data-icon-lock="3">Pro</span>
+                </button>
               </div>
 
               <div class="widget-glass-target-tabs" id="widget-glass-target-tabs" role="tablist" aria-label="Widget auswählen">
@@ -1145,11 +1193,6 @@
               </div>
 
               <div class="widget-glass-sliders">
-                <label class="widget-glass-slider-row">
-                  <span>Icon-Glas-Deckkraft</span>
-                  <input type="range" id="setting-icon-glass-opacity" class="range-slider" min="0" max="100" step="1" value="88" />
-                  <span class="mono-metric" id="setting-icon-glass-opacity-val">88%</span>
-                </label>
                 <label class="widget-glass-slider-row">
                   <span>Gesamt-Transparenz</span>
                   <input type="range" id="setting-widget-opacity" class="range-slider" min="0" max="100" step="1" value="72" />
@@ -1169,7 +1212,7 @@
 
               <div class="widget-glass-live-preview" id="widget-glass-live-preview" aria-label="Live-Vorschau für Icon und Widgets">
                 <div class="wgp-icon-tile">
-                  <img id="preview-app-icon-img" src="assets/icon-fixed.png" alt="Vocabeln App-Icon" />
+                  <img id="preview-app-icon-img" src="assets/icon-variants/variant-1.jpg" alt="Vocabeln App-Icon" />
                 </div>
                 <div class="wgp-widget-large" id="preview-large-widget">
                   <div class="wgp-meta">Heute 12/20 · 7T</div>
@@ -1224,6 +1267,16 @@
                 </button>
               </div>
               <div class="fallback-test-output hidden" id="fallback-test-output"></div>
+              <label class="input-group mt-12">
+                <span>Abo- &amp; Freischaltungs-Modus (Test-Umschalter)</span>
+                <select id="setting-entitlement-mode">
+                  <option value="all_unlocked">Alle Funktionen freigeschaltet (Standard)</option>
+                  <option value="free_preview">Free-Vorschau testen (1 Sprache, Icons 2–3 gesperrt)</option>
+                </select>
+              </label>
+              <p class="muted" id="entitlement-provider-status" style="margin:6px 0 0;font-size:12px;">
+                Status: Entwicklungs-Modus (alle Inhalte freigeschaltet).
+              </p>
             </div>
 
             <div class="settings-section danger-zone">
@@ -1286,12 +1339,19 @@
           <input type="hidden" id="ed-word-id" />
           <div class="add-word-grid">
             <label class="input-group">
-              <span>Wort (EN / FR) *</span>
+              <span>Wort (Zielsprache) *</span>
               <input required id="ed-word" placeholder="z. B. abolish" />
             </label>
             <label class="input-group">
               <span>Lautschrift (IPA)</span>
               <input id="ed-phonetic" placeholder="/əˈbɒlɪʃ/" />
+            </label>
+            <label class="input-group">
+              <span>Sprache</span>
+              <select id="ed-lang">
+                <option value="en">Englisch (EN)</option>
+                <option value="fr">Französisch (FR)</option>
+              </select>
             </label>
             <label class="input-group">
               <span>Wortart</span>
@@ -1545,6 +1605,64 @@
           <button type="button" class="btn btn-primary hidden" id="reset-next-step1-btn" disabled>Weiter (Schritt 2)</button>
           <button type="button" class="btn btn-primary hidden" id="reset-next-step2-btn">Passwort prüfen</button>
           <button type="button" class="btn btn-danger-soft hidden" id="reset-final-confirm-btn" disabled>Endgültig löschen</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Language Onboarding Modal (nur beim ersten Start) -->
+    <div id="language-onboarding-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
+      <div class="modal onboarding-modal">
+        <div class="modal-header">
+          <div>
+            <h2 id="onboarding-title">Welche Sprachen möchtest du lernen?</h2>
+            <p class="muted" style="margin:4px 0 0;">Wähle deine Lernsprachen — alles lässt sich später in den Einstellungen ändern.</p>
+          </div>
+          <button type="button" class="icon-btn" id="close-onboarding-btn" aria-label="Überspringen">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="onboarding-native-row">
+            <span class="muted">App- &amp; Muttersprache:</span>
+            <span class="lang-code-badge">DE</span>
+            <strong>Deutsch</strong>
+          </div>
+          <div class="lang-chip-grid" id="onboarding-language-grid" role="group" aria-label="Lernsprachen auswählen"></div>
+          <p class="muted hidden" id="onboarding-limit-hint" style="margin:10px 0 0;font-size:12px;">
+            Hinweis: In der Free-Vorschau ist 1 Lernsprache inklusive — weitere Sprachen lassen sich als Pro-Test freischalten.
+          </p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="onboarding-skip-btn">Später wählen (EN + FR)</button>
+          <button type="button" class="btn btn-primary" id="onboarding-confirm-btn">Starten</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Entitlement / Pro Paywall Modal -->
+    <div id="entitlement-paywall-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="paywall-title">
+      <div class="modal paywall-modal">
+        <div class="modal-header">
+          <div>
+            <span class="paywall-eyebrow">Vocabeln Pro</span>
+            <h2 id="paywall-title" style="margin:4px 0 0;">Weitere Funktion freischalten</h2>
+          </div>
+          <button type="button" class="icon-btn" id="paywall-cancel-btn" aria-label="Schließen">×</button>
+        </div>
+        <div class="modal-body">
+          <p id="paywall-description" style="margin:0 0 12px;">
+            Schalte mehrere parallele Lernsprachen und exklusive App-Icon-Varianten frei.
+          </p>
+          <ul class="paywall-benefits-list">
+            <li>Unbegrenzte Lernsprachen parallel kombinieren &amp; kreuzübersetzen</li>
+            <li>Zusätzliche Liquid-Glass-App-Icons (Milchglas &amp; Kristallglas)</li>
+            <li>Eigene benutzerdefinierte Sprachen inkl. IPA &amp; Vorlese-Stimme</li>
+          </ul>
+          <p class="muted" id="paywall-provider-note" style="margin:12px 0 0;font-size:12px;">
+            Entwicklungs-Vorschau: Freischaltung lokal testbar (später über Google Play / RevenueCat).
+          </p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="paywall-restore-btn">Käufe wiederherstellen</button>
+          <button type="button" class="btn btn-primary" id="paywall-unlock-btn">Pro jetzt freischalten</button>
         </div>
       </div>
     </div>

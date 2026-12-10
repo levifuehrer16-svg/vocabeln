@@ -1,4 +1,4 @@
-const CACHE_NAME = 'oxford5000-hig-pwa-v14';
+const CACHE_NAME = 'oxford5000-hig-pwa-v15';
 const APP_SHELL = [
   './',
   './index.html',
@@ -11,6 +11,11 @@ const APP_SHELL = [
   './fsrs-config.json',
   './sweet-spot.js',
   './folder-tree.js',
+  './synonym-branches.js',
+  './entitlement-service.js',
+  './languages/registry.js',
+  './packs/pack-loader.js',
+  './packs/catalog.json',
   './gemini-client.js',
   './ai-router.js',
   './audio-engine.js',
@@ -40,6 +45,10 @@ const APP_SHELL = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
+  './assets/icon-fixed.png',
+  './assets/icon-variants/variant-1.jpg',
+  './assets/icon-variants/variant-2.jpg',
+  './assets/icon-variants/variant-3.jpg',
 ];
 
 self.addEventListener('install', (event) => {

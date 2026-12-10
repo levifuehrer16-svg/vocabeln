@@ -30,10 +30,26 @@ import { getSynonymBranch, getWordSynonymsList, explainSynonymNuancesWithAi } fr
 import { FRENCH_ABITUR_SEED_CARDS } from './french-abitur-data.js';
 import {
   initCrossTranslationIndex,
+  setCrossActiveLanguages,
   renderCrossMiniBadgeHtml,
   hydrateCrossTranslations,
   installCrossMiniSpeakHandler,
 } from './cross-translate.js';
+import { createEntitlementService } from './entitlement-service.js';
+import {
+  DEFAULT_NATIVE_LANG,
+  normalizeLangCode,
+  getAllLanguages,
+  getLanguageMeta,
+  resolveTtsLocale,
+  resolveSpeechRecLocale,
+  getDirectionLabels,
+  isAbiturSupported,
+  hasStarterWordsForLanguage,
+  getStarterWordsForLanguage,
+  createCustomLanguageEntry,
+} from './languages/registry.js';
+import { loadActivePacks } from './packs/pack-loader.js';
 import { speakSegmentWithCascade, getSelectedVoiceId, setSelectedVoiceId, playAudioBlob } from './audio-engine.js';
 import { testGeminiConnection, normalizeApiKey, clearCachedGeminiSurface } from './gemini-client.js';
 import { initFirebaseApp } from './firebase-config.js';
@@ -83,6 +99,10 @@ const DEFAULT_SETTINGS = {
   micMode: false,
   dailyFolderId: 'ALL',
   theme: 'light',
+  nativeLang: DEFAULT_NATIVE_LANG,
+  activeLanguages: ['en', 'fr'],
+  customLanguages: [],
+  onboardingCompleted: false,
 };
 
 function addDaysToToday(days = 1) {
@@ -207,6 +227,7 @@ function highlightTargetWord(sentence, word) {
 let baseFolders = [];
 let baseVocab = [];
 let baseFrenchVocab = [];
+let baseExtraPackVocab = [];
 let softcodeDefaultSettings = { ...DEFAULT_SETTINGS };
 let state = loadState();
 let ui = {
@@ -240,13 +261,14 @@ let ui = {
   clozeInput: '',
   clozeVerdict: null, // { ok: boolean, message: string }
   managerQuery: '',
-  managerLangMode: 'split', // 'split' (EN + FR Spalten) | 'en' | 'fr'
+  managerLangMode: 'split', // 'split' | 'all' | language code
   managerStatus: 'all',
   managerLevel: 'ALL',
   managerPos: 'ALL',
   managerSort: 'default',
   managerVisibleCount: 40,
   managerFrVisibleCount: 40,
+  managerVisibleByLang: {},
   expandedWordId: null,
   cardMoreMenuOpen: false,
   cardShownForId: null,
@@ -277,6 +299,20 @@ function loadState() {
     if (!raw) return getFreshState();
     const parsed = JSON.parse(raw);
     const base = getFreshState();
+    const parsedSettings = parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {};
+    const hasExplicitOnboarding = parsedSettings.onboardingCompleted !== undefined;
+    const rawActive =
+      Array.isArray(parsedSettings.activeLanguages) && parsedSettings.activeLanguages.length
+        ? parsedSettings.activeLanguages.map((c) => normalizeLangCode(c)).filter(Boolean)
+        : ['en', 'fr'];
+    const mergedSettings = {
+      ...softcodeDefaultSettings,
+      ...parsedSettings,
+      nativeLang: parsedSettings.nativeLang || DEFAULT_NATIVE_LANG,
+      activeLanguages: Array.from(new Set(rawActive)),
+      customLanguages: Array.isArray(parsedSettings.customLanguages) ? parsedSettings.customLanguages : [],
+      onboardingCompleted: hasExplicitOnboarding ? Boolean(parsedSettings.onboardingCompleted) : true,
+    };
     return {
       ...base,
       ...parsed,
@@ -288,7 +324,7 @@ function loadState() {
       wordOverrides: parsed.wordOverrides || {},
       deletedWordIds: Array.isArray(parsed.deletedWordIds) ? parsed.deletedWordIds : [],
       recentTriage: Array.isArray(parsed.recentTriage) ? parsed.recentTriage : [],
-      settings: { ...softcodeDefaultSettings, ...(parsed.settings || {}) },
+      settings: mergedSettings,
       streak: { ...base.streak, ...(parsed.streak || {}) },
       progress: parsed.progress || {},
       customWords: Array.isArray(parsed.customWords) ? parsed.customWords : [],
@@ -298,6 +334,129 @@ function loadState() {
   } catch {
     return getFreshState();
   }
+}
+
+const entitlementService = createEntitlementService({
+  onStateChange: () => {
+    renderWidgetGlassSettingsUi();
+    renderSettingsLanguageGrid();
+    renderEntitlementSettingsUi();
+  },
+  onPaywallRequired: (payload) => openEntitlementPaywall(payload),
+});
+
+function getCustomLanguages() {
+  return Array.isArray(state.settings?.customLanguages) ? state.settings.customLanguages : [];
+}
+
+function getActiveLanguages() {
+  const list =
+    Array.isArray(state.settings?.activeLanguages) && state.settings.activeLanguages.length
+      ? state.settings.activeLanguages
+      : ['en', 'fr'];
+  const cleaned = Array.from(new Set(list.map((c) => normalizeLangCode(c)).filter(Boolean)));
+  return cleaned.length ? cleaned : ['en'];
+}
+
+function getPrimaryLearningLang() {
+  return getActiveLanguages()[0] || 'en';
+}
+
+function refreshCrossIndex() {
+  const active = getActiveLanguages();
+  const customLangs = getCustomLanguages();
+  setCrossActiveLanguages(active, customLangs);
+  initCrossTranslationIndex(getAllVocab(), [], active, customLangs);
+}
+
+function populateLanguageSelects(selectedVal = null) {
+  const active = getActiveLanguages();
+  const customLangs = getCustomLanguages();
+  const allLangs = getAllLanguages(customLangs);
+  const byCode = new Map(allLangs.map((l) => [l.code, l]));
+  const optionCodes = [...active];
+  if (selectedVal && !optionCodes.includes(normalizeLangCode(selectedVal))) {
+    optionCodes.push(normalizeLangCode(selectedVal));
+  }
+  const optionsHtml = optionCodes
+    .map((code) => {
+      const m = byCode.get(code) || getLanguageMeta(code, { customLanguages: customLangs, settings: state.settings });
+      return `<option value="${escapeHtml(code)}">${escapeHtml(m.nameDe)} (${escapeHtml(m.shortBadge)})</option>`;
+    })
+    .join('');
+
+  for (const id of ['new-lang', 'ed-lang']) {
+    const sel = document.getElementById(id);
+    if (!sel) continue;
+    const prev = selectedVal || sel.value;
+    sel.innerHTML = optionsHtml;
+    if (prev && optionCodes.includes(prev)) sel.value = prev;
+    else if (optionCodes.length) sel.value = optionCodes[0];
+  }
+}
+
+function syncLanguageAwareChrome() {
+  const activeLangs = getActiveLanguages();
+  const abiturOk = isAbiturSupported(activeLangs);
+  const abiturNavBtn = document.querySelector('.nav-tab[data-tab="abitur"]');
+  if (abiturNavBtn) abiturNavBtn.classList.toggle('hidden', !abiturOk);
+  if (
+    !abiturOk &&
+    (ui.activeTab === 'abitur' || ui.activeTab === 'feed' || (ui.activeTab === 'daily' && ui.dailyEngineMode === 'ash'))
+  ) {
+    ui.activeTab = 'loop';
+    ui.dailyEngineMode = 'classic';
+  }
+  populateLanguageSelects();
+}
+
+async function syncActiveLanguagePacks({ bust } = {}) {
+  const activeLanguages = getActiveLanguages();
+  const customLanguages = getCustomLanguages();
+  const packs = await loadActivePacks({
+    activeLanguages,
+    customLanguages,
+    cacheBust: bust || Date.now(),
+  });
+  baseFolders = packs.folders || [];
+  baseVocab = packs.enVocab || [];
+  baseFrenchVocab = packs.frVocab || [];
+  baseExtraPackVocab = packs.extraPackVocab || [];
+  if (ui.activeFolderId && !getFolderById(getAllFolders(), ui.activeFolderId)) {
+    ui.activeFolderId = findDeepestFolderId(getAllFolders()) || getRootFolderId(getAllFolders());
+  }
+  refreshCrossIndex();
+  syncLanguageAwareChrome();
+}
+
+function loadStarterWordsForLanguage(langCode) {
+  const code = normalizeLangCode(langCode);
+  const starter = getStarterWordsForLanguage(code);
+  if (!starter.length) {
+    showToast('Für diese Sprache ist noch kein Starter-Set hinterlegt');
+    return 0;
+  }
+  const existingIds = new Set((state.customWords || []).map((w) => w.id));
+  let added = 0;
+  for (const item of starter) {
+    if (!existingIds.has(item.id)) {
+      state.customWords.push({ ...item, folderId: `f-lang-${code}` });
+      existingIds.add(item.id);
+      added++;
+    }
+  }
+  persistState();
+  refreshCrossIndex();
+  ensureDailyDeck(true);
+  syncTodayNewWordsToLoop();
+  renderAll();
+  const meta = getLanguageMeta(code, { customLanguages: getCustomLanguages(), settings: state.settings });
+  showToast(
+    added > 0
+      ? `${added} Starter-Vokabeln für ${meta.nameDe} geladen`
+      : `Starter-Wortschatz für ${meta.nameDe} bereits geladen`
+  );
+  return added;
 }
 
 /**
@@ -443,20 +602,77 @@ function applyFoldersSnapshotFromJson(parsedFolders) {
  * Softcode (data/vocab.json) + Nutzer-Overrides + eigene Vokabeln (localStorage) minus gelöschte IDs.
  */
 function getAllVocab() {
+  const activeSet = new Set(getActiveLanguages());
   const deleted = new Set(state.deletedWordIds || []);
   const folders = getAllFolders();
   const overrides = state.wordOverrides || {};
   const map = new Map();
-  for (const w of baseVocab) {
-    if (!deleted.has(w.id)) map.set(w.id, w);
+
+  if (activeSet.has('en')) {
+    for (const w of baseVocab || []) {
+      if (w?.id && !deleted.has(w.id)) {
+        map.set(w.id, { ...w, language: normalizeLangCode(w.language || 'en') });
+      }
+    }
   }
+
+  if (activeSet.has('fr')) {
+    const seenFrWords = new Set();
+    for (const w of baseFrenchVocab || []) {
+      if (w?.id && !deleted.has(w.id)) {
+        const entry = { ...w, language: 'fr' };
+        map.set(w.id, entry);
+        if (w.word) seenFrWords.add(String(w.word).toLowerCase());
+      }
+    }
+    for (const fc of FRENCH_ABITUR_SEED_CARDS || []) {
+      const term = fc.target_expression || fc.word || '';
+      if (!term || deleted.has(fc.id) || seenFrWords.has(term.toLowerCase())) continue;
+      seenFrWords.add(term.toLowerCase());
+      map.set(fc.id, {
+        id: fc.id,
+        language: 'fr',
+        word: term,
+        ipa: '',
+        pos: 'Konnektor',
+        level: 'C1',
+        translation: fc.meaning_de || fc.translation || '',
+        synonyms: fc.french_synonyms || [],
+        example: fc.reference_sentence || '',
+        exampleDe: '',
+        mnemonic: fc.grammar_trigger ? `Grammatik: ${fc.grammar_trigger}` : '',
+        category: fc.abitur_topic || 'Abitur',
+      });
+    }
+  }
+
+  for (const w of baseExtraPackVocab || []) {
+    if (!w?.id || deleted.has(w.id)) continue;
+    const lang = normalizeLangCode(w.language || 'en');
+    if (activeSet.has(lang)) {
+      map.set(w.id, { ...w, language: lang });
+    }
+  }
+
   for (const cw of state.customWords || []) {
-    if (cw?.id && !deleted.has(cw.id)) map.set(cw.id, cw);
+    if (!cw?.id || deleted.has(cw.id)) continue;
+    const lang = normalizeLangCode(cw.language || 'en');
+    if (activeSet.has(lang)) {
+      map.set(cw.id, { ...cw, language: lang });
+    }
   }
+
   const out = [];
   for (const w of map.values()) {
     const ov = overrides[w.id];
     const merged = ov ? { ...w, ...ov, id: w.id } : { ...w };
+    merged.language = normalizeLangCode(merged.language || 'en');
+    if (!merged.folderId && merged.language !== 'en') {
+      const langFolderId = `f-lang-${merged.language}`;
+      if (folders.some((f) => f.id === langFolderId)) {
+        merged.folderId = langFolderId;
+      }
+    }
     merged.folderId = resolveWordFolderId(merged, folders);
     out.push(merged);
   }
@@ -464,49 +680,18 @@ function getAllVocab() {
 }
 
 function getFrenchVocab() {
-  const deleted = new Set(state.deletedWordIds || []);
-  const overrides = state.wordOverrides || {};
-  const map = new Map();
-  for (const w of baseFrenchVocab || []) {
-    if (!deleted.has(w.id)) {
-      map.set(w.id, { ...w, language: 'fr' });
-    }
-  }
-  const seenWords = new Set(Array.from(map.values()).map((w) => String(w.word || '').toLowerCase()));
-  for (const fc of FRENCH_ABITUR_SEED_CARDS || []) {
-    const term = fc.target_expression || fc.word || '';
-    if (!term || deleted.has(fc.id) || seenWords.has(term.toLowerCase())) continue;
-    seenWords.add(term.toLowerCase());
-    map.set(fc.id, {
-      id: fc.id,
-      language: 'fr',
-      word: term,
-      ipa: '',
-      pos: 'Konnektor',
-      level: 'C1',
-      translation: fc.meaning_de || fc.translation || '',
-      synonyms: fc.french_synonyms || [],
-      example: fc.reference_sentence || '',
-      exampleDe: '',
-      mnemonic: fc.grammar_trigger ? `Grammatik: ${fc.grammar_trigger}` : '',
-      category: fc.abitur_topic || 'Abitur',
-    });
-  }
-  for (const cw of state.customWords || []) {
-    if (cw?.id && cw.language === 'fr' && !deleted.has(cw.id)) {
-      map.set(cw.id, { ...cw, language: 'fr' });
-    }
-  }
-  const out = [];
-  for (const w of map.values()) {
-    const ov = overrides[w.id];
-    out.push(ov ? { ...w, ...ov, id: w.id, language: 'fr' } : w);
-  }
-  return out;
+  return getAllVocab().filter((w) => w.language === 'fr');
 }
 
 function getVocabById(id) {
-  return getAllVocab().find((w) => w.id === id) || getFrenchVocab().find((w) => w.id === id) || null;
+  const inActive = getAllVocab().find((w) => w.id === id);
+  if (inActive) return inActive;
+  const cw = (state.customWords || []).find((w) => w?.id === id);
+  if (!cw) return null;
+  const ov = state.wordOverrides?.[id];
+  const merged = ov ? { ...cw, ...ov, id: cw.id } : { ...cw };
+  merged.language = normalizeLangCode(merged.language || 'en');
+  return merged;
 }
 
 function speakLanguageText(text, langTag = 'en-GB', rate = 0.95, scope = 'vocab') {
@@ -564,8 +749,8 @@ function speakLanguageText(text, langTag = 'en-GB', rate = 0.95, scope = 'vocab'
     }
   }
 
-  // 3. French or Slow Browser Web Speech API
-  if (targetLang.toLowerCase().startsWith('fr') || Math.abs(safeRate - 0.95) > 0.12) {
+  // 3. Any Non-English Language or Custom Playback Speed via Browser Web Speech API
+  if (!targetLang.toLowerCase().startsWith('en') || Math.abs(safeRate - 0.95) > 0.12) {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -573,7 +758,7 @@ function speakLanguageText(text, langTag = 'en-GB', rate = 0.95, scope = 'vocab'
         u.lang = targetLang;
         u.rate = safeRate;
         const voices = window.speechSynthesis.getVoices() || [];
-        const prefix = targetLang.slice(0, 2).toLowerCase();
+        const prefix = targetLang.split('-')[0].toLowerCase();
         const best =
           voices.find((v) => v.lang?.toLowerCase().replace('_', '-') === targetLang.toLowerCase()) ||
           voices.find((v) => v.lang?.toLowerCase().startsWith(prefix));
@@ -586,7 +771,7 @@ function speakLanguageText(text, langTag = 'en-GB', rate = 0.95, scope = 'vocab'
     }
   }
 
-  // 4. Default Oxford multi-stage router for English
+  // 4. Default multi-stage router
   routeTTS(clean, { ...state.settings, speechLang: targetLang, speechRate: safeRate }).catch(() => {});
 }
 
@@ -1093,7 +1278,7 @@ function rateDailyCard(wordId, rating, sourceMode = null) {
       id: vocab.id,
       word: vocab.word,
       translation: vocab.translation,
-      language: vocab.language === 'fr' ? 'fr' : 'en',
+      language: normalizeLangCode(vocab.language || 'en'),
       source: 'new_daily',
       dateKey: getTodayKey(),
     });
@@ -1121,7 +1306,7 @@ function rateDailyCard(wordId, rating, sourceMode = null) {
     state.dailyDeck?.queue?.[0]
   ) {
     const nextVocab = getVocabById(state.dailyDeck.queue[0]);
-    if (nextVocab) handleSpeak(nextVocab.word);
+    if (nextVocab) handleSpeak(nextVocab.word, 'vocab', nextVocab.language);
   }
   if (state.settings.micMode && ui.activeTab === 'daily' && state.dailyDeck?.queue?.[0]) {
     startMicForActiveCard();
@@ -1226,7 +1411,13 @@ function startMicForActiveCard() {
   if (!vocab) return;
 
   const rec = new SpeechRec();
-  rec.lang = state.settings.reverseDirection || state.settings.clozeMode ? 'en-GB' : 'de-DE';
+  rec.lang =
+    state.settings.reverseDirection || state.settings.clozeMode
+      ? resolveSpeechRecLocale(vocab.language || 'en', {
+          customLanguages: getCustomLanguages(),
+          settings: state.settings,
+        })
+      : 'de-DE';
   rec.continuous = false;
   rec.interimResults = true;
   rec.maxAlternatives = 1;
@@ -1290,9 +1481,15 @@ function startMicForActiveCard() {
   }
 }
 
-async function handleSpeak(text, scope = 'vocab') {
+async function handleSpeak(text, scope = 'vocab', langHint = null) {
   const forceStandardTts = state.settings?.ttsRouting?.[scope] === 'standard';
-  const result = await routeTTS(text, { ...state.settings, forceStandardTts });
+  const speechLang = langHint
+    ? resolveTtsLocale(langHint, {
+        customLanguages: getCustomLanguages(),
+        settings: state.settings,
+      })
+    : state.settings.speechLang;
+  const result = await routeTTS(text, { ...state.settings, speechLang, forceStandardTts });
   ui.lastAudioBadge = result.badge;
   updateRouterStatus(result.badge, result.stage, result.trace);
   const audioBadge = document.getElementById('card-audio-badge');
@@ -1605,11 +1802,10 @@ function renderHeaderStats() {
   }
   const pct = vocab.length ? Math.round((mastered / vocab.length) * 100) : 0;
 
-  const frCount = getFrenchVocab().length;
   document.getElementById('mastery-counter').textContent = `${mastered}/${vocab.length}`;
   document.getElementById('mastery-bar-fill').style.width = `${pct}%`;
   document.getElementById('unseen-pill').textContent = String(unseen);
-  document.getElementById('total-pill').textContent = String(vocab.length + frCount);
+  document.getElementById('total-pill').textContent = String(vocab.length);
   const loopPill = document.getElementById('loop-pill');
   if (loopPill) {
     const loopRemaining =
@@ -1657,6 +1853,7 @@ function renderHeaderStats() {
     }
   }
 
+  syncLanguageAwareChrome();
   // Active 5-tab state + sub-navigation mapping
   const mainTab = resolveMainTab(ui.activeTab, ui.dailyEngineMode);
   document.querySelectorAll('.nav-tab').forEach((btn) => {
@@ -1827,7 +2024,16 @@ function renderDailyControls() {
   const dirBtn = document.getElementById('quick-direction-btn');
   if (dirBtn) {
     const rev = !!state.settings.reverseDirection;
-    dirBtn.textContent = rev ? 'DE → EN' : 'EN → DE';
+    const curId = state.dailyDeck?.queue?.[0];
+    const curVocab = curId ? getVocabById(curId) : null;
+    const dirMeta = getDirectionLabels(
+      curVocab?.language || getPrimaryLearningLang(),
+      state.settings.nativeLang || 'de',
+      getCustomLanguages()
+    );
+    dirBtn.textContent = rev
+      ? `${dirMeta.nativeShort} → ${dirMeta.targetShort}`
+      : `${dirMeta.targetShort} → ${dirMeta.nativeShort}`;
     dirBtn.classList.toggle('btn-emerald-soft', rev);
     dirBtn.classList.toggle('btn-secondary', !rev);
   }
@@ -1878,6 +2084,7 @@ function renderDailyMissionBar() {
 
   const vocabDone = reviewedToday >= target;
   const triageDone = triagedToday >= 5;
+  const showAbiMission = isAbiturSupported(getActiveLanguages());
 
   bar.innerHTML = `
     <span class="muted">Tages-Plan:</span>
@@ -1888,9 +2095,13 @@ function renderDailyMissionBar() {
       <button type="button" class="dm-chip ${triageDone ? 'done' : ''}" data-dm-tab="triage">
         ${triageDone ? '✓ ' : ''}Sortierung: ${triagedToday}
       </button>
-      <button type="button" class="dm-chip ${abiDoneToday ? 'done' : ''}" data-dm-tab="abitur">
-        ${abiDoneToday ? '✓ ' : ''}Abitur: ${abiDoneCount}/15${abiDoneToday ? ' (heute)' : ''}
-      </button>
+      ${
+        showAbiMission
+          ? `<button type="button" class="dm-chip ${abiDoneToday ? 'done' : ''}" data-dm-tab="abitur">
+               ${abiDoneToday ? '✓ ' : ''}Abitur: ${abiDoneCount}/15${abiDoneToday ? ' (heute)' : ''}
+             </button>`
+          : ''
+      }
     </div>
   `;
 
@@ -1964,6 +2175,30 @@ function renderDailyStage() {
       });
       document.getElementById('goto-triage-btn')?.addEventListener('click', () => {
         switchToTab('triage');
+      });
+    } else if (getAllVocab().length === 0) {
+      const primCode = getPrimaryLearningLang();
+      const primMeta = getLanguageMeta(primCode, { customLanguages: getCustomLanguages(), settings: state.settings });
+      const canStarter = hasStarterWordsForLanguage(primCode);
+      stage.innerHTML = `
+        <div class="card state-card">
+          <h2>Noch keine ${escapeHtml(primMeta.nameDe)}-Vokabeln</h2>
+          <p class="muted">Lege eigene Wörter in der Wortliste an${canStarter ? ' oder lade zuerst das Starter-Set.' : '.'}</p>
+          <div class="btn-row" style="justify-content:center;margin-top:1.1rem;">
+            ${
+              canStarter
+                ? `<button type="button" class="btn btn-primary" id="daily-load-starter-btn">Starter-Set laden (${escapeHtml(primMeta.nameDe)})</button>`
+                : ''
+            }
+            <button type="button" class="btn ${canStarter ? 'btn-secondary' : 'btn-primary'}" id="daily-goto-manager-btn">Zur Wortliste</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('daily-load-starter-btn')?.addEventListener('click', () => {
+        loadStarterWordsForLanguage(primCode);
+      });
+      document.getElementById('daily-goto-manager-btn')?.addEventListener('click', () => {
+        switchToTab('manager');
       });
     } else {
       stage.innerHTML = `
@@ -2119,6 +2354,14 @@ function renderDailyStage() {
           .join(' · ')
       : 'Noch keine Abfrage protokolliert';
 
+  const vocabLang = normalizeLangCode(vocab.language || 'en');
+  const vocabMeta = getLanguageMeta(vocabLang, { customLanguages: getCustomLanguages(), settings: state.settings });
+  const dirAttr = vocabMeta.dir === 'rtl' ? ' dir="rtl"' : '';
+  const dirMeta = getDirectionLabels(vocabLang, state.settings.nativeLang || 'de', getCustomLanguages());
+  const vocabIpa = vocab.phonetic || vocab.ipa || vocab.reading || '';
+  const speakChipTag =
+    vocabLang === 'en' ? (state.settings.speechLang === 'en-GB' ? 'UK' : 'US') : vocabMeta.shortBadge;
+
   const micBannerHtml = state.settings.micMode
     ? `<div class="mic-live-banner ${ui.micVerdict && !ui.micVerdict.ok ? 'verdict-fail' : ''}">
          <strong id="mic-live-text">${
@@ -2127,7 +2370,7 @@ function renderDailyStage() {
              : ui.micTranscript
                ? `Gehört: „${escapeHtml(ui.micTranscript)}“`
                : isReverse || isCloze
-                 ? 'Mikrofon aktiv — sprich das englische Wort laut aus (oben am Regler ausschaltbar)'
+                 ? 'Mikrofon aktiv — sprich das gesuchte Wort laut aus (oben am Regler ausschaltbar)'
                  : 'Mikrofon aktiv — erkläre kurz die deutsche Bedeutung (oben am Regler ausschaltbar)'
          }</strong>
        </div>`
@@ -2174,7 +2417,7 @@ function renderDailyStage() {
                 isCloze
                   ? 'Satz-Einsetz-Übung'
                   : isReverse
-                    ? 'DE → EN'
+                    ? escapeHtml(`${dirMeta.nativeShort} → ${dirMeta.targetShort}`)
                     : isListeningHidden
                       ? 'Hör-Modus'
                       : 'Abfrage'
@@ -2189,7 +2432,7 @@ function renderDailyStage() {
             ${
               isCloze
                 ? `<div class="cloze-exercise-box">
-                     <p class="box-label" style="margin-bottom:0.35rem;">Setze das passende englische Wort (${escapeHtml(
+                     <p class="box-label" style="margin-bottom:0.35rem;">Setze das passende Wort (${escapeHtml(
                        vocab.pos
                      )}) in den Satz ein:</p>
                      <p style="margin:0;font-size:0.98rem;font-weight:700;line-height:1.5;">„${maskTargetWord(
@@ -2202,7 +2445,7 @@ function renderDailyStage() {
                      <div class="cloze-input-row">
                        <input type="text" id="cloze-answer-input" value="${escapeHtml(
                          ui.clozeInput
-                       )}" placeholder="Englisches Wort eintippen..." autocomplete="off" />
+                       )}" placeholder="Gesuchtes Wort eintippen..." autocomplete="off" />
                        <button type="button" class="btn btn-primary btn-sm" id="cloze-check-btn">✓ Prüfen</button>
                      </div>
                      ${
@@ -2216,15 +2459,17 @@ function renderDailyStage() {
                 : isReverse
                   ? `<h2 class="word-display reverse-prompt">${escapeHtml(vocab.translation)}</h2>
                      <span class="reverse-pos-pill">${escapeHtml(vocab.pos)}</span>
-                     <p class="muted" style="margin:0.45rem 0 0;font-size:0.8rem;">Wie heißt das englische Wort? Tippe zum Auflösen.</p>`
+                     <p class="muted" style="margin:0.45rem 0 0;font-size:0.8rem;">Wie heißt das Wort auf ${escapeHtml(
+                       vocabMeta.nameDe
+                     )}? Tippe zum Auflösen.</p>`
                   : isListeningHidden
                     ? `<div class="listening-mask">
                          <div class="listening-wave" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg></div>
                          <p class="listening-title">Erst hören, dann aufdecken</p>
                          <small class="muted">Schreibweise ist im Hör-Modus verdeckt<span class="kbd-only"> — drücke <kbd>A</kbd> zum Anhören</span></small>
                        </div>`
-                    : `<h2 class="word-display">${escapeHtml(vocab.word)}</h2>
-                       ${vocab.phonetic ? `<p class="word-phonetic">${escapeHtml(vocab.phonetic)}</p>` : ''}`
+                    : `<h2 class="word-display"${dirAttr}>${escapeHtml(vocab.word)}</h2>
+                       ${vocabIpa ? `<p class="word-phonetic">${escapeHtml(vocabIpa)}</p>` : ''}`
             }
             <div class="audio-btn-wrap">
               <div class="btn-row" style="justify-content:center;">
@@ -2232,7 +2477,9 @@ function renderDailyStage() {
                   isReverse || isCloze
                     ? ''
                     : `<button type="button" class="audio-pill-btn" id="front-speak-btn">
-                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg> Anhören (${state.settings.speechLang === 'en-GB' ? 'UK' : 'US'})
+                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg> Anhören (${escapeHtml(
+                           speakChipTag
+                         )})
                        </button>`
                 }
                 ${
@@ -2277,13 +2524,13 @@ function renderDailyStage() {
             <div class="back-header">
               <div>
                 <div class="back-word-row">
-                  <h2 class="back-word" id="back-word-tap" title="Antippen für Merkbild">${escapeHtml(
+                  <h2 class="back-word" id="back-word-tap"${dirAttr} title="Antippen für Merkbild">${escapeHtml(
                     vocab.word
                   )}</h2>
                   <button type="button" class="icon-btn" id="back-speak-btn" aria-label="Wort vorlesen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></button>
                 </div>
                 <p class="back-translation">${escapeHtml(vocab.translation)}</p>
-                ${renderCrossMiniBadgeHtml(vocab.word, vocab.language === 'fr' ? 'fr' : 'en')}
+                ${renderCrossMiniBadgeHtml(vocab.word, vocabLang)}
               </div>
               <div class="btn-row">
                 <span class="badge-level ${escapeHtml(vocab.level)}">${escapeHtml(vocab.level)}</span>
@@ -2492,7 +2739,7 @@ function renderDailyStage() {
   stage.querySelectorAll('.wortast-node[data-speak-synonym], .syn-word-chip[data-speak-synonym]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      handleSpeak(btn.dataset.speakSynonym);
+      handleSpeak(btn.dataset.speakSynonym, 'vocab', vocab.language);
     });
   });
 
@@ -2623,7 +2870,7 @@ function renderDailyStage() {
 
   document.getElementById('front-speak-btn')?.addEventListener('click', (e) => {
     e.stopPropagation();
-    handleSpeak(vocab.word);
+    handleSpeak(vocab.word, 'vocab', vocab.language);
   });
   document.getElementById('reveal-word-btn')?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -2635,10 +2882,10 @@ function renderDailyStage() {
     ui.showContextHint = !ui.showContextHint;
     renderDailyStage();
   });
-  document.getElementById('back-speak-btn')?.addEventListener('click', () => handleSpeak(vocab.word));
+  document.getElementById('back-speak-btn')?.addEventListener('click', () => handleSpeak(vocab.word, 'vocab', vocab.language));
   document
     .getElementById('example-speak-btn')
-    ?.addEventListener('click', () => handleSpeak(vocab.example, 'examples'));
+    ?.addEventListener('click', () => handleSpeak(vocab.example, 'examples', vocab.language));
 
   document.getElementById('back-word-tap')?.addEventListener('click', () => {
     if (!state.imageCache[vocab.id]) handleLoadVisual(vocab, false);
@@ -3044,6 +3291,11 @@ function renderTriage() {
     return;
   }
 
+  const curLang = normalizeLangCode(current.language || 'en');
+  const curMeta = getLanguageMeta(curLang, { customLanguages: getCustomLanguages(), settings: state.settings });
+  const curDirAttr = curMeta.dir === 'rtl' ? ' dir="rtl"' : '';
+  const curIpa = current.phonetic || current.ipa || current.reading || '';
+
   stage.innerHTML = `
     <div class="triage-stack">
       ${next ? '<div class="triage-under-card" aria-hidden="true"></div>' : ''}
@@ -3055,6 +3307,7 @@ function renderTriage() {
           <div class="btn-row">
             <span class="badge-level ${escapeHtml(current.level)}">${escapeHtml(current.level)}</span>
             <span class="badge-pos">${escapeHtml(current.pos)}</span>
+            <span class="badge-pos">${escapeHtml(curMeta.shortBadge)}</span>
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
             <button type="button" class="icon-btn" id="triage-speak-btn" aria-label="Vorlesen">
@@ -3067,14 +3320,14 @@ function renderTriage() {
         </div>
 
         <div class="word-hero" style="margin:1.2rem 0;">
-          <h2 class="word-display flashcard-word">${escapeHtml(current.word)}</h2>
-          ${current.phonetic ? `<p class="word-phonetic phonetic">${escapeHtml(current.phonetic)}</p>` : ''}
+          <h2 class="word-display flashcard-word"${curDirAttr}>${escapeHtml(current.word)}</h2>
+          ${curIpa ? `<p class="word-phonetic phonetic">${escapeHtml(curIpa)}</p>` : ''}
           <div class="peek-box">
             ${
               ui.triagePeek
                 ? `<div class="peek-reveal">
                      <strong>${escapeHtml(current.translation)}</strong>
-                     <div>${renderCrossMiniBadgeHtml(current.word, current.language === 'fr' ? 'fr' : 'en', { compact: true })}</div>
+                     <div>${renderCrossMiniBadgeHtml(current.word, curLang, { compact: true })}</div>
                      <small class="muted">„${escapeHtml(current.example)}“</small>
                    </div>`
                 : `<button type="button" class="btn btn-secondary btn-sm" id="triage-peek-btn">Kurz spicken<span class="kbd-only"> (Leertaste)</span></button>`
@@ -3117,7 +3370,7 @@ function renderTriage() {
     });
   document
     .getElementById('triage-speak-btn')
-    ?.addEventListener('click', () => handleSpeak(current.word));
+    ?.addEventListener('click', () => handleSpeak(current.word, 'vocab', current.language));
   document.getElementById('triage-peek-btn')?.addEventListener('click', () => {
     ui.triagePeek = true;
     renderTriage();
@@ -3184,12 +3437,33 @@ const MGR_SVG = {
 };
 
 function renderManager() {
-  const enVocab = getAllVocab().filter((w) => w.language !== 'fr');
-  const frVocab = getFrenchVocab();
-  const combinedAll = [...enVocab, ...frVocab];
+  const activeLangs = getActiveLanguages();
+  const customLangs = getCustomLanguages();
+  const combinedAll = getAllVocab();
 
-  const langMode = ui.managerLangMode || 'split';
-  const activePool = langMode === 'fr' ? frVocab : langMode === 'en' ? enVocab : combinedAll;
+  const wordsByLang = new Map();
+  for (const code of activeLangs) wordsByLang.set(code, []);
+  for (const w of combinedAll) {
+    const code = normalizeLangCode(w.language || 'en');
+    if (!wordsByLang.has(code)) wordsByLang.set(code, []);
+    wordsByLang.get(code).push(w);
+  }
+
+  const isLegacyEnFrPair =
+    activeLangs.length === 2 && activeLangs.includes('en') && activeLangs.includes('fr');
+  if (isLegacyEnFrPair) {
+    if (!['split', 'en', 'fr'].includes(ui.managerLangMode)) ui.managerLangMode = 'split';
+  } else if (activeLangs.length >= 2) {
+    if (ui.managerLangMode === 'split' || (ui.managerLangMode !== 'all' && !activeLangs.includes(ui.managerLangMode))) {
+      ui.managerLangMode = 'all';
+    }
+  } else {
+    ui.managerLangMode = activeLangs[0] || 'en';
+  }
+  const langMode = ui.managerLangMode;
+
+  const activePool =
+    langMode === 'split' || langMode === 'all' ? combinedAll : wordsByLang.get(langMode) || [];
 
   const counts = { all: activePool.length, new: 0, learning: 0, mastered: 0, hard: 0, active: 0, loop: 0 };
   const byLevel = Object.fromEntries(CEFR_LEVELS.map((l) => [l, { total: 0, mastered: 0 }]));
@@ -3207,30 +3481,44 @@ function renderManager() {
     }
   }
 
+  const langCountSummary = activeLangs
+    .map((code) => {
+      const m = getLanguageMeta(code, { customLanguages: customLangs, settings: state.settings });
+      return `${(wordsByLang.get(code) || []).length} ${m.nameDe}`;
+    })
+    .join(' · ');
   document.getElementById('manager-summary').textContent =
-    `${enVocab.length} Englisch · ${frVocab.length} Französisch · ${counts.mastered} gemeistert · ${counts.loop} im Daily Loop`;
+    `${langCountSummary} · ${counts.mastered} gemeistert · ${counts.loop} im Daily Loop`;
 
-  // Update Language Column Switcher pills
+  // Update Language Column Switcher pills dynamically
   const langBar = document.getElementById('manager-lang-tabs');
   if (langBar) {
-    const labels = {
-      split: `EN + FR Spalten`,
-      en: `Englisch (${enVocab.length})`,
-      fr: `Französisch (${frVocab.length})`,
-    };
+    const pills = [];
+    if (isLegacyEnFrPair) {
+      pills.push({ mode: 'split', label: 'EN + FR Spalten' });
+    } else if (activeLangs.length >= 2) {
+      pills.push({ mode: 'all', label: `Alle Sprachen (${combinedAll.length})` });
+    }
+    for (const code of activeLangs) {
+      const m = getLanguageMeta(code, { customLanguages: customLangs, settings: state.settings });
+      pills.push({ mode: code, label: `${m.nameDe} (${(wordsByLang.get(code) || []).length})` });
+    }
+    langBar.innerHTML = pills
+      .map(
+        (p) =>
+          `<button type="button" class="lang-pill ${p.mode === langMode ? 'active' : ''}" data-lang-mode="${escapeHtml(
+            p.mode
+          )}">${escapeHtml(p.label)}</button>`
+      )
+      .join('');
     langBar.querySelectorAll('.lang-pill').forEach((btn) => {
-      const m = btn.dataset.langMode;
-      btn.classList.toggle('active', m === langMode);
-      if (labels[m]) btn.textContent = labels[m];
-      if (!btn.dataset.wired) {
-        btn.dataset.wired = '1';
-        btn.addEventListener('click', () => {
-          ui.managerLangMode = btn.dataset.langMode;
-          ui.managerVisibleCount = 40;
-          ui.managerFrVisibleCount = 40;
-          renderManager();
-        });
-      }
+      btn.addEventListener('click', () => {
+        ui.managerLangMode = btn.dataset.langMode;
+        ui.managerVisibleCount = 40;
+        ui.managerFrVisibleCount = 40;
+        ui.managerVisibleByLang = {};
+        renderManager();
+      });
     });
   }
 
@@ -3261,6 +3549,7 @@ function renderManager() {
       ui.managerLevel = ui.managerLevel === lvl ? 'ALL' : lvl;
       ui.managerVisibleCount = 40;
       ui.managerFrVisibleCount = 40;
+      ui.managerVisibleByLang = {};
       document.getElementById('manager-level-select').value = ui.managerLevel;
       renderManager();
     });
@@ -3282,7 +3571,7 @@ function renderManager() {
       (s) =>
         `<button type="button" class="seg-btn ${
           ui.managerStatus === s.id ? 'active' : ''
-        }" data-status="${s.id}">${s.label} (${counts[s.id]})</button>`
+        }" data-status="${s.id}">${s.label} (${counts[s.id] ?? 0})</button>`
     )
     .join('');
 
@@ -3291,6 +3580,7 @@ function renderManager() {
       ui.managerStatus = btn.dataset.status;
       ui.managerVisibleCount = 40;
       ui.managerFrVisibleCount = 40;
+      ui.managerVisibleByLang = {};
       renderManager();
     });
   });
@@ -3333,9 +3623,15 @@ function renderManager() {
     return out;
   };
 
-  const filteredEn = langMode === 'fr' ? [] : applyFilters(enVocab);
-  const filteredFr = langMode === 'en' ? [] : applyFilters(frVocab);
-  const filteredAll = [...filteredEn, ...filteredFr];
+  const displayLangCodes =
+    langMode === 'split' || langMode === 'all' ? activeLangs : [langMode];
+  const filteredByLang = new Map();
+  const filteredAll = [];
+  for (const code of displayLangCodes) {
+    const f = applyFilters(wordsByLang.get(code) || []);
+    filteredByLang.set(code, f);
+    filteredAll.push(...f);
+  }
 
   const ffBtn = document.getElementById('filter-false-friends-btn');
   if (ffBtn) {
@@ -3351,8 +3647,8 @@ function renderManager() {
     ui.managerPos !== 'ALL';
   const trainFilteredBtn = document.getElementById('train-filtered-btn');
   if (trainFilteredBtn) {
-    trainFilteredBtn.classList.toggle('hidden', !hasCustomFilter || filteredEn.length === 0);
-    trainFilteredBtn.textContent = `Filter üben (${filteredEn.length})`;
+    trainFilteredBtn.classList.toggle('hidden', !hasCustomFilter || filteredAll.length === 0);
+    trainFilteredBtn.textContent = `Filter üben (${filteredAll.length})`;
   }
   const markActiveBtn = document.getElementById('mark-filtered-active-btn');
   if (markActiveBtn) {
@@ -3379,26 +3675,28 @@ function renderManager() {
   ui.lastFilteredIds = filteredAll.map((w) => w.id);
 
   const renderCleanRow = (w) => {
-    const isFr = w.language === 'fr';
+    const langCode = normalizeLangCode(w.language || 'en');
+    const langMeta = getLanguageMeta(langCode, { customLanguages: customLangs, settings: state.settings });
     const entry = state.progress[w.id];
     const st = entry?.status || 'new';
     const inLoop = typeof dailyLoopController !== 'undefined' && dailyLoopController.isOptedIn(w.id);
     const isExpanded = ui.expandedWordId === w.id;
-    const ipaText = w.ipa || w.phonetic || '';
-    const langTag = isFr ? 'fr-FR' : state.settings?.speechLang === 'en-US' ? 'en-US' : 'en-GB';
+    const ipaText = w.ipa || w.phonetic || w.reading || '';
+    const langTag = resolveTtsLocale(langCode, { customLanguages: customLangs, settings: state.settings });
+    const dirAttr = langMeta.dir === 'rtl' ? ' dir="rtl"' : '';
 
     return `
       <div class="clean-word-row">
         <div class="clean-word-top">
           <div class="clean-word-main">
             <div class="clean-word-head">
-              <span class="clean-word-term">${escapeHtml(w.word)}</span>
+              <span class="clean-word-term"${dirAttr}>${escapeHtml(w.word)}</span>
               ${ipaText ? `<span class="clean-word-ipa">${escapeHtml(ipaText)}</span>` : ''}
-              <span class="clean-word-meta">${escapeHtml(w.level)} · ${escapeHtml(w.pos || '')}</span>
-              ${st === 'mastered' ? `<span class="clean-word-meta" style="color:#10b981;">Gemeistert</span>` : ''}
+              <span class="clean-word-meta">${escapeHtml(w.level || 'B1')} · ${escapeHtml(w.pos || '')}</span>
+              ${st === 'mastered' ? `<span class="clean-word-meta" style="color:var(--status-success);">Gemeistert</span>` : ''}
             </div>
             <div class="clean-word-trans">${escapeHtml(w.translation)}</div>
-            ${renderCrossMiniBadgeHtml(w.word, isFr ? 'fr' : 'en', { compact: true })}
+            ${renderCrossMiniBadgeHtml(w.word, langCode, { compact: true })}
             ${
               Array.isArray(w.synonyms) && w.synonyms.length
                 ? `<div class="clean-word-syns">Synonyme: ${escapeHtml(w.synonyms.join(', '))}</div>`
@@ -3411,8 +3709,8 @@ function renderManager() {
               type="button"
               class="glass-icon-btn speak-row-btn"
               data-word="${escapeHtml(w.word)}"
-              data-lang="${langTag}"
-              title="Vorlesen (${isFr ? 'Französisch' : 'Englisch'})"
+              data-lang="${escapeHtml(langTag)}"
+              title="Vorlesen (${escapeHtml(langMeta.nameDe)})"
             >${MGR_SVG.audio}</button>
             <button
               type="button"
@@ -3446,24 +3744,20 @@ function renderManager() {
             <div class="btn-row" style="margin-top:0.25rem;">
               <button type="button" class="btn btn-secondary btn-sm speak-slow-row-btn" data-word="${escapeHtml(
                 w.word
-              )}" data-lang="${langTag}">Langsam (0.72×)</button>
+              )}" data-lang="${escapeHtml(langTag)}">Langsam (0.72×)</button>
               ${
                 w.example
                   ? `<button type="button" class="btn btn-secondary btn-sm speak-example-row-btn" data-text="${escapeHtml(
                       w.example
-                    )}" data-lang="${langTag}">Beispielsatz hören</button>`
+                    )}" data-lang="${escapeHtml(langTag)}">Beispielsatz hören</button>`
                   : ''
               }
               <button type="button" class="btn btn-secondary btn-sm scope-row-btn" data-id="${escapeHtml(w.id)}">${
                 entry?.vocabScope === 'active' ? 'Aktiv-Wortschatz' : 'Als Aktiv markieren'
               }</button>
-              ${
-                !isFr
-                  ? `<button type="button" class="btn btn-secondary btn-sm edit-row-btn" data-id="${escapeHtml(
-                      w.id
-                    )}">Bearbeiten</button>`
-                  : ''
-              }
+              <button type="button" class="btn btn-secondary btn-sm edit-row-btn" data-id="${escapeHtml(
+                w.id
+              )}">Bearbeiten</button>
             </div>
           </div>
         `
@@ -3473,27 +3767,53 @@ function renderManager() {
     `;
   };
 
-  const renderColumnBlock = (title, code, list, visibleCount, loadMoreId) => {
+  const getVisibleLimit = (code) => {
+    if (code === 'en') return ui.managerVisibleCount;
+    if (code === 'fr') return ui.managerFrVisibleCount;
+    return ui.managerVisibleByLang?.[code] || 40;
+  };
+
+  const renderColumnBlock = (code, list) => {
+    const meta = getLanguageMeta(code, { customLanguages: customLangs, settings: state.settings });
+    const title =
+      code === 'en'
+        ? 'Englisch (Oxford 5000)'
+        : code === 'fr'
+          ? 'Französisch (A2–C1)'
+          : meta.nameDe;
+    const loadMoreId =
+      code === 'en' ? 'load-more-en-btn' : code === 'fr' ? 'load-more-fr-btn' : `load-more-${code}-btn`;
+    const visibleCount = getVisibleLimit(code);
     const slice = list.slice(0, visibleCount);
     const more = list.length - slice.length;
     return `
       <div class="vocab-col-section">
         <div class="vocab-col-header">
           <div class="vocab-col-title">
-            <span class="lang-code-tag ${code === 'FR' ? 'fr' : ''}">${code}</span>
-            <span>${title}</span>
+            <span class="lang-code-tag ${code === 'fr' ? 'fr' : ''}">${escapeHtml(meta.shortBadge)}</span>
+            <span>${escapeHtml(title)}</span>
           </div>
           <span class="clean-word-meta">${list.length} Wörter</span>
         </div>
         ${
           slice.length === 0
-            ? `<p class="muted" style="padding:0.75rem 0.25rem;font-size:0.86rem;">Keine passenden Vokabeln gefunden.</p>`
+            ? hasStarterWordsForLanguage(code) && (wordsByLang.get(code) || []).length === 0
+              ? `<div class="manager-empty-starter" style="margin-top:8px;">
+                   <p class="muted" style="margin:0 0 10px;">Noch keine ${escapeHtml(meta.nameDe)}-Vokabeln vorhanden.</p>
+                   <div class="btn-row" style="justify-content:center;">
+                     <button type="button" class="btn btn-primary btn-sm load-starter-lang-btn" data-starter-lang="${escapeHtml(code)}">Starter-Wortschatz laden (${escapeHtml(meta.nameDe)})</button>
+                     <button type="button" class="btn btn-secondary btn-sm empty-add-word-btn" data-add-lang="${escapeHtml(code)}">+ Eigene Vokabel</button>
+                   </div>
+                 </div>`
+              : `<p class="muted" style="padding:0.75rem 0.25rem;font-size:0.86rem;">Keine passenden Vokabeln gefunden.</p>`
             : `<div class="clean-vocab-list">${slice.map(renderCleanRow).join('')}</div>`
         }
         ${
           more > 0
             ? `<div style="text-align:center;margin-top:0.75rem;">
-                 <button type="button" class="btn btn-secondary btn-sm" id="${loadMoreId}">
+                 <button type="button" class="btn btn-secondary btn-sm load-more-lang-btn" id="${escapeHtml(
+                   loadMoreId
+                 )}" data-load-lang="${escapeHtml(code)}">
                    Weitere ${Math.min(40, more)} von ${more} anzeigen
                  </button>
                </div>`
@@ -3504,32 +3824,74 @@ function renderManager() {
   };
 
   const listEl = document.getElementById('manager-word-list');
+  if (activePool.length === 0) {
+    const emptyCode = displayLangCodes[0] || getPrimaryLearningLang();
+    const emptyMeta = getLanguageMeta(emptyCode, { customLanguages: customLangs, settings: state.settings });
+    const canStarter = hasStarterWordsForLanguage(emptyCode);
+    listEl.innerHTML = `
+      <div class="manager-empty-starter">
+        <h3 style="margin:0 0 6px;">Noch keine ${escapeHtml(emptyMeta.nameDe)}-Vokabeln angelegt</h3>
+        <p class="muted" style="margin:0 0 12px;">Lege deine ersten eigenen Wörter an${canStarter ? ' oder lade den Starter-Wortschatz für den schnellen Einstieg.' : '.'}</p>
+        <div class="btn-row" style="justify-content:center;">
+          ${
+            canStarter
+              ? `<button type="button" class="btn btn-primary btn-sm load-starter-lang-btn" id="manager-load-starter-btn" data-starter-lang="${escapeHtml(emptyCode)}">Starter-Wortschatz laden (${escapeHtml(emptyMeta.nameDe)})</button>`
+              : ''
+          }
+          <button type="button" class="btn ${canStarter ? 'btn-secondary' : 'btn-primary'} btn-sm empty-add-word-btn" id="manager-empty-add-btn" data-add-lang="${escapeHtml(emptyCode)}">+ Erste Vokabel anlegen</button>
+        </div>
+      </div>
+    `;
+    listEl.querySelectorAll('.load-starter-lang-btn').forEach((btn) => {
+      btn.addEventListener('click', () => loadStarterWordsForLanguage(btn.dataset.starterLang));
+    });
+    listEl.querySelectorAll('.empty-add-word-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openVocabEditor(null, ui.activeFolderId || getRootFolderId(getAllFolders()));
+        const edLangEl = document.getElementById('ed-lang');
+        if (edLangEl && btn.dataset.addLang) edLangEl.value = btn.dataset.addLang;
+      });
+    });
+    return;
+  }
+
   if (filteredAll.length === 0) {
     listEl.innerHTML = `<div class="card state-card"><p class="muted">Keine Vokabeln für diesen Filter gefunden.</p></div>`;
     return;
   }
 
-  if (langMode === 'split') {
+  if ((langMode === 'split' || langMode === 'all') && displayLangCodes.length >= 2) {
     listEl.innerHTML = `
       <div class="vocab-split-grid">
-        ${renderColumnBlock('Englisch (Oxford 5000)', 'EN', filteredEn, ui.managerVisibleCount, 'load-more-en-btn')}
-        ${renderColumnBlock('Französisch (A2–C1)', 'FR', filteredFr, ui.managerFrVisibleCount, 'load-more-fr-btn')}
+        ${displayLangCodes.map((code) => renderColumnBlock(code, filteredByLang.get(code) || [])).join('')}
       </div>
     `;
-  } else if (langMode === 'fr') {
-    listEl.innerHTML = renderColumnBlock('Französisch (A2–C1)', 'FR', filteredFr, ui.managerFrVisibleCount, 'load-more-fr-btn');
   } else {
-    listEl.innerHTML = renderColumnBlock('Englisch (Oxford 5000)', 'EN', filteredEn, ui.managerVisibleCount, 'load-more-en-btn');
+    const singleCode = displayLangCodes[0] || activeLangs[0] || 'en';
+    listEl.innerHTML = renderColumnBlock(singleCode, filteredByLang.get(singleCode) || []);
   }
   hydrateCrossTranslations(listEl, { settings: state.settings, maxItems: 32 });
 
-  document.getElementById('load-more-en-btn')?.addEventListener('click', () => {
-    ui.managerVisibleCount += 40;
-    renderManager();
+  listEl.querySelectorAll('.load-more-lang-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const code = btn.dataset.loadLang;
+      if (code === 'en') ui.managerVisibleCount += 40;
+      else if (code === 'fr') ui.managerFrVisibleCount += 40;
+      else ui.managerVisibleByLang[code] = (ui.managerVisibleByLang?.[code] || 40) + 40;
+      renderManager();
+    });
   });
-  document.getElementById('load-more-fr-btn')?.addEventListener('click', () => {
-    ui.managerFrVisibleCount += 40;
-    renderManager();
+
+  listEl.querySelectorAll('.load-starter-lang-btn').forEach((btn) => {
+    btn.addEventListener('click', () => loadStarterWordsForLanguage(btn.dataset.starterLang));
+  });
+
+  listEl.querySelectorAll('.empty-add-word-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      openVocabEditor(null, ui.activeFolderId || getRootFolderId(getAllFolders()));
+      const edLangEl = document.getElementById('ed-lang');
+      if (edLangEl && btn.dataset.addLang) edLangEl.value = btn.dataset.addLang;
+    });
   });
 
   listEl.querySelectorAll('.loop-row-btn').forEach((btn) => {
@@ -3707,6 +4069,206 @@ function applyDailyGoalChange(val, { rebuildDeck = true, silent = false } = {}) 
   return nextGoal;
 }
 
+let pendingPaywallAction = null;
+let onboardingDraftLanguages = ['en', 'fr'];
+
+function activateSettingsTab(targetTab) {
+  const target = ['general', 'learning', 'ai', 'widgets'].includes(targetTab) ? targetTab : 'general';
+  document.querySelectorAll('.settings-tab-btn').forEach((b) => {
+    const active = b.dataset.settingsTab === target;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  document.querySelectorAll('.settings-tab-page').forEach((page) => {
+    page.classList.toggle('hidden', page.dataset.settingsPage !== target);
+  });
+}
+
+function renderEntitlementSettingsUi() {
+  const modeSel = document.getElementById('setting-entitlement-mode');
+  const statusEl = document.getElementById('entitlement-provider-status');
+  const devMode = entitlementService.getDevMode();
+  const info = entitlementService.getCustomerInfo();
+  const proUnlocked = entitlementService.hasEntitlement('pro');
+  if (modeSel) modeSel.value = devMode;
+  if (statusEl) {
+    if (info.provider && info.provider !== 'local_dev') {
+      statusEl.textContent = proUnlocked
+        ? 'Status: Google Play / Vocabeln Pro aktiv.'
+        : 'Status: Google Play Basis-Version (Free).';
+    } else if (devMode === 'free_preview') {
+      statusEl.textContent = proUnlocked
+        ? 'Status: Free-Vorschau · Pro lokal per Demo entsperrt.'
+        : 'Status: Free-Vorschau aktiv (1 Lernsprache, App-Icon 1).';
+    } else {
+      statusEl.textContent = 'Status: Entwicklungs-Modus (alle Inhalte freigeschaltet).';
+    }
+  }
+}
+
+function openEntitlementPaywall({ policy, title, description, ctaLabel, onUnlocked } = {}) {
+  pendingPaywallAction = typeof onUnlocked === 'function' ? onUnlocked : null;
+  const modal = document.getElementById('entitlement-paywall-modal');
+  const titleEl = document.getElementById('paywall-title');
+  const descEl = document.getElementById('paywall-description');
+  const ctaEl = document.getElementById('paywall-unlock-btn');
+  const noteEl = document.getElementById('paywall-provider-note');
+  if (titleEl) titleEl.textContent = title || policy?.title || 'Vocabeln Pro freischalten';
+  if (descEl) {
+    descEl.textContent =
+      description ||
+      policy?.description ||
+      'Schalte mehrere parallele Lernsprachen und weitere App-Icon-Varianten frei.';
+  }
+  if (ctaEl) ctaEl.textContent = ctaLabel || 'Pro jetzt freischalten';
+  const info = entitlementService.getCustomerInfo();
+  if (noteEl) {
+    noteEl.textContent =
+      info.provider && info.provider !== 'local_dev'
+        ? 'Bereits gekaufte In-App-Freischaltungen kannst du jederzeit wiederherstellen.'
+        : 'Entwicklungs-Vorschau: Schaltet Pro lokal frei (bereit für Google Play Billing / RevenueCat).';
+  }
+  modal?.classList.remove('hidden');
+}
+
+async function toggleActiveLanguage(langCode) {
+  const code = normalizeLangCode(langCode);
+  const current = getActiveLanguages();
+  const isRemoving = current.includes(code);
+  if (isRemoving && current.length <= 1) {
+    showToast('Mindestens eine Lernsprache muss aktiv bleiben');
+    return;
+  }
+  const applyUpdate = async () => {
+    const next = isRemoving ? current.filter((c) => c !== code) : [...current, code];
+    state.settings.activeLanguages = next;
+    if (ui.managerLangMode && !['split', 'all', ...next].includes(ui.managerLangMode)) {
+      ui.managerLangMode = next.length === 2 && next.includes('en') && next.includes('fr') ? 'split' : 'all';
+    }
+    persistState();
+    await syncActiveLanguagePacks();
+    ensureDailyDeck(true);
+    syncTodayNewWordsToLoop();
+    renderSettingsLanguageGrid();
+    renderAll();
+    const meta = getLanguageMeta(code, { customLanguages: getCustomLanguages(), settings: state.settings });
+    showToast(isRemoving ? `${meta.nameDe} ausgeblendet` : `${meta.nameDe} aktiviert`);
+  };
+  if (!isRemoving && current.length >= 1) {
+    entitlementService.requestAccess(
+      'unlimited_languages',
+      { nextCount: current.length + 1 },
+      { onAllowed: applyUpdate }
+    );
+  } else {
+    await applyUpdate();
+  }
+}
+
+function renderSettingsLanguageGrid() {
+  const grid = document.getElementById('settings-language-grid');
+  if (!grid) return;
+  const active = new Set(getActiveLanguages());
+  const allLangs = getAllLanguages(getCustomLanguages());
+  const needProForAdditional =
+    active.size >= 1 &&
+    !entitlementService.canUse('unlimited_languages', { nextCount: active.size + 1 }).allowed;
+
+  grid.innerHTML = allLangs
+    .map((lang) => {
+      const isActive = active.has(lang.code);
+      const showPro = !isActive && needProForAdditional;
+      let subtitle = lang.isCustom ? 'Eigene Sprache' : lang.nativeName;
+      if (lang.hasBuiltinPack) subtitle = 'Basis-Deck enthalten';
+      else if (hasStarterWordsForLanguage(lang.code)) subtitle = 'Starter-Set verfügbar';
+      return `
+        <button
+          type="button"
+          class="lang-chip-card ${isActive ? 'active' : ''}"
+          data-lang-toggle="${escapeHtml(lang.code)}"
+          aria-pressed="${isActive ? 'true' : 'false'}"
+        >
+          <span class="lang-chip-card-top">
+            <span class="lang-code-badge">${escapeHtml(lang.shortBadge)}</span>
+            ${
+              isActive
+                ? '<span class="clean-word-meta">Aktiv</span>'
+                : showPro
+                  ? '<span class="lang-code-badge">Pro</span>'
+                  : ''
+            }
+          </span>
+          <span class="lang-chip-name">${escapeHtml(lang.nameDe)}</span>
+          <span class="lang-chip-meta">${escapeHtml(subtitle)}</span>
+        </button>
+      `;
+    })
+    .join('');
+
+  grid.querySelectorAll('[data-lang-toggle]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      toggleActiveLanguage(btn.dataset.langToggle);
+    });
+  });
+}
+
+function renderOnboardingLanguageGrid() {
+  const grid = document.getElementById('onboarding-language-grid');
+  const hintEl = document.getElementById('onboarding-limit-hint');
+  if (!grid) return;
+  const selected = new Set(onboardingDraftLanguages);
+  const allLangs = getAllLanguages(getCustomLanguages());
+  const proLimited = !entitlementService.canUse('unlimited_languages', { nextCount: 2 }).allowed;
+  if (hintEl) hintEl.classList.toggle('hidden', !proLimited);
+
+  grid.innerHTML = allLangs
+    .map((lang) => {
+      const isSelected = selected.has(lang.code);
+      const showPro = !isSelected && selected.size >= 1 && proLimited;
+      const metaLabel = lang.hasBuiltinPack
+        ? 'Basis-Deck'
+        : hasStarterWordsForLanguage(lang.code)
+          ? 'Starter-Set'
+          : lang.nativeName;
+      return `
+        <button
+          type="button"
+          class="lang-chip-card ${isSelected ? 'active' : ''}"
+          data-onboard-lang="${escapeHtml(lang.code)}"
+          aria-pressed="${isSelected ? 'true' : 'false'}"
+        >
+          <span class="lang-chip-card-top">
+            <span class="lang-code-badge">${escapeHtml(lang.shortBadge)}</span>
+            ${isSelected ? '<span class="clean-word-meta">Gewählt</span>' : showPro ? '<span class="lang-code-badge">Pro</span>' : ''}
+          </span>
+          <span class="lang-chip-name">${escapeHtml(lang.nameDe)}</span>
+          <span class="lang-chip-meta">${escapeHtml(metaLabel)}</span>
+        </button>
+      `;
+    })
+    .join('');
+
+  grid.querySelectorAll('[data-onboard-lang]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const code = normalizeLangCode(btn.dataset.onboardLang);
+      if (onboardingDraftLanguages.includes(code)) {
+        if (onboardingDraftLanguages.length <= 1) return;
+        onboardingDraftLanguages = onboardingDraftLanguages.filter((c) => c !== code);
+      } else {
+        onboardingDraftLanguages = [...onboardingDraftLanguages, code];
+      }
+      renderOnboardingLanguageGrid();
+    });
+  });
+}
+
+function openLanguageOnboardingModal() {
+  const current = getActiveLanguages();
+  onboardingDraftLanguages = current.length ? [...current] : ['en', 'fr'];
+  renderOnboardingLanguageGrid();
+  document.getElementById('language-onboarding-modal')?.classList.remove('hidden');
+}
+
 function openSettingsModal() {
   document.getElementById('key-gemini').value = state.settings.geminiApiKey || '';
   const aiVoiceEl = document.getElementById('setting-ai-voice');
@@ -3758,6 +4320,8 @@ function openSettingsModal() {
   }
   document.getElementById('fallback-test-output').classList.add('hidden');
   syncAppearanceSettingsUi();
+  renderSettingsLanguageGrid();
+  renderEntitlementSettingsUi();
   renderWidgetGlassSettingsUi();
   document.getElementById('settings-modal').classList.remove('hidden');
 }
@@ -3817,9 +4381,14 @@ function renderWidgetGlassSettingsUi() {
   const targetCfg = activeWidgetGlassTarget === 'small' ? cfg.small : cfg.large;
 
   document.querySelectorAll('#widget-icon-variant-group .widget-icon-option').forEach((btn) => {
-    const isSelected = Number(btn.dataset.iconVariant) === cfg.iconVariant;
+    const variantNum = Number(btn.dataset.iconVariant) || 1;
+    const isSelected = variantNum === cfg.iconVariant;
+    const isUnlocked = entitlementService.canSelectAppIconVariant(variantNum);
     btn.classList.toggle('active', isSelected);
-    btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+    btn.classList.toggle('is-locked', !isUnlocked);
+    btn.setAttribute('aria-checked', isSelected ? 'true' : 'false');
+    const lockPill = btn.querySelector('[data-icon-lock]');
+    if (lockPill) lockPill.classList.toggle('hidden', isUnlocked);
   });
 
   document.querySelectorAll('#widget-glass-target-tabs .widget-target-tab').forEach((btn) => {
@@ -3834,16 +4403,15 @@ function renderWidgetGlassSettingsUi() {
     if (s) s.value = String(pct);
     if (v) v.textContent = `${pct}%`;
   };
-  bindVal('setting-icon-glass-opacity', 'setting-icon-glass-opacity-val', cfg.iconOpacity);
   bindVal('setting-widget-opacity', 'setting-widget-opacity-val', targetCfg.opacity);
   bindVal('setting-widget-white-alpha', 'setting-widget-white-alpha-val', targetCfg.whiteAlpha);
   bindVal('setting-widget-black-alpha', 'setting-widget-black-alpha-val', targetCfg.blackAlpha);
 
   const iconImg = document.getElementById('preview-app-icon-img');
   if (iconImg) {
-    const targetSrc = 'assets/icon-fixed.png';
+    const targetSrc = `assets/icon-variants/variant-${cfg.iconVariant}.jpg`;
     if (iconImg.getAttribute('src') !== targetSrc) iconImg.setAttribute('src', targetSrc);
-    iconImg.style.opacity = String(cfg.iconOpacity / 100);
+    iconImg.style.opacity = '1';
   }
 
   const largePreview = document.getElementById('preview-large-widget');
@@ -4355,7 +4923,7 @@ function renderFolders() {
         renderAll();
         showToast(`Ordner „${target.name}“ gelöscht (Inhalte nach oben verschoben)`);
       },
-      onSpeakWord: (word) => handleSpeak(word),
+      onSpeakWord: (word, lang) => handleSpeak(word, 'vocab', lang),
       onEditWord: (wordId) => openVocabEditor(wordId),
       onDropWordIntoFolder: (wordId, targetFolderId) => {
         if (!state.wordOverrides) state.wordOverrides = {};
@@ -4433,6 +5001,8 @@ function openVocabEditor(wordId = null, presetFolderId = null) {
   const existing = wordId ? getVocabById(wordId) : null;
   const entry = existing ? state.progress[existing.id] : null;
   const folders = getAllFolders();
+  const targetLang = normalizeLangCode(existing?.language || getPrimaryLearningLang(), getPrimaryLearningLang());
+  populateLanguageSelects(targetLang);
 
   document.getElementById('vocab-editor-title').textContent = existing
     ? `Vokabel bearbeiten: ${existing.word}`
@@ -4440,6 +5010,8 @@ function openVocabEditor(wordId = null, presetFolderId = null) {
   document.getElementById('ed-word-id').value = existing?.id || '';
   document.getElementById('ed-word').value = existing?.word || '';
   document.getElementById('ed-phonetic').value = existing?.phonetic || '';
+  const edLangEl = document.getElementById('ed-lang');
+  if (edLangEl) edLangEl.value = targetLang;
   document.getElementById('ed-pos').value = existing?.pos || 'Verb';
   document.getElementById('ed-level').value = existing?.level || 'B2';
   document.getElementById('ed-translation').value = existing?.translation || '';
@@ -4736,7 +5308,7 @@ const uxAssistantController = createUxAssistantController({
         id: v.id,
         word: v.word,
         translation: v.translation || '',
-        language: v.language === 'fr' ? 'fr' : 'en',
+        language: normalizeLangCode(v.language || 'en'),
         level: v.level || '',
         tag,
       });
@@ -4770,6 +5342,8 @@ const dailyLoopController = createDailyLoopController({
   getAllVocab,
   getFrenchVocab,
   getSettings: () => state.settings,
+  getActiveLanguages,
+  getCustomLanguages,
   onSpeakWord: (text, lang, rate) => speakLanguageText(text, lang, rate),
   onStartPodcast: (items) => {
     vocabPodcastController.launchWithCustomItems(items);
@@ -4853,6 +5427,8 @@ const vocabPodcastController = createVocabPodcastController({
   getDailyLoopItems: () => dailyLoopController.getTodayLoopItems(),
   getAllLoopItems: () => dailyLoopController.getOptedInItems(),
   getSettings: () => state.settings,
+  getActiveLanguages,
+  getCustomLanguages,
   onPodcastCompleted: () => dailyLoopController.markPodcastListened(),
   onContextChanged: (ctx) => uxAssistantController.setActiveLearningContext(ctx),
   showToast,
@@ -4913,6 +5489,11 @@ function prepareDailyReviewSession() {
 function switchToTab(target) {
   let nextView = ui.activeTab;
   let nextMode = ui.dailyEngineMode;
+  const abiturOk = isAbiturSupported(getActiveLanguages());
+  if (!abiturOk && ['abitur', 'feed', 'daily-ash'].includes(target)) {
+    target = 'loop';
+    showToast('Abitur-Bereich benötigt Englisch oder Französisch als aktive Lernsprache');
+  }
   if (target === 'today') {
     const remembered = ui.lastTodayView || 'loop';
     if (remembered === 'daily-classic') {
@@ -4981,6 +5562,7 @@ if (typeof window !== 'undefined') {
   window.__openAppTab = (tabName) => {
     if (tabName === 'widget-settings') {
       openSettingsModal();
+      activateSettingsTab('widgets');
       setTimeout(() => {
         document.getElementById('settings-widget-glass-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 60);
@@ -5242,7 +5824,7 @@ function wireStaticEvents() {
     renderDailyStage();
     showToast(
       state.settings.clozeMode
-        ? 'Satz-Einsetz-Modus aktiv — englisches Wort aktiv eintippen!'
+        ? 'Satz-Einsetz-Modus aktiv — Zielwort aktiv eintippen!'
         : 'Satz-Einsetz-Modus deaktiviert'
     );
   };
@@ -5260,10 +5842,17 @@ function wireStaticEvents() {
     persistState();
     renderDailyControls();
     renderDailyStage();
+    const curId = state.dailyDeck?.queue?.[0];
+    const curVocab = curId ? getVocabById(curId) : null;
+    const dirMeta = getDirectionLabels(
+      curVocab?.language || getPrimaryLearningLang(),
+      state.settings.nativeLang || 'de',
+      getCustomLanguages()
+    );
     showToast(
       state.settings.reverseDirection
-        ? 'Richtung: DE → EN (Englisch aktiv abrufen)'
-        : 'Richtung: EN → DE (Standard)'
+        ? `Richtung: ${dirMeta.nativeToTarget} (${dirMeta.targetName} aktiv abrufen)`
+        : `Richtung: ${dirMeta.targetToNative} (Standard)`
     );
   };
   document.getElementById('quick-direction-btn')?.addEventListener('click', toggleDirectionMode);
@@ -5285,7 +5874,7 @@ function wireStaticEvents() {
     );
     if (state.settings.listeningMode && !ui.isFlipped && state.dailyDeck?.queue?.[0]) {
       const cur = getVocabById(state.dailyDeck.queue[0]);
-      if (cur) handleSpeak(cur.word);
+      if (cur) handleSpeak(cur.word, 'vocab', cur.language);
     }
   };
   document.getElementById('quick-listening-btn')?.addEventListener('click', toggleListeningMode);
@@ -5647,7 +6236,10 @@ function wireStaticEvents() {
     e.preventDefault();
     const word = document.getElementById('new-word').value.trim();
     const translation = document.getElementById('new-translation').value.trim();
-    const language = document.getElementById('new-lang')?.value === 'fr' ? 'fr' : 'en';
+    const language = normalizeLangCode(
+      document.getElementById('new-lang')?.value || getPrimaryLearningLang(),
+      getPrimaryLearningLang()
+    );
     if (!word || !translation) return;
 
     state.customWords.push({
@@ -5663,8 +6255,13 @@ function wireStaticEvents() {
       imagePrompt: document.getElementById('new-image-prompt').value.trim(),
     });
     addForm.reset();
+    populateLanguageSelects();
+    const newLangEl = document.getElementById('new-lang');
+    if (newLangEl) newLangEl.value = language;
     addForm.classList.add('hidden');
     persistState();
+    refreshCrossIndex();
+    ensureDailyDeck(false);
     renderAll();
     showToast(`„${word}“ (${language.toUpperCase()}) gespeichert`);
   });
@@ -5801,7 +6398,12 @@ function wireStaticEvents() {
   document.getElementById('vocab-editor-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const existingId = document.getElementById('ed-word-id').value.trim();
+    const language = normalizeLangCode(
+      document.getElementById('ed-lang')?.value || getPrimaryLearningLang(),
+      getPrimaryLearningLang()
+    );
     const payload = {
+      language,
       word: document.getElementById('ed-word').value.trim(),
       phonetic: document.getElementById('ed-phonetic').value.trim(),
       pos: document.getElementById('ed-pos').value,
@@ -5815,7 +6417,7 @@ function wireStaticEvents() {
     };
     if (!payload.word || !payload.translation) return;
 
-    const targetId = existingId || `custom-${Date.now()}`;
+    const targetId = existingId || `custom-${language}-${Date.now()}`;
     if (existingId) {
       if (!state.wordOverrides) state.wordOverrides = {};
       state.wordOverrides[existingId] = { ...(state.wordOverrides[existingId] || {}), ...payload };
@@ -5826,7 +6428,7 @@ function wireStaticEvents() {
       state.customWords.push({
         id: targetId,
         ...payload,
-        example: payload.example || `Example sentence using "${payload.word}".`,
+        example: payload.example || '',
       });
     }
 
@@ -5852,6 +6454,8 @@ function wireStaticEvents() {
     }
 
     persistState();
+    refreshCrossIndex();
+    ensureDailyDeck(false);
     closeVocabEditor();
     renderAll();
     showToast(`„${payload.word}“ gespeichert`);
@@ -6020,15 +6624,7 @@ function wireStaticEvents() {
   // Einstellungen: Horizontale Seiten-Tabs oben
   document.querySelectorAll('.settings-tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const targetTab = btn.dataset.settingsTab;
-      document.querySelectorAll('.settings-tab-btn').forEach((b) => {
-        const active = b.dataset.settingsTab === targetTab;
-        b.classList.toggle('active', active);
-        b.setAttribute('aria-selected', active ? 'true' : 'false');
-      });
-      document.querySelectorAll('.settings-tab-page').forEach((page) => {
-        page.classList.toggle('hidden', page.dataset.settingsPage !== targetTab);
-      });
+      activateSettingsTab(btn.dataset.settingsTab);
     });
   });
 
@@ -6263,8 +6859,19 @@ function wireStaticEvents() {
   document.querySelectorAll('#widget-icon-variant-group .widget-icon-option').forEach((btn) => {
     btn.addEventListener('click', () => {
       const v = Number(btn.dataset.iconVariant) || 1;
-      applyWidgetAppearanceChange({ iconVariant: v });
-      showToast(`App-Icon Variante ${v} gewählt — wechselt beim Verlassen der App`);
+      const label = entitlementService.getAppIconVariantMeta(v)?.label || `Variante ${v}`;
+      entitlementService.requestAccess('custom_app_icons', { variant: v }, {
+        onAllowed: () => {
+          applyWidgetAppearanceChange({ iconVariant: v });
+          const hasAndroidBridge =
+            typeof window !== 'undefined' && typeof window.AndroidWidget?.setAppIconVariant === 'function';
+          showToast(
+            hasAndroidBridge
+              ? `App-Icon „${label}“ gewählt — wechselt beim Verlassen der App`
+              : `App-Icon „${label}“ in der Vorschau gespeichert (Launcher-Wechsel nur in der Android-App)`
+          );
+        },
+      });
     });
   });
   document.getElementById('toggle-small-flame-swap-btn')?.addEventListener('click', () => {
@@ -6290,7 +6897,6 @@ function wireStaticEvents() {
       applyWidgetAppearanceChange({ [key]: Number(e.target.value) }, { pushAndroid: true });
     });
   };
-  bindGlassSlider('setting-icon-glass-opacity', 'iconOpacity');
   bindGlassSlider('setting-widget-opacity', 'opacity');
   bindGlassSlider('setting-widget-white-alpha', 'whiteAlpha');
   bindGlassSlider('setting-widget-black-alpha', 'blackAlpha');
@@ -6305,6 +6911,153 @@ function wireStaticEvents() {
       { pushAndroid: true }
     );
     showToast('Standard-Glas für Icon & Widgets wiederhergestellt');
+  });
+
+  // Entitlement Test-Schalter & Paywall Modal
+  document.getElementById('setting-entitlement-mode')?.addEventListener('change', (e) => {
+    const mode = e.target.value === 'free_preview' ? 'free_preview' : 'all_unlocked';
+    entitlementService.setDevMode(mode);
+    renderEntitlementSettingsUi();
+    renderWidgetGlassSettingsUi();
+    renderSettingsLanguageGrid();
+    showToast(
+      mode === 'free_preview'
+        ? 'Free-Vorschau aktiv: Zusatz-Icons & 2. Sprache gesperrt'
+        : 'Dev-Modus: Alle Pro-Funktionen freigeschaltet'
+    );
+  });
+
+  const paywallModal = document.getElementById('entitlement-paywall-modal');
+  const closePaywallModal = () => {
+    pendingPaywallAction = null;
+    paywallModal?.classList.add('hidden');
+  };
+  document.getElementById('paywall-cancel-btn')?.addEventListener('click', closePaywallModal);
+  paywallModal?.addEventListener('click', (e) => {
+    if (e.target === paywallModal) closePaywallModal();
+  });
+  document.getElementById('paywall-unlock-btn')?.addEventListener('click', async () => {
+    const res = await entitlementService.purchaseFeature('custom_app_icons');
+    if (res?.ok || res?.unlocked) {
+      const action = pendingPaywallAction;
+      pendingPaywallAction = null;
+      paywallModal?.classList.add('hidden');
+      renderEntitlementSettingsUi();
+      renderWidgetGlassSettingsUi();
+      renderSettingsLanguageGrid();
+      if (typeof action === 'function') await action();
+      showToast('Vocabeln Pro freigeschaltet');
+    } else if (res?.error) {
+      showToast(res.error);
+    }
+  });
+  document.getElementById('paywall-restore-btn')?.addEventListener('click', async () => {
+    const res = await entitlementService.restorePurchases();
+    renderEntitlementSettingsUi();
+    renderWidgetGlassSettingsUi();
+    renderSettingsLanguageGrid();
+    if (res?.restored) {
+      paywallModal?.classList.add('hidden');
+      showToast('Käufe erfolgreich wiederhergestellt');
+    } else {
+      showToast('Keine aktiven Käufe gefunden');
+    }
+  });
+
+  // Lern-Sprachen & eigene Sprache in den Einstellungen
+  const customLangForm = document.getElementById('custom-lang-form');
+  document.getElementById('toggle-custom-lang-form-btn')?.addEventListener('click', () => {
+    customLangForm?.classList.toggle('hidden');
+  });
+  document.getElementById('cancel-custom-lang-btn')?.addEventListener('click', () => {
+    customLangForm?.classList.add('hidden');
+  });
+  document.getElementById('save-custom-lang-btn')?.addEventListener('click', async () => {
+    const nameEl = document.getElementById('custom-lang-name');
+    const codeEl = document.getElementById('custom-lang-code');
+    const bcpEl = document.getElementById('custom-lang-bcp47');
+    const rtlEl = document.getElementById('custom-lang-rtl');
+    const nameDe = (nameEl?.value || '').trim();
+    if (!nameDe) {
+      showToast('Bitte gib einen Sprachnamen ein (z. B. Schwedisch)');
+      nameEl?.focus();
+      return;
+    }
+    const entry = createCustomLanguageEntry({
+      code: (codeEl?.value || '').trim(),
+      nameDe,
+      bcp47: (bcpEl?.value || '').trim(),
+      dir: rtlEl?.checked ? 'rtl' : 'ltr',
+    });
+    const curActive = getActiveLanguages();
+    const doSave = async () => {
+      const existingCustom = getCustomLanguages().filter((c) => c.code !== entry.code);
+      state.settings.customLanguages = [...existingCustom, entry];
+      if (!curActive.includes(entry.code)) {
+        state.settings.activeLanguages = [...curActive, entry.code];
+      }
+      persistState();
+      await syncActiveLanguagePacks();
+      ensureDailyDeck(true);
+      if (nameEl) nameEl.value = '';
+      if (codeEl) codeEl.value = '';
+      if (bcpEl) bcpEl.value = '';
+      if (rtlEl) rtlEl.checked = false;
+      customLangForm?.classList.add('hidden');
+      renderSettingsLanguageGrid();
+      renderAll();
+      showToast(`${entry.nameDe} (${entry.shortBadge}) hinzugefügt`);
+    };
+    if (!curActive.includes(entry.code) && curActive.length >= 1) {
+      entitlementService.requestAccess(
+        'unlimited_languages',
+        { nextCount: curActive.length + 1 },
+        { onAllowed: doSave }
+      );
+    } else {
+      await doSave();
+    }
+  });
+  document.getElementById('reopen-onboarding-btn')?.addEventListener('click', () => {
+    document.getElementById('settings-modal')?.classList.add('hidden');
+    openLanguageOnboardingModal();
+  });
+
+  // Language Onboarding Modal Events
+  const onboardingModal = document.getElementById('language-onboarding-modal');
+  const finishOnboardingWithLanguages = async (langs) => {
+    const normalized = Array.from(new Set((langs || []).map((l) => normalizeLangCode(l)).filter(Boolean)));
+    state.settings.activeLanguages = normalized.length ? normalized : ['en', 'fr'];
+    state.settings.onboardingCompleted = true;
+    persistState();
+    onboardingModal?.classList.add('hidden');
+    await syncActiveLanguagePacks();
+    ensureDailyDeck(true);
+    syncTodayNewWordsToLoop();
+    renderAll();
+  };
+  document.getElementById('onboarding-skip-btn')?.addEventListener('click', () => {
+    finishOnboardingWithLanguages(['en', 'fr']);
+  });
+  document.getElementById('close-onboarding-btn')?.addEventListener('click', () => {
+    finishOnboardingWithLanguages(onboardingDraftLanguages.length ? onboardingDraftLanguages : ['en', 'fr']);
+  });
+  onboardingModal?.addEventListener('click', (e) => {
+    if (e.target === onboardingModal) {
+      finishOnboardingWithLanguages(onboardingDraftLanguages.length ? onboardingDraftLanguages : ['en', 'fr']);
+    }
+  });
+  document.getElementById('onboarding-confirm-btn')?.addEventListener('click', () => {
+    const chosen = onboardingDraftLanguages.length ? onboardingDraftLanguages : ['en'];
+    if (chosen.length > 1) {
+      entitlementService.requestAccess(
+        'unlimited_languages',
+        { nextCount: chosen.length },
+        { onAllowed: () => finishOnboardingWithLanguages(chosen) }
+      );
+    } else {
+      finishOnboardingWithLanguages(chosen);
+    }
   });
   document.getElementById('fsrs-opt-run-btn')?.addEventListener('click', async () => {
     const res = await fsrsOptimizerController.runOptimization({ force: true });
@@ -6707,7 +7460,7 @@ function wireStaticEvents() {
         renderTriage();
       } else if (e.key.toLowerCase() === 'a') {
         const w = getTriageQueue()[0];
-        if (w) handleSpeak(w.word);
+        if (w) handleSpeak(w.word, 'vocab', w.language);
       } else if (e.key.toLowerCase() === 'z') {
         undoTriage();
       }
@@ -6728,10 +7481,10 @@ function wireStaticEvents() {
         }
       } else if (e.key.toLowerCase() === 'a') {
         e.preventDefault();
-        handleSpeak(w.word);
+        handleSpeak(w.word, 'vocab', w.language);
       } else if (e.key.toLowerCase() === 'r' && ui.isFlipped && w.example) {
         e.preventDefault();
-        handleSpeak(w.example);
+        handleSpeak(w.example, 'examples', w.language);
       } else if (e.key.toLowerCase() === 'c' && !ui.isFlipped) {
         e.preventDefault();
         ui.showContextHint = !ui.showContextHint;
@@ -6856,33 +7609,21 @@ async function init() {
   initPwa();
   wireStaticEvents();
   initFirebaseApp().catch(() => {});
+  let openWidgetSettingsOnStart = false;
   try {
     const bust = Date.now();
-    const [foldersRes, vocabRes, frenchRes, settingsRes] = await Promise.all([
-      fetch(`./data/folders.json?v=${bust}`),
-      fetch(`./data/vocab.json?v=${bust}`),
-      fetch(`./data/french-vocab.json?v=${bust}`).catch(() => null),
-      fetch(`./data/settings.json?v=${bust}`).catch(() => null),
-    ]);
-    if (!foldersRes.ok) throw new Error(`data/folders.json HTTP ${foldersRes.status}`);
-    if (!vocabRes.ok) throw new Error(`data/vocab.json HTTP ${vocabRes.status}`);
-
-    baseFolders = await foldersRes.json();
-    baseVocab = await vocabRes.json();
-    if (frenchRes && frenchRes.ok) {
-      const loadedFr = await frenchRes.json().catch(() => []);
-      if (Array.isArray(loadedFr)) baseFrenchVocab = loadedFr;
-    }
-    initCrossTranslationIndex(getAllVocab(), getFrenchVocab(), FRENCH_ABITUR_SEED_CARDS);
-    installCrossMiniSpeakHandler((text, lang, rate) => speakLanguageText(text, lang, rate));
+    const settingsRes = await fetch(`./data/settings.json?v=${bust}`).catch(() => null);
     if (settingsRes && settingsRes.ok) {
-      const loadedDefaults = await settingsRes.json();
+      const loadedDefaults = await settingsRes.json().catch(() => null);
       if (loadedDefaults && typeof loadedDefaults === 'object') {
         softcodeDefaultSettings = { ...DEFAULT_SETTINGS, ...loadedDefaults };
         state.settings = { ...softcodeDefaultSettings, ...(state.settings || {}) };
       }
     }
     state.settings.dailyLimit = clampDailyGoal(state.settings.dailyLimit);
+
+    await syncActiveLanguagePacks({ bust });
+    installCrossMiniSpeakHandler((text, lang, rate) => speakLanguageText(text, lang, rate));
 
     migrateLegacyFolders();
     const mergedFolders = getAllFolders();
@@ -6896,7 +7637,11 @@ async function init() {
     // Complete pending "Jetzt aktualisieren" auto-migration if triggered, else auto-restore on fresh install
     const migrated = uxAssistantController.completePendingMigrationAfterReload();
     if (!migrated) {
+      const prevLangSig = JSON.stringify(getActiveLanguages());
       await backupSyncController.tryAutoRestoreOnStartup().catch(() => {});
+      if (JSON.stringify(getActiveLanguages()) !== prevLangSig) {
+        await syncActiveLanguagePacks({ bust });
+      }
     }
 
     state.settings.dailyLimit = clampDailyGoal(state.settings.dailyLimit);
@@ -6904,11 +7649,13 @@ async function init() {
     reconcileStreakWithDailyGoal({ announce: false });
     fsrsOptimizerController.init();
 
-    // Honor deep-link tab when launched from the Samsung One UI Home-Screen Widget (?tab=loop, ?tab=daily-review, ?tab=podcast)
+    // Honor deep-link tab when launched from the Samsung One UI Home-Screen Widget (?tab=loop, ?tab=daily-review, ?tab=podcast, ?tab=widget-settings)
     try {
       const params = new URLSearchParams(window.location.search);
       const deepTab = params.get('tab') || (window.location.hash || '').replace(/^#/, '');
-      if (['today', 'learn', 'reader', 'podcast', 'abitur', 'daily', 'daily-classic', 'daily-review', 'daily-ash', 'triage', 'folders', 'manager', 'loop', 'feed'].includes(deepTab)) {
+      if (deepTab === 'widget-settings') {
+        openWidgetSettingsOnStart = true;
+      } else if (['today', 'learn', 'reader', 'podcast', 'abitur', 'daily', 'daily-classic', 'daily-review', 'daily-ash', 'triage', 'folders', 'manager', 'loop', 'feed'].includes(deepTab)) {
         if (deepTab === 'today' || deepTab === 'loop') ui.activeTab = 'loop';
         else if (deepTab === 'learn') ui.activeTab = ui.lastLearnView || 'manager';
         else if (deepTab === 'daily-review') {
@@ -6930,8 +7677,26 @@ async function init() {
       // ignore
     }
 
+    syncLanguageAwareChrome();
     renderAll();
     dailyLoopController.syncSamsungWidget();
+
+    if (openWidgetSettingsOnStart) {
+      openSettingsModal();
+      activateSettingsTab('widgets');
+      setTimeout(() => {
+        document.getElementById('settings-widget-glass-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    } else {
+      const hasExistingData =
+        Object.keys(state.progress || {}).length > 0 || (state.customWords || []).length > 0;
+      if (hasExistingData && !state.settings.onboardingCompleted) {
+        state.settings.onboardingCompleted = true;
+        persistState();
+      } else if (!state.settings.onboardingCompleted && !hasExistingData) {
+        openLanguageOnboardingModal();
+      }
+    }
   } catch (err) {
     const fallbackEl = document.getElementById('loop-stage') || document.getElementById('daily-stage');
     if (fallbackEl) {

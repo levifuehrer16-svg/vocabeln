@@ -33,6 +33,7 @@ import android.provider.MediaStore;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
+import android.util.Log;
 import android.view.PixelCopy;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -184,6 +185,7 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new AndroidScreenBridge(), "AndroidScreen");
         quickShareManager = new QuickShareManager();
         webView.addJavascriptInterface(new AndroidQuickShareBridge(), "AndroidQuickShare");
+        webView.addJavascriptInterface(new AndroidBillingBridge(), "AndroidBilling");
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -573,13 +575,20 @@ public class MainActivity extends Activity {
 
             int avail = textToSpeech.setLanguage(targetLocale);
             if (avail == TextToSpeech.LANG_MISSING_DATA || avail == TextToSpeech.LANG_NOT_SUPPORTED) {
-                String lower = rawLang.toLowerCase(Locale.ROOT);
-                if (lower.startsWith("fr")) {
-                    textToSpeech.setLanguage(Locale.FRENCH);
-                } else if (lower.startsWith("de")) {
-                    textToSpeech.setLanguage(Locale.GERMAN);
-                } else {
-                    textToSpeech.setLanguage(Locale.UK);
+                String langOnly = targetLocale.getLanguage();
+                int langAvail = TextToSpeech.LANG_NOT_SUPPORTED;
+                if (langOnly != null && !langOnly.isEmpty()) {
+                    langAvail = textToSpeech.setLanguage(Locale.forLanguageTag(langOnly));
+                }
+                if (langAvail == TextToSpeech.LANG_MISSING_DATA || langAvail == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    String lower = rawLang.toLowerCase(Locale.ROOT);
+                    if (lower.startsWith("fr")) {
+                        textToSpeech.setLanguage(Locale.FRENCH);
+                    } else if (lower.startsWith("de")) {
+                        textToSpeech.setLanguage(Locale.GERMAN);
+                    } else {
+                        textToSpeech.setLanguage(Locale.UK);
+                    }
                 }
             }
         }
@@ -662,7 +671,7 @@ public class MainActivity extends Activity {
                 int clampedVariant = Math.max(1, Math.min(3, iconVariant));
                 SharedPreferences prefs = getSharedPreferences(VocabelnWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
                 int prevVariant = prefs.getInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, 1);
-                prefs.edit()
+                SharedPreferences.Editor ed = prefs.edit()
                         .putInt(VocabelnWidgetProvider.KEY_WIDGET_OPACITY, Math.max(0, Math.min(100, largeOpacity)))
                         .putInt(VocabelnWidgetProvider.KEY_WIDGET_WHITE_ALPHA, Math.max(0, Math.min(100, largeWhite)))
                         .putInt(VocabelnWidgetProvider.KEY_WIDGET_BLACK_ALPHA, Math.max(0, Math.min(100, largeBlack)))
@@ -673,11 +682,15 @@ public class MainActivity extends Activity {
                         .putInt(VocabelnWidgetProvider.KEY_SMALL_WHITE_ALPHA, Math.max(0, Math.min(100, smallWhite)))
                         .putInt(VocabelnWidgetProvider.KEY_SMALL_BLACK_ALPHA, Math.max(0, Math.min(100, smallBlack)))
                         .putInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, clampedVariant)
-                        .putInt(VocabelnWidgetProvider.KEY_ICON_OPACITY, Math.max(0, Math.min(100, iconOpacity)))
-                        .apply();
+                        .putInt(VocabelnWidgetProvider.KEY_ICON_OPACITY, Math.max(0, Math.min(100, iconOpacity)));
+                if (clampedVariant != prevVariant) {
+                    ed.putBoolean(VocabelnWidgetProvider.KEY_ICON_CHANGE_PENDING, true);
+                }
+                ed.apply();
                 VocabelnWidgetProvider.updateAllWidgets(MainActivity.this);
                 StreakWidgetProvider.updateAllWidgets(MainActivity.this);
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                Log.w("VocabelnIcon", "updateWidgetAppearanceSplit failed", e);
             }
         }
 
@@ -686,8 +699,23 @@ public class MainActivity extends Activity {
             try {
                 int clampedVariant = Math.max(1, Math.min(3, iconVariant));
                 SharedPreferences prefs = getSharedPreferences(VocabelnWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
-                prefs.edit().putInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, clampedVariant).apply();
-            } catch (Exception ignored) {
+                prefs.edit()
+                        .putInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, clampedVariant)
+                        .putBoolean(VocabelnWidgetProvider.KEY_ICON_CHANGE_PENDING, true)
+                        .apply();
+            } catch (Exception e) {
+                Log.w("VocabelnIcon", "setAppIconVariant failed", e);
+            }
+        }
+
+        @JavascriptInterface
+        public int getAppIconVariant() {
+            try {
+                SharedPreferences prefs = getSharedPreferences(VocabelnWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
+                return prefs.getInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, 1);
+            } catch (Exception e) {
+                Log.w("VocabelnIcon", "getAppIconVariant failed", e);
+                return 1;
             }
         }
 
@@ -705,9 +733,14 @@ public class MainActivity extends Activity {
     private void applyPendingLauncherIconVariant() {
         try {
             SharedPreferences prefs = getSharedPreferences(VocabelnWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE);
+            if (!prefs.getBoolean(VocabelnWidgetProvider.KEY_ICON_CHANGE_PENDING, false)) {
+                return;
+            }
             int variant = prefs.getInt(VocabelnWidgetProvider.KEY_ICON_VARIANT, 1);
             applyLauncherIconVariant(variant);
-        } catch (Exception ignored) {
+            prefs.edit().putBoolean(VocabelnWidgetProvider.KEY_ICON_CHANGE_PENDING, false).apply();
+        } catch (Exception e) {
+            Log.w("VocabelnIcon", "applyPendingLauncherIconVariant failed", e);
         }
     }
 
@@ -721,9 +754,12 @@ public class MainActivity extends Activity {
                     pkg + ".MainActivityRed"
             };
             int targetIdx = Math.max(0, Math.min(2, variant - 1));
-            // 1. Gewünschten Alias zuerst aktivieren
+            // 1. Gewünschten Alias zuerst aktivieren (Default-Zustand aus Manifest berücksichtigen)
             ComponentName targetCn = new ComponentName(pkg, aliases[targetIdx]);
-            if (pm.getComponentEnabledSetting(targetCn) != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+            int targetState = pm.getComponentEnabledSetting(targetCn);
+            boolean targetAlreadyEnabled = (targetState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
+                    || (targetState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && targetIdx == 0);
+            if (!targetAlreadyEnabled) {
                 pm.setComponentEnabledSetting(
                         targetCn,
                         PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
@@ -734,7 +770,10 @@ public class MainActivity extends Activity {
             for (int i = 0; i < aliases.length; i++) {
                 if (i == targetIdx) continue;
                 ComponentName cn = new ComponentName(pkg, aliases[i]);
-                if (pm.getComponentEnabledSetting(cn) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+                int curState = pm.getComponentEnabledSetting(cn);
+                boolean alreadyDisabled = (curState == PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
+                        || (curState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && i > 0);
+                if (!alreadyDisabled) {
                     pm.setComponentEnabledSetting(
                             cn,
                             PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
@@ -742,7 +781,39 @@ public class MainActivity extends Activity {
                     );
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            Log.w("VocabelnIcon", "applyLauncherIconVariant failed", e);
+        }
+    }
+
+    /**
+     * Native JavaScript bridge exposed as `window.AndroidBilling`.
+     * Drop-in seam for integrating RevenueCat Android SDK / Google Play Billing later.
+     */
+    private class AndroidBillingBridge {
+        @JavascriptInterface
+        public boolean isBillingConfigured() {
+            return false;
+        }
+
+        @JavascriptInterface
+        public String getProviderName() {
+            return "none";
+        }
+
+        @JavascriptInterface
+        public String getEntitlementsJson() {
+            return "{}";
+        }
+
+        @JavascriptInterface
+        public boolean purchaseFeature(String featureId) {
+            return false;
+        }
+
+        @JavascriptInterface
+        public boolean restorePurchases() {
+            return false;
         }
     }
 

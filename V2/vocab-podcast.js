@@ -19,6 +19,7 @@ import {
   getAudioCacheStats,
 } from './audio-engine.js';
 import { renderCrossMiniBadgeHtml, hydrateCrossTranslations } from './cross-translate.js';
+import { getLanguageMeta, normalizeLangCode, resolveTtsLocale } from './languages/registry.js';
 
 const SVG = {
   play: '<svg class="lg-svg sm" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>',
@@ -46,6 +47,8 @@ export function createVocabPodcastController({
   getDailyLoopItems,
   getAllLoopItems,
   getSettings,
+  getActiveLanguages,
+  getCustomLanguages,
   onPodcastCompleted,
   onContextChanged,
   showToast,
@@ -73,6 +76,13 @@ export function createVocabPodcastController({
   let manualScrollHandler = null;
 
   function resolvePodcastItems() {
+    const activeLangs = (typeof getActiveLanguages === 'function' ? getActiveLanguages() : null) ||
+      getSettings?.()?.activeLanguages || ['en', 'fr'];
+    const frActive = activeLangs.includes('fr');
+    if (!frActive && (sourceMode === 'french_all' || sourceMode === 'french_abitur')) {
+      sourceMode = 'daily_loop';
+    }
+
     if (sourceMode === 'custom_override' && Array.isArray(customItemsOverride) && customItemsOverride.length) {
       return customItemsOverride.slice(0, maxWords);
     }
@@ -86,7 +96,7 @@ export function createVocabPodcastController({
       const allLoop = getAllLoopItems?.() || [];
       if (allLoop.length) return allLoop.slice(0, maxWords);
     }
-    if (sourceMode === 'french_all') {
+    if (sourceMode === 'french_all' && frActive) {
       const fr = getFrenchVocab?.() || [];
       if (fr.length) {
         return fr.slice(0, maxWords).map((w) => ({
@@ -99,7 +109,7 @@ export function createVocabPodcastController({
         }));
       }
     }
-    if (sourceMode === 'french_abitur') {
+    if (sourceMode === 'french_abitur' && frActive) {
       return (FRENCH_ABITUR_SEED_CARDS || []).slice(0, maxWords).map((c) => ({
         id: c.id,
         word: c.target_expression || c.word,
@@ -113,8 +123,14 @@ export function createVocabPodcastController({
     }
     if (sourceMode === 'learning_active') {
       const progress = getUserProgress?.() || {};
-      const all = [...(getFrenchVocab?.() || []), ...(getAllVocab?.() || [])];
-      const picked = all.filter((w) => {
+      const byId = new Map();
+      for (const w of getAllVocab?.() || []) {
+        if (w?.id && !byId.has(w.id)) byId.set(w.id, w);
+      }
+      for (const w of getFrenchVocab?.() || []) {
+        if (w?.id && !byId.has(w.id)) byId.set(w.id, w);
+      }
+      const picked = Array.from(byId.values()).filter((w) => {
         const p = progress[w.id];
         return p?.status === 'learning' || p?.vocabScope === 'active';
       });
@@ -125,7 +141,7 @@ export function createVocabPodcastController({
           translation: w.translation,
           example: w.example || '',
           mnemonic: w.mnemonic || '',
-          language: w.language === 'fr' ? 'fr' : 'en',
+          language: normalizeLangCode(w.language),
         }));
       }
     }
@@ -135,7 +151,7 @@ export function createVocabPodcastController({
       translation: w.translation,
       example: w.example || '',
       mnemonic: w.mnemonic || '',
-      language: w.language === 'fr' ? 'fr' : 'en',
+      language: normalizeLangCode(w.language),
     }));
   }
 
@@ -190,7 +206,8 @@ export function createVocabPodcastController({
     if (!items.length) return { segments, sections };
 
     const settings = getSettings?.() || {};
-    const enLang = settings.speechLang === 'en-US' ? 'en-US' : 'en-GB';
+    const customLanguages = (typeof getCustomLanguages === 'function' ? getCustomLanguages() : null) ||
+      settings.customLanguages || [];
     const chunkSize = items.length <= 5 ? items.length : Math.min(5, Math.max(3, Math.ceil(items.length / 3)));
 
     segments.push({
@@ -209,9 +226,11 @@ export function createVocabPodcastController({
 
       chunk.forEach((item, localIdx) => {
         const globalNum = s + localIdx + 1;
-        const isFr = item.language === 'fr';
-        const targetLang = isFr ? 'fr-FR' : enLang;
-        const langLabel = isFr ? 'Französisch' : 'Englisch';
+        const langCode = normalizeLangCode(item.language);
+        const meta = getLanguageMeta(langCode, { customLanguages, settings });
+        const targetLang = resolveTtsLocale(langCode, { customLanguages, settings });
+        const langLabel = meta.nameDe;
+        const shortBadge = meta.shortBadge;
 
         segIndices.push(segments.length);
         segments.push({
@@ -228,7 +247,7 @@ export function createVocabPodcastController({
           id: `w${globalNum}_target`,
           sectionIdx: secIdx,
           lang: targetLang,
-          label: `${isFr ? 'FR' : 'EN'} · Aussprache`,
+          label: `${shortBadge} · Aussprache`,
           text: `${item.word}.`,
           pauseAfterMs: 420,
         });
@@ -239,7 +258,7 @@ export function createVocabPodcastController({
             id: `w${globalNum}_ex`,
             sectionIdx: secIdx,
             lang: targetLang,
-            label: `${isFr ? 'FR' : 'EN'} · Beispielsatz`,
+            label: `${shortBadge} · Beispielsatz`,
             text: item.example,
             pauseAfterMs: 450,
           });
@@ -249,12 +268,16 @@ export function createVocabPodcastController({
       sections.push({
         id: `sec_${secIdx}`,
         title: `Abschnitt ${secIdx + 1} (Wörter ${s + 1}–${s + chunk.length})`,
-        bullets: chunk.map((it) => ({
-          word: it.word,
-          translation: it.translation,
-          lang: it.language === 'fr' ? 'FR' : 'EN',
-          tip: it.mnemonic ? it.mnemonic.slice(0, 95) : '',
-        })),
+        bullets: chunk.map((it) => {
+          const code = normalizeLangCode(it.language);
+          const meta = getLanguageMeta(code, { customLanguages, settings });
+          return {
+            word: it.word,
+            translation: it.translation,
+            lang: meta.shortBadge,
+            tip: it.mnemonic ? it.mnemonic.slice(0, 95) : '',
+          };
+        }),
         quiz: buildSectionQuiz(secIdx, chunk, items),
         segmentIndices: segIndices,
       });
@@ -450,6 +473,11 @@ export function createVocabPodcastController({
     hostEl = container;
     const items = rebuildEpisode();
 
+    const settings = getSettings?.() || {};
+    const activeLangs = (typeof getActiveLanguages === 'function' ? getActiveLanguages() : null) ||
+      settings.activeLanguages || ['en', 'fr'];
+    const frActive = activeLangs.includes('fr');
+
     container.innerHTML = `
       <div class="pod-shell">
         <div class="manager-clean-head">
@@ -479,8 +507,12 @@ export function createVocabPodcastController({
                 }
                 <option value="daily_loop" ${sourceMode === 'daily_loop' ? 'selected' : ''}>Heutige Tagesrunde</option>
                 <option value="all_loop" ${sourceMode === 'all_loop' ? 'selected' : ''}>Alle Wörter der Tagesrunde</option>
-                <option value="french_all" ${sourceMode === 'french_all' ? 'selected' : ''}>Französisch-Wortliste (A2–C1)</option>
-                <option value="french_abitur" ${sourceMode === 'french_abitur' ? 'selected' : ''}>Französisch-Abitur C1</option>
+                ${
+                  frActive
+                    ? `<option value="french_all" ${sourceMode === 'french_all' ? 'selected' : ''}>Französisch-Wortliste (A2–C1)</option>
+                       <option value="french_abitur" ${sourceMode === 'french_abitur' ? 'selected' : ''}>Französisch-Abitur C1</option>`
+                    : ''
+                }
                 <option value="learning_active" ${sourceMode === 'learning_active' ? 'selected' : ''}>Alle „Am Lernen“ &amp; „Aktiv“-Wörter</option>
               </select>
             </label>

@@ -180,6 +180,7 @@ import {
   normalizeApiKey,
   GEMINI_FAST_TEXT_MODELS,
 } from './gemini-client.js';
+import { getLanguageMeta, normalizeLangCode } from './languages/registry.js';
 
 const SYN_AI_CACHE_KEY = 'vocabeln_synonym_ai_v1';
 
@@ -207,7 +208,7 @@ function writeSynAiCacheEntry(wordKey, entry) {
 
 export function getCachedSynonymAi(vocab) {
   if (!vocab?.word) return null;
-  const lang = vocab.language === 'fr' ? 'fr' : 'en';
+  const lang = normalizeLangCode(vocab.language);
   const key = `${lang}:${String(vocab.word).trim().toLowerCase()}`;
   const hit = readSynAiCache()[key];
   return hit && typeof hit === 'object' ? hit : null;
@@ -340,7 +341,7 @@ function isSameMorphologicalRoot(a, b) {
  */
 export function getSynonymBranch(vocab, allVocab = []) {
   if (!vocab || !vocab.word) return null;
-  const lang = vocab.language === 'fr' ? 'fr' : 'en';
+  const lang = normalizeLangCode(vocab.language);
   const wordLower = String(vocab.word).trim().toLowerCase();
 
   const curated = CURATED_BY_WORD.get(`${lang}:${wordLower}`);
@@ -375,7 +376,7 @@ export function getSynonymBranch(vocab, allVocab = []) {
     const seen = new Set([wordLower]);
     for (const cand of allVocab) {
       if (!cand || !cand.word) continue;
-      const candLang = cand.language === 'fr' ? 'fr' : 'en';
+      const candLang = normalizeLangCode(cand.language);
       if (candLang !== lang) continue;
       const candPos = String(cand.pos || '').trim().toLowerCase();
       if (vocabPos && candPos && vocabPos !== candPos) continue;
@@ -407,7 +408,7 @@ export function getSynonymBranch(vocab, allVocab = []) {
     }
   }
 
-  // Fallback: explizite Synonyme auf dem Vokabel-Objekt (z. B. Französisch-Deck)
+  // Fallback: explizite Synonyme auf dem Vokabel-Objekt
   const rawSyns = Array.isArray(vocab.synonyms)
     ? vocab.synonyms
     : Array.isArray(vocab.french_synonyms)
@@ -475,14 +476,14 @@ export function getWordSynonymsList(vocab, allVocab = []) {
 
 export async function explainSynonymNuancesWithAi(vocab, existingWords = [], settings = {}) {
   if (!vocab?.word) return { synonyms: [], explanation: 'Keine Vokabel aktiv.', source: 'local' };
-  const lang = vocab.language === 'fr' ? 'fr' : 'en';
+  const lang = normalizeLangCode(vocab.language);
   const cacheKey = `${lang}:${String(vocab.word).trim().toLowerCase()}`;
   const cached = getCachedSynonymAi(vocab);
   if (cached?.explanation) {
     return { ...cached, source: 'cache' };
   }
 
-  const langLabel = lang === 'fr' ? 'Französisch' : 'Englisch';
+  const langLabel = getLanguageMeta(lang).nameDe;
   const knownSyns = (existingWords || []).filter(Boolean).slice(0, 5);
   const prompt = [
     `Sprache: ${langLabel}. Zielwort: "${vocab.word}" (Bedeutung: "${vocab.translation || ''}", Niveau: ${vocab.level || 'B2'}).`,
