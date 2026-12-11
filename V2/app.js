@@ -6,6 +6,7 @@ import {
   buildVisualPrompt,
   stopAllAudio,
   getEnglishBrowserVoices,
+  routeStructuredJson,
 } from './ai-router.js';
 import { createAbiturController } from './abitur.js';
 import { createAntiShelfHelpController } from './anti-shelf-help.js';
@@ -65,6 +66,10 @@ import {
   canMoveFolder,
   renderRecursiveFolderTree,
 } from './folder-tree.js';
+import { createGrammarTrackerController } from './grammar-tracker.js';
+import { createGrammarDashboard } from './grammar-dashboard.js';
+
+let grammarRules = [];
 
 const STORAGE_KEY = 'oxford5000_ai_router_app_v1';
 const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1'];
@@ -5214,6 +5219,9 @@ const abiturController = createAbiturController({
   },
   updateRouterStatus,
   showToast,
+  onMediationText: (text, sourceId) => {
+    void grammarTrackerController.analyzeAndTrack(text, { sourceId });
+  },
 });
 
 const antiShelfHelpController = createAntiShelfHelpController({
@@ -5453,6 +5461,33 @@ const vocabCalendarController = createVocabCalendarController({
   },
 });
 
+const grammarTrackerController = createGrammarTrackerController({
+  getSettings: () => state.settings,
+  router: { routeStructuredJson },
+  getRules: () => grammarRules,
+});
+
+const grammarDashboard = createGrammarDashboard({
+  getProfile: () => grammarTrackerController.getProfile(),
+  getRules: () => grammarTrackerController.getRules(),
+  getTopPainPoints: (n) => grammarTrackerController.getTopPainPoints(n),
+  onStartDrill: (rule) => {
+    showToast(`Fokus-Drill „${rule?.name || rule?.id}“ vorbereitet — Live-Session folgt im nächsten Paket.`);
+  },
+});
+
+async function loadGrammarRules() {
+  try {
+    const res = await fetch(`./grammar-rules.json?v=${Date.now()}`);
+    if (res && res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data)) grammarRules = data;
+    }
+  } catch {
+    /* Grammatik-Regeln sind optional; Offline-Fallback bleibt aktiv. */
+  }
+}
+
 const vocabPodcastController = createVocabPodcastController({
   getAllVocab,
   getFrenchVocab,
@@ -5658,6 +5693,7 @@ function renderAll() {
   } else if (ui.activeTab === 'loop') {
     dailyLoopController.render(document.getElementById('loop-stage'));
     vocabCalendarController.render(document.getElementById('vocab-calendar-stage'));
+    grammarDashboard.render(document.getElementById('grammar-dashboard-stage'));
   } else if (ui.activeTab === 'podcast') {
     vocabPodcastController.render(document.getElementById('podcast-stage'));
   } else if (ui.activeTab === 'abitur') {
@@ -7654,6 +7690,7 @@ function initPwa() {
 
 async function init() {
   initPwa();
+  await loadGrammarRules();
   wireStaticEvents();
   initFirebaseApp().catch(() => {});
   let openWidgetSettingsOnStart = false;

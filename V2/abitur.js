@@ -179,6 +179,7 @@ export function createAbiturController({
   applyStudyPlan,
   updateRouterStatus,
   showToast,
+  onMediationText,
 }) {
   let tasksData = null;
   let audioAbortToken = 0;
@@ -380,6 +381,15 @@ export function createAbiturController({
     const text = (st.mediationText[task.id] || '').trim();
     const lower = text.toLowerCase();
     const wc = countWords(text);
+
+    // Adaptiver Grammatik-Tracker (non-blocking, darf die Bewertung nie stören).
+    if (text && typeof onMediationText === 'function') {
+      try {
+        void onMediationText(text, task.id);
+      } catch {
+        /* Grammatik-Tracking ist optional und wird still verworfen. */
+      }
+    }
     const items = task.checklist.map((item) => {
       const hit = item.keywords.some((kw) => lower.includes(kw.toLowerCase()));
       return { label: item.label, hit };
