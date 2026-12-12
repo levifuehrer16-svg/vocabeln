@@ -69,6 +69,8 @@ import {
 import { createGrammarTrackerController, buildFocusDrillPrompt } from './grammar-tracker.js';
 import { createGrammarDashboard } from './grammar-dashboard.js';
 import { createLearnerProfileController } from './learner-profile.js';
+import { createExamPlanController } from './exam-plan.js';
+import { createExamAutopilotUi } from './exam-autopilot-ui.js';
 
 let grammarRules = [];
 
@@ -5514,6 +5516,48 @@ const grammarDashboard = createGrammarDashboard({
   },
 });
 
+const examPlanController = createExamPlanController({
+  getVocab: getAllVocab,
+  getProgress: () => state.progress || {},
+  getGrammarProfile: () => grammarTrackerController.getProfile(),
+  getRules: () => grammarRules,
+  getLearnerProfile: () => learnerProfileController.getProfile(),
+  getGrammarHistory: () => grammarTrackerController.getHistory(),
+  getStreak: getUnifiedStreakSnapshot,
+  expandFolderIds: (ids) => {
+    const folders = getAllFolders();
+    const out = new Set();
+    for (const id of ids || []) {
+      out.add(id);
+      const descendants = getDescendantIds(folders, id);
+      if (descendants) for (const d of descendants) out.add(d);
+    }
+    return [...out];
+  },
+});
+
+const examAutopilotUi = createExamAutopilotUi({
+  controller: examPlanController,
+  getFolders: getAllFolders,
+  showToast,
+  onStartEtappe: (snapshot) => {
+    const ids = (snapshot?.etappe?.vocabIds || []).filter(Boolean);
+    if (ids.length) dailyLoopController.bulkAddToLoop(ids, { enqueueToday: true });
+    showToast(
+      `Etappe gestartet — ${snapshot?.etappe?.totalMinutes || 0} Min., ${ids.length} Wörter für heute`
+    );
+    renderAll();
+  },
+  onEmergencySprint: () => {
+    const sprint = examPlanController.getEmergencySprint();
+    if (sprint?.vocabIds?.length) {
+      dailyLoopController.bulkAddToLoop(sprint.vocabIds, { enqueueToday: true });
+    }
+    showToast('Flamme gerettet — 3-Minuten-Notfallmodus aktiv');
+    renderAll();
+  },
+});
+
 async function loadGrammarRules() {
   try {
     const res = await fetch(`./grammar-rules.json?v=${Date.now()}`);
@@ -5729,6 +5773,7 @@ function renderAll() {
   } else if (ui.activeTab === 'reader') {
     bookReaderController.render(document.getElementById('reader-stage'));
   } else if (ui.activeTab === 'loop') {
+    examAutopilotUi.render(document.getElementById('exam-autopilot-stage'));
     dailyLoopController.render(document.getElementById('loop-stage'));
     vocabCalendarController.render(document.getElementById('vocab-calendar-stage'));
     grammarDashboard.render(document.getElementById('grammar-dashboard-stage'));

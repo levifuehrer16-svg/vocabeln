@@ -38,6 +38,8 @@ const APP_SHELL = [
   './grammar-tracker.js',
   './grammar-dashboard.js',
   './learner-profile.js',
+  './exam-plan.js',
+  './exam-autopilot-ui.js',
   './grammar-rules.json',
   './manifest.webmanifest',
   './data/folders.json',

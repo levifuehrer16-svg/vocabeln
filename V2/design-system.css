@@ -3373,3 +3373,312 @@
 }
 
 
+/* ============================================================================
+   Prüfungs-Autopilot (Achse A) — additive Komponenten
+   ============================================================================ */
+@layer components {
+  .xap-card {
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-card);
+    background: var(--bg-surface);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .xap-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .xap-title-wrap {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .xap-title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .xap-subtitle {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--text-muted);
+  }
+
+  .xap-edit-btn {
+    flex: 0 0 auto;
+    border: none;
+    background: transparent;
+    color: var(--accent-primary);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 4px 2px;
+  }
+  .xap-edit-btn:hover {
+    color: var(--accent-hover);
+    text-decoration: underline;
+  }
+
+  .xap-readiness {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .xap-readiness-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .xap-readiness-label {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+  }
+
+  .xap-readiness-value {
+    font-size: 14px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .xap-bar {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--bg-subtle);
+    overflow: hidden;
+  }
+
+  .xap-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 220ms ease;
+  }
+
+  .xap--green { color: var(--status-success); }
+  .xap--yellow { color: var(--status-warning); }
+  .xap--red { color: var(--status-danger); }
+
+  .xap-bar-fill.xap--green { background: var(--status-success); }
+  .xap-bar-fill.xap--yellow { background: var(--status-warning); }
+  .xap-bar-fill.xap--red { background: var(--status-danger); }
+
+  .xap-readiness-sub {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .xap-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .xap-start-btn {
+    flex: 1 1 auto;
+    min-height: 42px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background: var(--accent-primary);
+    color: var(--on-accent);
+    font-size: 14px;
+    font-weight: 650;
+    cursor: pointer;
+    transition: background-color 140ms ease;
+  }
+  .xap-start-btn:hover { background: var(--accent-hover); }
+
+  .xap-emergency-btn {
+    flex: 0 0 auto;
+    min-height: 42px;
+    padding: 0 14px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-control);
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .xap-emergency-btn:hover {
+    background: var(--rose-soft);
+    color: var(--status-danger);
+  }
+
+  .xap-steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .xap-step {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    border-top: 1px solid var(--border-hairline);
+    padding-top: 6px;
+  }
+  .xap-step:first-child { border-top: none; padding-top: 0; }
+
+  .xap-step-main {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .xap-step-label { color: var(--text-primary); font-weight: 550; }
+
+  .xap-step-focus {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .xap-step-min {
+    flex: 0 0 auto;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  .xap-weekly {
+    font-size: 12px;
+    color: var(--text-muted);
+    border-top: 1px solid var(--border-hairline);
+    padding-top: 8px;
+  }
+
+  .xap-editor {
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-card);
+    background: var(--bg-subtle);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .xap-editor-head {
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--text-primary);
+  }
+
+  .xap-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .xap-field-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+  }
+
+  .xap-input {
+    width: 100%;
+    min-height: 36px;
+    padding: 6px 10px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-control);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-size: 14px;
+    font-family: inherit;
+  }
+
+  .xap-folder-list {
+    max-height: 168px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-control);
+    background: var(--bg-surface);
+  }
+
+  .xap-folder-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    padding: 2px 0;
+    cursor: pointer;
+  }
+
+  .xap-muted {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .xap-editor-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .xap-btn-primary {
+    min-height: 38px;
+    padding: 0 16px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background: var(--accent-primary);
+    color: var(--on-accent);
+    font-size: 13px;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .xap-btn-primary:hover { background: var(--accent-hover); }
+
+  .xap-btn-secondary {
+    min-height: 38px;
+    padding: 0 16px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-control);
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+}
+
+
