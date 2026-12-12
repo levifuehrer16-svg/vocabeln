@@ -328,6 +328,10 @@ export function createUxAssistantController({
   let liveRetryNoTranscript = false;
   let liveUserTranscript = '';
   let liveModelTranscript = '';
+  let liveSystemTextOverride = null;
+  let liveOnEndCallback = null;
+  let liveSessionUserTranscript = '';
+  let liveSessionStartedAt = 0;
   let liveReplyTextFallback = '';
   let liveTurnHadInterrupted = false;
 
@@ -913,7 +917,30 @@ export function createUxAssistantController({
       liveMuted = false;
       liveActiveModel = '';
     }
+    const endCb = liveOnEndCallback;
+    const transcript = liveSessionUserTranscript;
+    const durationMs = liveSessionStartedAt ? Math.max(0, Date.now() - liveSessionStartedAt) : null;
+    liveOnEndCallback = null;
+    liveSystemTextOverride = null;
+    liveSessionUserTranscript = '';
+    liveSessionStartedAt = 0;
+    if (endCb) {
+      try {
+        endCb({ transcript, durationMs });
+      } catch {
+        /* Callback-Fehler dürfen den Live-Stopp nicht blockieren. */
+      }
+    }
     if (!silent) renderChatDrawer();
+  }
+
+  function startFocusedLiveDrill({ systemText = '', onEnd } = {}) {
+    if (!(typeof systemText === 'string' && systemText.trim())) {
+      showToast?.('Kein Fokus-Prompt für den Drill vorhanden.');
+      return;
+    }
+    chatOpen = true;
+    return startGeminiLiveSession({ systemText, onEnd });
   }
 
   function toggleLiveMute() {
@@ -1131,7 +1158,7 @@ export function createUxAssistantController({
 
     ws.onopen = () => {
       if (ws !== liveWs || liveUserStopped) return;
-      const sysText = buildCombinedContextBlock(extractVisibleScreenText());
+      const sysText = liveSystemTextOverride || buildCombinedContextBlock(extractVisibleScreenText());
       const preferredVoice =
         (typeof getSelectedVoiceId === 'function' ? getSelectedVoiceId() : '') ||
         settings.aiVoice ||
@@ -1218,6 +1245,11 @@ export function createUxAssistantController({
         if (sc.turnComplete) {
           const userTxt = liveUserTranscript.trim();
           const modelTxt = (liveModelTranscript || liveReplyTextFallback).trim();
+          if (userTxt) {
+            liveSessionUserTranscript = liveSessionUserTranscript
+              ? `${liveSessionUserTranscript} ${userTxt}`
+              : userTxt;
+          }
           liveUserTranscript = '';
           liveModelTranscript = '';
           liveReplyTextFallback = '';
@@ -1288,11 +1320,25 @@ export function createUxAssistantController({
     };
   }
 
-  async function startGeminiLiveSession() {
+  async function startGeminiLiveSession(options = {}) {
     if (liveStatus === 'connecting' || liveStatus === 'listening' || liveStatus === 'speaking') {
       stopGeminiLiveSession();
       return;
     }
+
+    const focused = options && (options.systemText || options.onEnd);
+    if (focused) {
+      liveSystemTextOverride =
+        typeof options.systemText === 'string' && options.systemText.trim()
+          ? options.systemText.trim()
+          : null;
+      liveOnEndCallback = typeof options.onEnd === 'function' ? options.onEnd : null;
+    } else {
+      liveSystemTextOverride = null;
+      liveOnEndCallback = null;
+    }
+    liveSessionUserTranscript = '';
+    liveSessionStartedAt = Date.now();
 
     const settings = getSettings?.() || {};
     const apiKey = normalizeApiKey(settings.geminiApiKey);
@@ -1646,6 +1692,7 @@ export function createUxAssistantController({
   return {
     APP_VERSION,
     setActiveLearningContext,
+    startFocusedLiveDrill,
     toggleLiveDictation,
     toggleChatDrawer,
     openChatWithAutoScreenshot,

@@ -66,8 +66,9 @@ import {
   canMoveFolder,
   renderRecursiveFolderTree,
 } from './folder-tree.js';
-import { createGrammarTrackerController } from './grammar-tracker.js';
+import { createGrammarTrackerController, buildFocusDrillPrompt } from './grammar-tracker.js';
 import { createGrammarDashboard } from './grammar-dashboard.js';
+import { createLearnerProfileController } from './learner-profile.js';
 
 let grammarRules = [];
 
@@ -5467,12 +5468,49 @@ const grammarTrackerController = createGrammarTrackerController({
   getRules: () => grammarRules,
 });
 
+const learnerProfileController = createLearnerProfileController({
+  getGrammarProfile: () => grammarTrackerController.getProfile(),
+  getRules: () => grammarRules,
+  getFsrsSignals: () => {
+    const vocab = getAllVocab();
+    let progressed = 0;
+    let mastered = 0;
+    for (const w of vocab) {
+      const p = state.progress[w.id];
+      if (!p) continue;
+      progressed += 1;
+      if (p.status === 'mastered') mastered += 1;
+    }
+    return {
+      masteryRatio: progressed ? mastered / progressed : null,
+      retention: defaultSchedulerService.getDeckRetention('default'),
+      avgSessionMinutes: null,
+    };
+  },
+});
+
 const grammarDashboard = createGrammarDashboard({
   getProfile: () => grammarTrackerController.getProfile(),
   getRules: () => grammarTrackerController.getRules(),
   getTopPainPoints: (n) => grammarTrackerController.getTopPainPoints(n),
   onStartDrill: (rule) => {
-    showToast(`Fokus-Drill „${rule?.name || rule?.id}“ vorbereitet — Live-Session folgt im nächsten Paket.`);
+    const focusPrompt = buildFocusDrillPrompt(rule);
+    const profilePrompt = learnerProfileController.buildSystemPrompt();
+    uxAssistantController.startFocusedLiveDrill({
+      systemText: `${profilePrompt}\n\n${focusPrompt}`,
+      onEnd: async ({ transcript, durationMs }) => {
+        if (transcript) {
+          await grammarTrackerController.analyzeAndTrack(transcript, {
+            sourceId: `live-drill:${rule?.id || 'unknown'}`,
+          });
+        }
+        learnerProfileController.recordDrillSession({
+          transcript: transcript || '',
+          durationMs,
+        });
+      },
+    });
+    showToast(`Live-Drill „${rule?.name || rule?.id}“ gestartet — sprich los, der Coach hört zu.`);
   },
 });
 
@@ -7691,6 +7729,7 @@ function initPwa() {
 async function init() {
   initPwa();
   await loadGrammarRules();
+  learnerProfileController.refresh();
   wireStaticEvents();
   initFirebaseApp().catch(() => {});
   let openWidgetSettingsOnStart = false;

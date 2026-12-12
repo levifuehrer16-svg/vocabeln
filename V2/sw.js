@@ -37,6 +37,7 @@ const APP_SHELL = [
   './abitur.js',
   './grammar-tracker.js',
   './grammar-dashboard.js',
+  './learner-profile.js',
   './grammar-rules.json',
   './manifest.webmanifest',
   './data/folders.json',
