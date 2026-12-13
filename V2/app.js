@@ -71,6 +71,8 @@ import { createGrammarDashboard } from './grammar-dashboard.js';
 import { createLearnerProfileController } from './learner-profile.js';
 import { createExamPlanController } from './exam-plan.js';
 import { createExamAutopilotUi } from './exam-autopilot-ui.js';
+import { createOralExamController } from './oral-exam.js';
+import { createWordUpgradeController } from './word-upgrade.js';
 
 let grammarRules = [];
 
@@ -5558,6 +5560,38 @@ const examAutopilotUi = createExamAutopilotUi({
   },
 });
 
+const oralExamController = createOralExamController({
+  uxAssistant: uxAssistantController,
+  routeStructuredJson,
+  getSettings: () => state.settings,
+  getExamLanguage: () => getPrimaryLearningLang(),
+  showToast,
+});
+
+const wordUpgradeController = createWordUpgradeController({
+  showToast,
+  addVocabCard: ({ word, translation, level, pos, example }) => {
+    const language = getPrimaryLearningLang();
+    state.customWords.push({
+      id: `custom-${language}-${Date.now()}`,
+      language,
+      word,
+      phonetic: '',
+      pos: pos || 'phrase',
+      level: level || 'C1',
+      translation,
+      example: example || '',
+      mnemonic: '',
+      imagePrompt: '',
+    });
+    persistState();
+    refreshCrossIndex();
+    ensureDailyDeck(false);
+    renderAll();
+    showToast(`„${word}“ ins FSRS-Deck geschoben`);
+  },
+});
+
 async function loadGrammarRules() {
   try {
     const res = await fetch(`./grammar-rules.json?v=${Date.now()}`);
@@ -5733,6 +5767,9 @@ function renderAll() {
   if (ui.activeTab !== 'abitur') {
     abiturController.stop();
   }
+  if (ui.activeTab !== 'abitur') {
+    oralExamController.stop();
+  }
   if (ui.activeTab !== 'daily' || ui.dailyEngineMode !== 'ash') {
     antiShelfHelpController.stop();
   }
@@ -5781,6 +5818,8 @@ function renderAll() {
     vocabPodcastController.render(document.getElementById('podcast-stage'));
   } else if (ui.activeTab === 'abitur') {
     abiturController.render();
+    oralExamController.render(document.getElementById('oral-exam-stage'));
+    wordUpgradeController.render(document.getElementById('word-upgrade-stage'));
   } else if (ui.activeTab === 'feed') {
     dopamineFeedController.render(document.getElementById('feed-stage'));
   }

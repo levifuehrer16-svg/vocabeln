@@ -1693,6 +1693,7 @@ export function createUxAssistantController({
     APP_VERSION,
     setActiveLearningContext,
     startFocusedLiveDrill,
+    stopGeminiLiveSession,
     toggleLiveDictation,
     toggleChatDrawer,
     openChatWithAutoScreenshot,

@@ -34,6 +34,26 @@ export const ASH_STATES = {
   EXPIRED_DECAYED: 'EXPIRED_DECAYED',
 };
 
+/** Exportierte Grenzwerte (spiegeln die privaten Konstanten; für Tests & UI). */
+export const ASH_DAILY_NEW_CAP = 10;
+export const ASH_MASTERY_THRESHOLD = 7;
+
+/**
+ * Reine 48h-Decay-Regel (für Tests & Wiederverwendung):
+ * `STUDIED` + abgelaufene `application_deadline_at` → `EXPIRED_DECAYED`.
+ * Alle anderen Zustände bleiben unverändert. Mutiert das Eingabeobjekt nicht.
+ */
+export function applyFortyEightHourDecayToItem(item, nowMs = Date.now()) {
+  if (!item) return null;
+  if (item.state === ASH_STATES.STUDIED && item.application_deadline_at) {
+    const deadline = new Date(item.application_deadline_at).getTime();
+    if (!Number.isNaN(deadline) && nowMs > deadline) {
+      return { ...item, state: ASH_STATES.EXPIRED_DECAYED };
+    }
+  }
+  return { ...item };
+}
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')

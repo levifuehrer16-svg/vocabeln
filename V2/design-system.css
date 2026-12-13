@@ -3682,3 +3682,113 @@
 }
 
 
+
+/* ============================================================================
+   Mündliche Prüfungssimulation (Baustein 3) — additiv
+   ============================================================================ */
+@layer components {
+  .oral-exam-clock {
+    font-family: var(--font-mono);
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+  .oral-exam-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 2px;
+  }
+  .oral-exam-result {
+    border-top: 1px solid var(--border-hairline);
+    padding-top: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .oral-exam-np {
+    font-size: 20px;
+    font-weight: 750;
+    color: var(--accent-primary);
+  }
+  .oral-exam-feedback {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .oral-exam-improvements {
+    margin: 0;
+    padding-left: 18px;
+    color: var(--text-secondary);
+    font-size: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  /* Wort-Aufwertung B1 → C1 (Baustein 4) */
+  .word-upgrade-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 2px;
+  }
+  .wu-input {
+    width: 100%;
+    min-height: 90px;
+    resize: vertical;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-control);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-size: 14px;
+    font-family: var(--font-sans);
+  }
+  .wu-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .wu-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-control);
+    background: var(--bg-subtle);
+  }
+  .wu-pair {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .wu-from {
+    font-size: 12px;
+    color: var(--text-muted);
+    text-decoration: line-through;
+  }
+  .wu-to-line {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .wu-to {
+    font-weight: 650;
+    color: var(--text-primary);
+  }
+  .wu-meaning {
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+}
+
