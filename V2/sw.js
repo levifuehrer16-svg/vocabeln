@@ -1,4 +1,4 @@
-const CACHE_NAME = 'oxford5000-hig-pwa-v16';
+const CACHE_NAME = 'oxford5000-hig-pwa-v17';
 const APP_SHELL = [
   './',
   './index.html',
@@ -40,6 +40,8 @@ const APP_SHELL = [
   './learner-profile.js',
   './exam-plan.js',
   './exam-autopilot-ui.js',
+  './oral-exam.js',
+  './word-upgrade.js',
   './grammar-rules.json',
   './manifest.webmanifest',
   './data/folders.json',

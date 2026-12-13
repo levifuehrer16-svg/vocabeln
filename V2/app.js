@@ -5225,7 +5225,15 @@ const abiturController = createAbiturController({
   updateRouterStatus,
   showToast,
   onMediationText: (text, sourceId) => {
-    void grammarTrackerController.analyzeAndTrack(text, { sourceId });
+    void grammarTrackerController
+      .analyzeAndTrack(text, { sourceId })
+      .then((res) => {
+        if (res) {
+          learnerProfileController.refresh();
+          renderAll();
+        }
+      })
+      .catch(() => {});
   },
 });
 
@@ -5500,21 +5508,29 @@ const grammarDashboard = createGrammarDashboard({
   onStartDrill: (rule) => {
     const focusPrompt = buildFocusDrillPrompt(rule);
     const profilePrompt = learnerProfileController.buildSystemPrompt();
-    uxAssistantController.startFocusedLiveDrill({
+    const startRes = uxAssistantController.startFocusedLiveDrill({
       systemText: `${profilePrompt}\n\n${focusPrompt}`,
       onEnd: async ({ transcript, durationMs }) => {
-        if (transcript) {
-          await grammarTrackerController.analyzeAndTrack(transcript, {
-            sourceId: `live-drill:${rule?.id || 'unknown'}`,
+        try {
+          if (transcript) {
+            await grammarTrackerController.analyzeAndTrack(transcript, {
+              sourceId: `live-drill:${rule?.id || 'unknown'}`,
+            });
+          }
+          learnerProfileController.recordDrillSession({
+            transcript: transcript || '',
+            durationMs,
           });
+        } finally {
+          renderAll();
         }
-        learnerProfileController.recordDrillSession({
-          transcript: transcript || '',
-          durationMs,
-        });
       },
     });
-    showToast(`Live-Drill „${rule?.name || rule?.id}“ gestartet — sprich los, der Coach hört zu.`);
+    Promise.resolve(startRes).then((started) => {
+      if (started !== false) {
+        showToast(`Live-Drill „${rule?.name || rule?.id}“ gestartet — sprich los, der Coach hört zu.`);
+      }
+    });
   },
 });
 

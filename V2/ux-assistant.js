@@ -918,11 +918,15 @@ export function createUxAssistantController({
       liveActiveModel = '';
     }
     const endCb = liveOnEndCallback;
-    const transcript = liveSessionUserTranscript;
+    const trailing = liveUserTranscript.trim();
+    const transcript = trailing
+      ? (liveSessionUserTranscript ? `${liveSessionUserTranscript} ${trailing}` : trailing)
+      : liveSessionUserTranscript;
     const durationMs = liveSessionStartedAt ? Math.max(0, Date.now() - liveSessionStartedAt) : null;
     liveOnEndCallback = null;
     liveSystemTextOverride = null;
     liveSessionUserTranscript = '';
+    liveUserTranscript = '';
     liveSessionStartedAt = 0;
     if (endCb) {
       try {
@@ -937,7 +941,10 @@ export function createUxAssistantController({
   function startFocusedLiveDrill({ systemText = '', onEnd } = {}) {
     if (!(typeof systemText === 'string' && systemText.trim())) {
       showToast?.('Kein Fokus-Prompt für den Drill vorhanden.');
-      return;
+      return Promise.resolve(false);
+    }
+    if (liveStatus === 'connecting' || liveStatus === 'listening' || liveStatus === 'speaking') {
+      stopGeminiLiveSession({ silent: true });
     }
     chatOpen = true;
     return startGeminiLiveSession({ systemText, onEnd });
@@ -1343,11 +1350,14 @@ export function createUxAssistantController({
     const settings = getSettings?.() || {};
     const apiKey = normalizeApiKey(settings.geminiApiKey);
     if (!apiKey) {
+      liveSystemTextOverride = null;
+      liveOnEndCallback = null;
+      liveSessionStartedAt = 0;
       liveStatus = 'error';
       liveStatusNote = 'Fehlender Gemini API-Key — bitte in Einstellungen → KI & Stimme hinterlegen.';
       showToast?.(liveStatusNote);
       renderChatDrawer();
-      return;
+      return false;
     }
 
     liveUserStopped = false;
