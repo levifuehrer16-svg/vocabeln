@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="3dp">
+
+    <FrameLayout
+        android:id="@+id/streak_widget_root"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <ImageView
+            android:id="@+id/streak_widget_bg_image"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_streak_bg_secured" />
+
+        <RelativeLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:padding="6dp">
+
+            <!-- Fester Flammen-Status (Bernstein = aktiv, Schwarz = aus) oben rechts -->
+            <ImageView
+                android:id="@+id/small_widget_flame_icon"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_alignParentTop="true"
+                android:layout_alignParentEnd="true"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_streak_flame" />
+
+        <!-- Zentrierte Streak-Zahl (Serif) + Untertitel / Monospace-Countdown -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerInParent="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/streak_number"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="serif"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="0"
+                android:textColor="#F7F5F0"
+                android:textSize="48sp" />
+
+            <TextView
+                android:id="@+id/streak_subtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:fontFamily="sans-serif"
+                android:gravity="center"
+                android:letterSpacing="0.16"
+                android:maxLines="1"
+                android:text="TAGE"
+                android:textColor="#C4C7CE"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/streak_countdown"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:fontFamily="monospace"
+                android:maxLines="1"
+                android:text="2h 15m"
+                android:textColor="#FFE6C4"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Schmale Fortschrittsleiste am unteren Rand im Zustand Offen / Abend-FOMO -->
+        <ProgressBar
+            android:id="@+id/streak_fomo_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_alignParentBottom="true"
+            android:max="360"
+            android:progress="225"
+            android:progressDrawable="@drawable/widget_streak_progress"
+            android:visibility="gone" />
+
+        </RelativeLayout>
+
+    </FrameLayout>
+
+</FrameLayout>
+

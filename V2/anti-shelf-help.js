@@ -34,6 +34,26 @@ export const ASH_STATES = {
   EXPIRED_DECAYED: 'EXPIRED_DECAYED',
 };
 
+/** Exportierte Grenzwerte (spiegeln die privaten Konstanten; für Tests & UI). */
+export const ASH_DAILY_NEW_CAP = 10;
+export const ASH_MASTERY_THRESHOLD = 7;
+
+/**
+ * Reine 48h-Decay-Regel (für Tests & Wiederverwendung):
+ * `STUDIED` + abgelaufene `application_deadline_at` → `EXPIRED_DECAYED`.
+ * Alle anderen Zustände bleiben unverändert. Mutiert das Eingabeobjekt nicht.
+ */
+export function applyFortyEightHourDecayToItem(item, nowMs = Date.now()) {
+  if (!item) return null;
+  if (item.state === ASH_STATES.STUDIED && item.application_deadline_at) {
+    const deadline = new Date(item.application_deadline_at).getTime();
+    if (!Number.isNaN(deadline) && nowMs > deadline) {
+      return { ...item, state: ASH_STATES.EXPIRED_DECAYED };
+    }
+  }
+  return { ...item };
+}
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -362,7 +382,7 @@ export function createAntiShelfHelpController({
     if (decayedCount > 0) {
       saveToStorage();
       if (!silent) {
-        showToast?.(`⏰ Ungenutztes Wissen verfällt nach 48h (${decayedCount}× EXPIRED_DECAYED — Re-Study nötig)`);
+        showToast?.(`Ungenutztes Wissen verfällt nach 48h (${decayedCount}× verfallen — bitte wiederholen)`);
       }
       onStatsChanged?.();
     }
@@ -565,7 +585,7 @@ export function createAntiShelfHelpController({
     }
     store.studyCursor = null;
     saveToStorage();
-    showToast?.(`🇫🇷 Aktives Abitur-Thema gewechselt: ${target.germanLabel}`);
+    showToast?.(`Aktives Abitur-Thema gewechselt: ${target.germanLabel}`);
     renderCurrent();
   }
 
@@ -657,10 +677,10 @@ Erzeuge bis zu 10 neue, prüfungsrelevante C1-Karten als striktes JSON.`;
     onStatsChanged?.();
 
     if (added > 0) {
-      showToast?.(`🇫🇷 Prompt A: ${added} neue C1-Karten für „${abiTopic.title}“ ins Fokus-Deck geladen!`);
+      showToast?.(`Prompt A: ${added} neue C1-Karten für „${abiTopic.title}“ ins Fokus-Deck geladen!`);
     } else {
       showToast?.(
-        `🇫🇷 Kuratierte C1-Karten für „${abiTopic.title}“ sind bereits aktiv (für weitere KI-Karten API-Key in ⚙️ hinterlegen).`
+        `Kuratierte C1-Karten für „${abiTopic.title}“ sind bereits aktiv (für weitere KI-Karten API-Key in den Einstellungen hinterlegen).`
       );
     }
     renderCurrent();
@@ -884,7 +904,7 @@ Rules:
         const res = await routeStructuredJson(sysFinishFr, userFinishFr, getSettings?.(), () => localDoneFr);
         updateRouterStatus?.('Französisch-Abitur 90-Tage-Fokus generiert', res.tier, res.logs);
         createFrenchAbiturTopic(draft.abiturTopicId, updatedHistory, res.data || localDoneFr);
-        showToast?.('🇫🇷🔒 Französisch-Abitur 90-Tage-Fokus gesperrt! Starte Phase 2 (max. 10 C1-Karten/Tag).');
+        showToast?.('Französisch-Abitur 90-Tage-Fokus gesperrt! Starte Phase 2 (max. 10 C1-Karten/Tag).');
         renderCurrent();
         return;
       }
@@ -905,7 +925,7 @@ Output strict JSON containing: {"focus_summary": string, "recommended_single_dec
       const res = await routeStructuredJson(sysFinish, userFinish, getSettings?.(), () => localDone);
       updateRouterStatus?.('90-Tage-Fokus generiert (Phase 1)', res.tier, res.logs);
       createTopicFromInterviewResult(draft.problemStatement, updatedHistory, res.data || localDone);
-      showToast?.('🔒 90-Tage-Fokus gesperrt! Starte jetzt Phase 2 (max. 10 Wörter heute).');
+      showToast?.('90-Tage-Fokus gesperrt! Starte jetzt Phase 2 (max. 10 Wörter heute).');
       renderCurrent();
       return;
     }
@@ -990,7 +1010,7 @@ Return JSON: {"module_title": string, "mental_models": string[], "extracted_card
         created_at: new Date().toISOString(),
       });
       saveToStorage();
-      showToast?.(`🏛️ Bucharchitekt FR: ${attachedWords.length} C1-Chunks extrahiert (${addedCount} neu im Deck)!`);
+      showToast?.(`Bucharchitekt FR: ${attachedWords.length} C1-Chunks extrahiert (${addedCount} neu im Deck)!`);
       renderCurrent();
       return;
     }
@@ -1043,7 +1063,7 @@ Return JSON: {"module_title": string, "mental_models": string[], "extracted_word
       created_at: new Date().toISOString(),
     });
     saveToStorage();
-    showToast?.(`🏛️ Bucharchitekt: ${attachedWords.length} Ausdrücke extrahiert (${addedCount} neu ins Fokus-Deck)!`);
+    showToast?.(`Bucharchitekt: ${attachedWords.length} Ausdrücke extrahiert (${addedCount} neu ins Fokus-Deck)!`);
     renderCurrent();
   }
 
@@ -1372,7 +1392,7 @@ Return JSON: {"valid": boolean, "grammar_errors": string[], "feedback": string}.
             : hardErrors.length
               ? `Grammatik-Fehler blockiert APPLIED: ${hardErrors.join(' ')}`
               : aiVerdict.feedback || 'Bitte Satz grammatikalisch präzisieren.';
-        showToast?.(`⚠️ ${msg}`);
+        showToast?.(`${msg}`);
         item.last_feedback = msg;
         saveToStorage();
         renderCurrent();
@@ -1392,7 +1412,7 @@ Return JSON: {"valid": boolean, "grammar_errors": string[], "feedback": string}.
       };
       saveToStorage();
       onStatsChanged?.();
-      showToast?.(`✅ « ${vocab.target_expression} » -> APPLIED! Jetzt zum Französisch-Spiegeltest.`);
+      showToast?.(`« ${vocab.target_expression} » -> APPLIED! Jetzt zum Französisch-Spiegeltest.`);
       renderCurrent();
       return;
     }
@@ -1425,7 +1445,7 @@ Return JSON: {"valid": boolean, "feedback": string}.`;
 
     const verdict = res.data || localEval();
     if (!verdict.valid) {
-      showToast?.(`⚠️ Nachweis noch unvollständig: ${verdict.feedback}`);
+      showToast?.(`Nachweis noch unvollständig: ${verdict.feedback}`);
       item.last_feedback = verdict.feedback;
       saveToStorage();
       renderCurrent();
@@ -1445,7 +1465,7 @@ Return JSON: {"valid": boolean, "feedback": string}.`;
     };
     saveToStorage();
     onStatsChanged?.();
-    showToast?.(`✅ ${vocab.word} -> APPLIED! Jetzt fehlt noch der Spiegeltest.`);
+    showToast?.(`${vocab.word} -> APPLIED! Jetzt fehlt noch der Spiegeltest.`);
     renderCurrent();
   }
 
@@ -1567,7 +1587,7 @@ Rules:
       saveToStorage();
       onStatsChanged?.();
       showToast?.(
-        `🪞 Spiegeltest bestanden! „${vocab.target_expression || vocab.word}“ ist jetzt TAUGHT -> bereit für Phase 4 Mastery.`
+        `Spiegeltest bestanden! „${vocab.target_expression || vocab.word}“ ist jetzt TAUGHT -> bereit für Phase 4 Mastery.`
       );
     } else {
       session.round += 1;
@@ -1575,7 +1595,7 @@ Rules:
         session.transcript.push({ role: 'ai', text: evaluation.follow_up_question });
       }
       saveToStorage();
-      showToast?.('🪞 Rückfrage des Prüfers — ergänze Synonyme & Grammatik-Reflex für TAUGHT.');
+      showToast?.('Rückfrage des Prüfers — ergänze Synonyme & Grammatik-Reflex für TAUGHT.');
     }
     renderCurrent();
   }
@@ -1604,7 +1624,7 @@ Rules:
     if (item.state === ASH_STATES.MASTERED) item.state = ASH_STATES.TAUGHT;
     store.phase4State.feedback = {
       ok: false,
-      text: '💡 Hinweis aufgedeckt — laut 7×-Null-Fehler-Regel wurde dein Streak streng auf 0 zurückgesetzt!',
+      text: 'Hinweis aufgedeckt — laut 7×-Null-Fehler-Regel wurde dein Streak streng auf 0 zurückgesetzt!',
     };
     saveToStorage();
     onStatsChanged?.();
@@ -1682,7 +1702,7 @@ Rules:
           : mergedErrors.join(' ') || aiVerdict.feedback || 'Grammatik- oder Synonym-Lücke erkannt.';
         p4.feedback = {
           ok: false,
-          text: `❌ Serie auf 0 / ${item.mastery_threshold} zurückgesetzt! ${reasonText}`,
+          text: `Serie auf 0 / ${item.mastery_threshold} zurückgesetzt! ${reasonText}`,
         };
         p4.passedThisRun = false;
         saveToStorage();
@@ -1703,12 +1723,12 @@ Rules:
         item.state = ASH_STATES.MASTERED;
         p4.feedback = {
           ok: true,
-          text: `🏆 MEISTERTAT (C1)! ${item.consecutive_flawless_count}/${item.mastery_threshold} fehlerfreie Transformationen + Synonyme — « ${vocab.target_expression} » ist MASTERED!`,
+          text: `MEISTERTAT (C1)! ${item.consecutive_flawless_count}/${item.mastery_threshold} fehlerfreie Transformationen + Synonyme — « ${vocab.target_expression} » ist MASTERED!`,
         };
       } else {
         p4.feedback = {
           ok: true,
-          text: `✅ Fehlerfreie Transformation & Synonyme! Streak jetzt ${item.consecutive_flawless_count} / ${item.mastery_threshold}.${sameDayNotice}`,
+          text: `Fehlerfreie Transformation & Synonyme! Streak jetzt ${item.consecutive_flawless_count} / ${item.mastery_threshold}.${sameDayNotice}`,
         };
       }
       p4.passedThisRun = true;
@@ -1730,7 +1750,7 @@ Rules:
       if (item.state === ASH_STATES.MASTERED) item.state = ASH_STATES.TAUGHT;
       p4.feedback = {
         ok: false,
-        text: `❌ Fehler / ungenauer Kern („${clean}“ vs. „${vocab.word}“) — Serie auf 0 / ${item.mastery_threshold} zurückgesetzt!`,
+        text: `Fehler / ungenauer Kern („${clean}“ vs. „${vocab.word}“) — Serie auf 0 / ${item.mastery_threshold} zurückgesetzt!`,
       };
       p4.passedThisRun = false;
       saveToStorage();
@@ -1752,12 +1772,12 @@ Rules:
       item.state = ASH_STATES.MASTERED;
       p4.feedback = {
         ok: true,
-        text: `🏆 MEISTERTAT! ${item.consecutive_flawless_count}/${item.mastery_threshold} fehlerfreie Abrufe — „${vocab.word}“ ist jetzt MASTERED!`,
+        text: `MEISTERTAT! ${item.consecutive_flawless_count}/${item.mastery_threshold} fehlerfreie Abrufe — „${vocab.word}“ ist jetzt MASTERED!`,
       };
     } else {
       p4.feedback = {
         ok: true,
-        text: `✅ Fehlerfrei! Streak jetzt ${item.consecutive_flawless_count} / ${item.mastery_threshold}.${sameDayNotice}`,
+        text: `Fehlerfrei! Streak jetzt ${item.consecutive_flawless_count} / ${item.mastery_threshold}.${sameDayNotice}`,
       };
     }
     p4.passedThisRun = true;
@@ -1793,7 +1813,7 @@ Rules:
       ? Math.max(0, Math.ceil((new Date(topic.active_until).getTime() - Date.now()) / (24 * 3600 * 1000)))
       : 0;
     const phases = [
-      { id: 'phase1', label: '1. Auswählen', badge: topic ? '90d 🔒' : 'Start' },
+      { id: 'phase1', label: '1. Auswählen', badge: topic ? '90d ' : 'Start' },
       { id: 'phase2', label: '2. Studieren', badge: `${stats.dailyStudied}/${DAILY_NEW_CAP}` },
       { id: 'phase3', label: '3. Anwenden & Spiegel', badge: `${stats.counts.STUDIED + stats.counts.APPLIED}` },
       { id: 'phase4', label: '4. Meistern', badge: `${stats.counts.TAUGHT + stats.counts.MASTERED}` },
@@ -1804,10 +1824,10 @@ Rules:
         <div class="ash-title-row">
           <div>
             <div class="ash-badge-row">
-              <span class="badge badge-accent">Anti-„Shelf-Help“ Engine</span>
+              <span class="badge badge-accent">Grammatik-Fokus</span>
               ${
                 isFr
-                  ? `<span class="badge ash-fr-badge">🇫🇷 Französisch-Abitur &amp; Grammatik-Ast</span>
+                  ? `<span class="badge ash-fr-badge">Französisch-Abitur &amp; Grammatik-Ast</span>
                      <span class="badge ash-topic-pill">${escapeHtml(activeAbiTopic.germanLabel)}</span>`
                   : ''
               }
@@ -1835,20 +1855,20 @@ Rules:
                           <button type="button" class="btn btn-rose btn-sm" id="ash-confirm-replace-btn">Ja, neu wählen</button>
                           <button type="button" class="btn btn-secondary btn-sm" id="ash-cancel-replace-btn">Abbrechen</button>
                         </div>`
-                      : `<button type="button" class="btn btn-secondary btn-sm" id="ash-replace-focus-btn" title="Single-Focus-Regel: Nur 1 aktives 90-Tage-Thema gleichzeitig">🔓 Fokus ersetzen</button>`
+                      : `<button type="button" class="btn btn-secondary btn-sm" id="ash-replace-focus-btn" title="Single-Focus-Regel: Nur 1 aktives 90-Tage-Thema gleichzeitig">Fokus ersetzen</button>`
                   }
                 </div>`
               : ''
           }
         </div>
 
-        <div class="ash-state-pills" aria-label="Status-Maschine Übersicht">
-          <span class="ash-state-chip">NEW <b>${stats.counts.NEW}</b></span>
-          <span class="ash-state-chip">STUDIED (48h) <b>${stats.counts.STUDIED}</b></span>
-          <span class="ash-state-chip">APPLIED <b>${stats.counts.APPLIED}</b></span>
-          <span class="ash-state-chip">TAUGHT <b>${stats.counts.TAUGHT}</b></span>
-          <span class="ash-state-chip">MASTERED <b>${stats.counts.MASTERED}</b></span>
-          <span class="ash-state-chip ${stats.counts.EXPIRED_DECAYED > 0 ? 'danger' : ''}">EXPIRED_DECAYED <b>${stats.counts.EXPIRED_DECAYED}</b></span>
+        <div class="ash-state-pills" aria-label="Lernstatus Übersicht">
+          <span class="ash-state-chip">Neu <b>${stats.counts.NEW}</b></span>
+          <span class="ash-state-chip">Gelernt (48 h) <b>${stats.counts.STUDIED}</b></span>
+          <span class="ash-state-chip">Angewendet <b>${stats.counts.APPLIED}</b></span>
+          <span class="ash-state-chip">Erklärt <b>${stats.counts.TAUGHT}</b></span>
+          <span class="ash-state-chip">Gemeistert <b>${stats.counts.MASTERED}</b></span>
+          <span class="ash-state-chip ${stats.counts.EXPIRED_DECAYED > 0 ? 'danger' : ''}">Verfallen <b>${stats.counts.EXPIRED_DECAYED}</b></span>
         </div>
 
         <div class="ash-phase-tabs" role="tablist">
@@ -1916,8 +1936,8 @@ Rules:
             <div>
               <h3>${
                 isFrDraft
-                  ? '🇫🇷 Französisch-Abitur Diagnostik-Interview (Nur hier Multiple Choice!)'
-                  : '🤖 KI-Kontext-Interview (Nur hier Multiple Choice!)'
+                  ? 'Französisch-Abitur Diagnostik-Interview (Nur hier Multiple Choice!)'
+                  : 'KI-Kontext-Interview (Nur hier Multiple Choice!)'
               }</h3>
               <p class="muted">${
                 isFrDraft
@@ -1931,7 +1951,7 @@ Rules:
           </div>
           ${
             draft.loading
-              ? `<p class="muted">⏳ Diagnostik-Coach analysiert deinen Kontext…</p>`
+              ? `<p class="muted">Diagnostik-Coach analysiert deinen Kontext…</p>`
               : `
                 <p class="ash-question-text">${escapeHtml(q?.question || '')}</p>
                 <div class="ash-mc-grid">
@@ -1962,7 +1982,7 @@ Rules:
                   <button type="button" class="btn btn-secondary btn-sm" id="ash-interview-cancel-btn">↩ Zurück zur Fokuswahl</button>
                   ${
                     draft.history.length >= 2
-                      ? `<button type="button" class="btn btn-dark btn-sm" id="ash-interview-finish-early-btn">🎯 Nach ${draft.history.length} Antworten jetzt 90-Tage-Fokus generieren</button>`
+                      ? `<button type="button" class="btn btn-dark btn-sm" id="ash-interview-finish-early-btn">Nach ${draft.history.length} Antworten jetzt 90-Tage-Fokus generieren</button>`
                       : ''
                   }
                 </div>
@@ -1976,7 +1996,7 @@ Rules:
         <div class="card panel ash-card ash-french-featured">
           <div class="panel-header">
             <div>
-              <span class="badge ash-fr-badge">🇫🇷 Vorkonfigurierter 90-Tage-Fokus · Bayerisches G9 Abitur</span>
+              <span class="badge ash-fr-badge">Vorkonfigurierter 90-Tage-Fokus · Bayerisches G9 Abitur</span>
               <h3>${escapeHtml(FRENCH_ABITUR_FOCUS_TITLE)}</h3>
               <p class="muted">
                 Eliminiere den „Minor-Chord-Effekt“ (starke Ideen durch gesprochene Grammatikfehler zerstört):
@@ -1990,22 +2010,22 @@ Rules:
           )}</strong>):</p>
           ${renderFrenchTopicSelectorGrid({ activeTopicId: selectedAbi.id, showProgress: false })}
           <div class="btn-row" style="margin-top:0.9rem;">
-            <button type="button" class="btn btn-primary" id="ash-start-french-interview-btn">🇫🇷 Diagnostik-Interview (Französisch-Abitur) starten →</button>
-            <button type="button" class="btn btn-secondary" id="ash-lock-french-direct-btn">🔒 Direkt 90-Tage-Fokus sperren (45 C1-Karten · 9 Themen)</button>
+            <button type="button" class="btn btn-primary" id="ash-start-french-interview-btn">Diagnostik-Interview (Französisch-Abitur) starten →</button>
+            <button type="button" class="btn btn-secondary" id="ash-lock-french-direct-btn">Direkt 90-Tage-Fokus sperren (45 C1-Karten · 9 Themen)</button>
           </div>
         </div>
 
         <div class="card panel ash-card">
-          <h3>🔒 Feature 1.1: 90-Tage-Problem-Gatekeeper (Englisch · Just-in-Time)</h3>
+          <h3>90-Tage-Problem-Gatekeeper (Englisch · Fokus-Sperre)</h3>
           <p class="ash-gatekeeper-prompt">
             „Welches konkrete Problem im echten Leben hilft dir dieses Vokabel-Thema genau jetzt zu lösen?“
           </p>
           <textarea id="ash-problem-input" rows="3" placeholder="Beispiel: Kundengespräche & Preisverhandlungen auf Englisch führen, ohne bei Rückfragen zu stocken…"></textarea>
           ${store.gatekeeperError ? `<p class="ash-error-text" id="ash-gatekeeper-error">${escapeHtml(store.gatekeeperError)}</p>` : ''}
           <div class="ash-preset-chips">
-            <button type="button" class="chip" data-ash-preset="Kundengespräche & Preisverhandlungen auf Englisch verhandeln">💼 Kundengespräche verhandeln</button>
-            <button type="button" class="chip" data-ash-preset="Arztgespräche & medizinische Termine souverän auf Englisch meistern">🩺 Arztgespräche im Alltag</button>
-            <button type="button" class="chip" data-ash-preset="Englisch-Abitur Erörterung & mündliche Prüfung präzise argumentieren">🎓 Englisch-Abitur Argumentation (B2/C1)</button>
+            <button type="button" class="chip" data-ash-preset="Kundengespräche & Preisverhandlungen auf Englisch verhandeln">Kundengespräche verhandeln</button>
+            <button type="button" class="chip" data-ash-preset="Arztgespräche & medizinische Termine souverän auf Englisch meistern">Arztgespräche im Alltag</button>
+            <button type="button" class="chip" data-ash-preset="Englisch-Abitur Erörterung & mündliche Prüfung präzise argumentieren">Englisch-Abitur Argumentation (B2/C1)</button>
           </div>
           <div class="btn-row" style="margin-top:0.85rem;">
             <button type="button" class="btn btn-primary" id="ash-start-interview-btn">KI-Kontext-Interview starten →</button>
@@ -2018,7 +2038,7 @@ Rules:
         <div class="card panel ash-card ash-french-card">
           <div class="panel-header">
             <div>
-              <span class="badge ash-fr-badge">🇫🇷 Aktiver 90-Tage-Fokus gesperrt (9-Themen-Zyklus)</span>
+              <span class="badge ash-fr-badge">FR · Aktiver 90-Tage-Fokus gesperrt (9-Themen-Zyklus)</span>
               <h3>${escapeHtml(topic.title)}</h3>
               <p class="muted">${escapeHtml(topic.focusSummary)}</p>
             </div>
@@ -2029,7 +2049,7 @@ Rules:
           ${renderFrenchTopicSelectorGrid({ activeTopicId: currentAbi.id, showProgress: true })}
           <div class="ash-prompt-a-bar">
             <div>
-              <strong>🤖 Prompt A · Französisch-Abitur &amp; Grammatik-Generator</strong>
+              <strong>Französisch-Abitur &amp; Grammatik-Generator</strong>
               <p class="muted" style="margin:0.2rem 0 0;font-size:0.84rem;">
                 Generiert bis zu 10 weitere C1-Karten für <strong>${escapeHtml(
                   currentAbi.germanLabel
@@ -2041,8 +2061,8 @@ Rules:
             }>
               ${
                 store.frenchGenerating
-                  ? '⏳ Generiere C1-Karten…'
-                  : `✨ Bis zu 10 C1-Karten für „${escapeHtml(currentAbi.title)}“ generieren`
+                  ? 'Generiere C1-Karten…'
+                  : `Bis zu 10 C1-Karten für „${escapeHtml(currentAbi.title)}“ generieren`
               }
             </button>
           </div>
@@ -2053,7 +2073,7 @@ Rules:
         <div class="card panel ash-card">
           <div class="panel-header">
             <div>
-              <h3>✅ Aktiver 90-Tage-Fokus gesperrt (1-Deck-Regel)</h3>
+              <h3>Aktiver 90-Tage-Fokus gesperrt (1-Deck-Regel)</h3>
               <p class="muted">${escapeHtml(topic.focusSummary)}</p>
             </div>
             <button type="button" class="btn btn-primary btn-sm" id="ash-goto-phase2-btn">Zu Phase 2 (Studieren) →</button>
@@ -2067,7 +2087,7 @@ Rules:
     const extractorHtml = topic
       ? `
       <div class="card panel ash-card">
-        <h3>🏛️ Feature 2.5: „Bucharchitekt“ — AI Content Extractor ${isFrenchActive() ? '(Französisch C1)' : ''}</h3>
+        <h3>Bucharchitekt — Ausdrücke aus deinem Text ${isFrenchActive() ? '(Französisch C1)' : ''}</h3>
         <p class="muted">${
           isFrenchActive()
             ? 'Nenne einen Artikel (Le Monde, ARTE, France Inter), ein Werk (Monsieur Ibrahim, La Haine) oder füge Auszüge ein — extrahiert C1-Chunks samt französischen Synonymen & Grammatik-Auslösern.'
@@ -2082,7 +2102,7 @@ Rules:
           <textarea id="ash-extractor-notes" rows="2" placeholder="Optional: Schlüsselzitate oder Textauszug einfügen…"></textarea>
         </div>
         <div class="btn-row" style="margin-top:0.6rem;">
-          <button type="button" class="btn btn-secondary" id="ash-run-extractor-btn">🏛️ ${
+          <button type="button" class="btn btn-secondary" id="ash-run-extractor-btn">${
             isFrenchActive() ? 'C1-Chunks & Synonyme extrahieren' : 'Vokabeln & Mental Models extrahieren'
           }</button>
         </div>
@@ -2137,7 +2157,7 @@ Rules:
       frenchTopicBarHtml = `
         <div class="card panel ash-fr-topic-strip">
           <div>
-            <span class="badge ash-fr-badge">🇫🇷 Aktives Abitur-Thema (${currentAbi.number}/9)</span>
+            <span class="badge ash-fr-badge">Aktives Abitur-Thema (${currentAbi.number}/9)</span>
             <strong>${escapeHtml(currentAbi.title)}</strong>
             <span class="muted">· ${escapeHtml(currentAbi.description)}</span>
           </div>
@@ -2152,7 +2172,7 @@ Rules:
     if (capReached) {
       studyCardHtml = `
         <div class="card panel ash-card ash-cap-locked">
-          <h3>🛑 Tagesdosis erreicht: ${studiedTodayCount} / ${DAILY_NEW_CAP} ${isFrTopic ? 'C1-Ausdrücke' : 'Vokabeln'}</h3>
+          <h3>Tagesdosis erreicht: ${studiedTodayCount} / ${DAILY_NEW_CAP} ${isFrTopic ? 'C1-Ausdrücke' : 'Vokabeln'}</h3>
           <p>Hippocampus-Konsolidierung über Nacht aktiv. Passives Weiterkonsumieren über 10 neue Items hinaus ist gesperrt.</p>
           <p class="muted">Nutze jetzt die 3 Schluss-Reflexionen, exportiere deinen Action Step in den Kalender oder wechsle in Phase 3 (48h Anwendung &amp; Spiegeltest).</p>
         </div>
@@ -2160,7 +2180,7 @@ Rules:
     } else if (!cursor || !vocab || !item) {
       studyCardHtml = `
         <div class="card panel ash-card">
-          <h3>🎯 Alle aktuellen Fokus-Wörter studiert!</h3>
+          <h3>Alle aktuellen Fokus-Wörter studiert!</h3>
           <p class="muted">${
             isFrTopic
               ? 'Wechsle oben zum nächsten der 9 Abiturthemen, generiere in Phase 1 mit Prompt A neue C1-Karten oder trainiere deine offenen Karten in Phase 3 & 4.'
@@ -2177,10 +2197,10 @@ Rules:
           <div class="panel-header">
             <div class="ash-badge-row">
               <span class="badge badge-accent">Schritt 1/3 · Pre-Study Priming ${isFr ? '(Abitur-Debatte / Referat)' : '(Dopamin-Trigger)'}</span>
-              ${cardTopic ? `<span class="badge ash-topic-pill">🇫🇷 ${escapeHtml(cardTopic.germanLabel)}</span>` : ''}
+              ${cardTopic ? `<span class="badge ash-topic-pill">${escapeHtml(cardTopic.germanLabel)}</span>` : ''}
               ${
                 item.state === ASH_STATES.EXPIRED_DECAYED
-                  ? `<span class="badge ash-badge-decayed">🔁 Re-Study nach 48h-Verfall</span>`
+                  ? `<span class="badge ash-badge-decayed">Re-Study nach 48h-Verfall</span>`
                   : ''
               }
             </div>
@@ -2213,7 +2233,7 @@ Rules:
             <div class="panel-header">
               <div class="ash-badge-row">
                 <span class="badge badge-accent">Schritt 2/3 · Bewusstes Einprägen (C1 + Grammatik-Reflex)</span>
-                <span class="badge ash-topic-pill">🇫🇷 ${escapeHtml(cardTopic.germanLabel)}</span>
+                <span class="badge ash-topic-pill">${escapeHtml(cardTopic.germanLabel)}</span>
               </div>
               <span class="ash-grammar-reflex-badge">${escapeHtml(reflexBadge)}</span>
             </div>
@@ -2227,8 +2247,8 @@ Rules:
                   )}</p>
                 </div>
                 <div class="btn-row">
-                  <button type="button" class="btn btn-secondary btn-sm" id="ash-speak-study-btn">🔊 Ausdruck (FR)</button>
-                  <button type="button" class="btn btn-secondary btn-sm" id="ash-speak-ref-btn">🔊 Satz (FR)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="ash-speak-study-btn">Ausdruck (FR)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="ash-speak-ref-btn">Satz (FR)</button>
                 </div>
               </div>
 
@@ -2242,7 +2262,7 @@ Rules:
               </div>
 
               <div class="ash-chunk-box">
-                <span class="ash-box-label">🗣️ Spoken Fluency Chunk (kauft Denkzeit &amp; erzwingt korrekte Grammatik)</span>
+                <span class="ash-box-label">Spoken Fluency Chunk (kauft Denkzeit &amp; erzwingt korrekte Grammatik)</span>
                 <p class="ash-chunk-text">${escapeHtml(vocab.chunk_template)}</p>
               </div>
 
@@ -2254,14 +2274,14 @@ Rules:
               </div>
 
               <div class="ash-ref-sentence-box">
-                <span class="ash-box-label">🎓 Abitur-Referenzsatz (${escapeHtml(cardTopic.title)})</span>
+                <span class="ash-box-label">Abitur-Referenzsatz (${escapeHtml(cardTopic.title)})</span>
                 <p class="ash-reveal-example">« ${escapeHtml(vocab.reference_sentence)} »</p>
               </div>
             </div>
 
             <p class="muted">Kein passives Abhaken: Gleich wird die Karte komplett ausgeblendet — du rekonstruierst Ausdruck, <strong>1–2 französische Synonyme</strong> und einen fehlerfreien Abitur-Satz mit dem exakten Grammatik-Trigger.</p>
             <div class="btn-row" style="margin-top:0.85rem;">
-              <button type="button" class="btn btn-primary" id="ash-hide-franklin-btn">🙈 Karte komplett ausblenden &amp; rekonstruieren →</button>
+              <button type="button" class="btn btn-primary" id="ash-hide-franklin-btn">Karte komplett ausblenden &amp; rekonstruieren →</button>
             </div>
           </div>
         `;
@@ -2275,7 +2295,7 @@ Rules:
             <div class="ash-reveal-box">
               <div class="ash-reveal-word-row">
                 <h2 class="ash-reveal-word">${escapeHtml(vocab.word)}</h2>
-                <button type="button" class="btn btn-secondary btn-sm" id="ash-speak-study-btn">🔊 Anhören</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="ash-speak-study-btn">Anhören</button>
               </div>
               ${vocab.phonetic ? `<p class="muted">${escapeHtml(vocab.phonetic)}</p>` : ''}
               <p class="ash-reveal-translation"><strong>Bedeutung:</strong> ${escapeHtml(vocab.translation)}</p>
@@ -2284,7 +2304,7 @@ Rules:
             </div>
             <p class="muted">Kein „Wusste ich“-Abhaken: Du musst das Wort gleich ohne Vorlage rekonstruieren.</p>
             <div class="btn-row" style="margin-top:0.85rem;">
-              <button type="button" class="btn btn-primary" id="ash-hide-franklin-btn">🙈 Karte komplett ausblenden &amp; rekonstruieren →</button>
+              <button type="button" class="btn btn-primary" id="ash-hide-franklin-btn">Karte komplett ausblenden &amp; rekonstruieren →</button>
             </div>
           </div>
         `;
@@ -2298,7 +2318,7 @@ Rules:
               <span class="badge badge-accent">Schritt 3/3 · Verdeckte Franklin-Rekonstruktion (Grammatik &amp; Synonyme)</span>
               <span class="ash-grammar-reflex-badge">${escapeHtml(reflexBadge)}</span>
             </div>
-            <p class="muted">Vorlage verborgen 🔒 — Rekonstruiere Zielausdruck, <strong>mind. 1–2 französische Synonyme</strong> und einen grammatikalisch fehlerfreien Abitur-Satz mit dem Trigger <strong>${escapeHtml(
+            <p class="muted">Vorlage verborgen — Rekonstruiere Zielausdruck, <strong>mind. 1–2 französische Synonyme</strong> und einen grammatikalisch fehlerfreien Abitur-Satz mit dem Trigger <strong>${escapeHtml(
               vocab.grammar_trigger
             )}</strong>:</p>
             <div class="ash-franklin-form">
@@ -2324,8 +2344,8 @@ Rules:
               </div>
             </div>
             <div class="btn-row" style="margin-top:0.85rem;">
-              <button type="button" class="btn btn-secondary btn-sm" id="ash-franklin-mic-btn">🎙️ Satz einsprechen (FR)</button>
-              <button type="button" class="btn btn-primary" id="ash-franklin-compare-btn">🔍 Micro-Grammar Diff &amp; Synonyme prüfen</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="ash-franklin-mic-btn">Satz einsprechen (FR)</button>
+              <button type="button" class="btn btn-primary" id="ash-franklin-compare-btn">Micro-Grammar Diff &amp; Synonyme prüfen</button>
             </div>
           </div>
         `;
@@ -2334,7 +2354,7 @@ Rules:
           <div class="card panel ash-card" data-ash-study-step="franklin">
             <div class="panel-header">
               <span class="badge badge-accent">Schritt 3/3 · Verdeckte Franklin-Rekonstruktion</span>
-              <span class="muted">Vorlage verborgen 🔒</span>
+              <span class="muted">Vorlage verborgen </span>
             </div>
             <p class="muted">Rekonstruiere Wort, Bedeutung und einen eigenen englischen Beispielsatz frei aus dem Gedächtnis:</p>
             <div class="ash-franklin-form">
@@ -2354,7 +2374,7 @@ Rules:
               </div>
             </div>
             <div class="btn-row" style="margin-top:0.85rem;">
-              <button type="button" class="btn btn-primary" id="ash-franklin-compare-btn">🔍 Vergleichen &amp; Lücken prüfen</button>
+              <button type="button" class="btn btn-primary" id="ash-franklin-compare-btn">Vergleichen &amp; Lücken prüfen</button>
             </div>
           </div>
         `;
@@ -2376,16 +2396,16 @@ Rules:
               </div>
               <span class="badge ${!hasGrammarIssues && synOk ? 'ash-badge-green' : 'ash-badge-amber'}">${
                 cursor.loadingDiff
-                  ? '⏳ Prüfe Grammatik…'
+                  ? 'Prüfe Grammatik…'
                   : !hasGrammarIssues && synOk
-                    ? '✅ Grammatik & Synonyme stark'
-                    : '⚠️ Grammatik/Synonyme prüfen!'
+                    ? 'Grammatik & Synonyme stark'
+                    : 'Grammatik/Synonyme prüfen!'
               }</span>
             </div>
 
             ${
               cursor.loadingDiff
-                ? `<p class="muted">⏳ Führe strengen französischen Micro-Grammar-Diff (Modus, Accord, Register &amp; Synonyme) durch…</p>`
+                ? `<p class="muted">Führe strengen französischen Micro-Grammar-Diff (Modus, Accord, Register &amp; Synonyme) durch…</p>`
                 : `
                   <div class="ash-compare-grid">
                     <div class="ash-compare-col">
@@ -2404,12 +2424,12 @@ Rules:
                   </div>
 
                   <div class="ash-micro-diff-box ${hasGrammarIssues || !synOk ? 'has-issues' : 'clean'}">
-                    <h4>🔬 Micro-Grammar Diff</h4>
+                    <h4>Micro-Grammar Diff</h4>
                     <p style="margin:0.25rem 0 0.5rem;">${escapeHtml(diff?.summary || '')}</p>
                     ${
                       diff?.mode_errors?.length
                         ? `<div class="ash-diff-group error">
-                            <strong>⚠️ Modus-Fehler (Indicatif statt Subjonctif / Si-Falle):</strong>
+                            <strong>Modus-Fehler (Indicatif statt Subjonctif / Si-Falle):</strong>
                             <ul>${diff.mode_errors.map((e) => `<li>${escapeHtml(e)}</li>`).join('')}</ul>
                           </div>`
                         : ''
@@ -2417,7 +2437,7 @@ Rules:
                     ${
                       diff?.accord_errors?.length
                         ? `<div class="ash-diff-group error">
-                            <strong>⚠️ Accord- &amp; Struktur-Fehler:</strong>
+                            <strong>Accord- &amp; Struktur-Fehler:</strong>
                             <ul>${diff.accord_errors.map((e) => `<li>${escapeHtml(e)}</li>`).join('')}</ul>
                           </div>`
                         : ''
@@ -2425,16 +2445,16 @@ Rules:
                     <div class="ash-diff-group ${synOk ? 'ok' : 'error'}">
                       <strong>${
                         synOk
-                          ? `✅ Französische Synonyme erkannt (${escapeHtml(
+                          ? `Französische Synonyme erkannt (${escapeHtml(
                               (diff?.matched_synonyms || []).join(', ') || 'gültig'
                             )})`
-                          : '⚠️ Französische Synonyme fehlen oder stimmen noch nicht!'
+                          : 'Französische Synonyme fehlen oder stimmen noch nicht!'
                       }</strong>
                     </div>
                     ${
                       diff?.register_upgrades?.length
                         ? `<div class="ash-diff-group upgrade">
-                            <strong>💎 C1 Register-Upgrades:</strong>
+                            <strong>C1 Register-Upgrades:</strong>
                             <ul>${diff.register_upgrades.map((u) => `<li>${escapeHtml(u)}</li>`).join('')}</ul>
                           </div>`
                         : ''
@@ -2447,7 +2467,7 @@ Rules:
               <button type="button" class="btn btn-secondary" id="ash-franklin-retry-btn">↩️ Nochmal verdeckt korrigieren</button>
               <button type="button" class="btn btn-primary" id="ash-commit-studied-btn" ${
                 cursor.loadingDiff ? 'disabled' : ''
-              }>⏱️ Als STUDIED speichern &amp; 48h-Timer starten</button>
+              }>Als STUDIED speichern &amp; 48h-Timer starten</button>
             </div>
           </div>
         `;
@@ -2478,7 +2498,7 @@ Rules:
             </div>
             <div class="btn-row" style="margin-top:0.85rem;">
               <button type="button" class="btn btn-secondary" id="ash-franklin-retry-btn">↩️ Nochmal verdeckt schreiben</button>
-              <button type="button" class="btn btn-primary" id="ash-commit-studied-btn">⏱️ Als STUDIED speichern &amp; 48h-Timer starten</button>
+              <button type="button" class="btn btn-primary" id="ash-commit-studied-btn">Als STUDIED speichern &amp; 48h-Timer starten</button>
             </div>
           </div>
         `;
@@ -2489,7 +2509,7 @@ Rules:
       <div class="card panel ash-card">
         <div class="panel-header">
           <div>
-            <h3>🧠 Tägliche Synthese (3 Reflexionen + 1 Kalender-Schritt)</h3>
+            <h3>Tägliche Synthese (3 Reflexionen + 1 Kalender-Schritt)</h3>
             <p class="muted">Verankert die maximal 10 heutigen ${
               isFrTopic ? 'C1-Ausdrücke & Grammatik-Reflexe' : 'Wörter'
             } in echte Handlung (kein passiver In-App To-Do-Speicher).</p>
@@ -2516,7 +2536,7 @@ Rules:
         </div>
 
         <div class="ash-action-step-box">
-          <h4>📅 Feature 2.4: Konkreter Action Step (innerhalb 48h in deinen Kalender)</h4>
+          <h4>Nächster Schritt (innerhalb von 48 h in deinen Kalender)</h4>
           <div class="ash-inline-form">
             <input type="text" id="ash-action-step" value="${escapeHtml(
               session.actionStep || ''
@@ -2530,9 +2550,9 @@ Rules:
             )}" />
           </div>
           <div class="btn-row" style="margin-top:0.65rem;">
-            <button type="button" class="btn btn-primary btn-sm" id="ash-download-ics-btn">📅 .ics Kalender-Export laden</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="ash-open-gcal-btn">🗓️ Google Calendar Termin öffnen</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="ash-save-synthesis-btn">💾 Reflexion sichern</button>
+            <button type="button" class="btn btn-primary btn-sm" id="ash-download-ics-btn">.ics Kalender-Export laden</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="ash-open-gcal-btn">Google Calendar Termin öffnen</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="ash-save-synthesis-btn">Reflexion sichern</button>
           </div>
         </div>
       </div>
@@ -2543,14 +2563,14 @@ Rules:
       <div class="card panel ash-card">
         <div class="panel-header">
           <div>
-            <h3>📰 Feature 2.5: Automated Daily Briefing ${isFrTopic ? '(Französisch-Abitur C1)' : ''}</h3>
+            <h3>Tägliches Briefing ${isFrTopic ? '(Französisch-Abitur C1)' : ''}</h3>
             <p class="muted">${
               isFrTopic
                 ? 'Kurzer französischer C1-Lesetext zu deinem aktuellen Abitur-Thema + mündliche Prüfer-Abruf-Frage (kein MC).'
                 : 'Kurzer englischer Lesetext mit deinen Fokus-Wörtern + offene aktive Abruf-Frage (kein MC).'
             }</p>
           </div>
-          <button type="button" class="btn btn-secondary btn-sm" id="ash-generate-briefing-btn">📰 Briefing generieren</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="ash-generate-briefing-btn">Briefing generieren</button>
         </div>
         ${
           b
@@ -2558,7 +2578,7 @@ Rules:
                 <h4>${escapeHtml(b.title)}</h4>
                 <p class="ash-briefing-text">${escapeHtml(b.english_text || b.text || '')}</p>
                 <div class="btn-row" style="margin:0.45rem 0;">
-                  <button type="button" class="btn btn-secondary btn-sm" id="ash-speak-briefing-btn">🔊 Briefing vorlesen (${
+                  <button type="button" class="btn btn-secondary btn-sm" id="ash-speak-briefing-btn">Briefing vorlesen (${
                     b.language === 'fr' || isFrTopic ? 'FR' : 'EN'
                   })</button>
                   ${(b.target_words || []).map((w) => `<span class="badge badge-accent">${escapeHtml(w)}</span>`).join('')}
@@ -2583,7 +2603,7 @@ Rules:
 
     return `
       <div class="card panel ash-dose-bar">
-        <span>📅 Tagesdosis-Regel: <strong>${studiedTodayCount} / ${DAILY_NEW_CAP}</strong> neue ${
+        <span>Tagesdosis-Regel: <strong>${studiedTodayCount} / ${DAILY_NEW_CAP}</strong> neue ${
       isFrTopic ? 'C1-Ausdrücke' : 'Wörter'
     } heute</span>
         <div class="progress-track"><div class="progress-fill" style="width:${Math.min(
@@ -2639,13 +2659,13 @@ Rules:
               <div class="ash-badge-row">
                 <span class="badge badge-accent">STUDIED → APPLIED (48h Nachweis)</span>
                 ${isFr ? `<span class="ash-grammar-reflex-badge">${escapeHtml(reflexBadge)}</span>` : ''}
-                ${cardTopic ? `<span class="badge ash-topic-pill">🇫🇷 ${escapeHtml(cardTopic.germanLabel)}</span>` : ''}
+                ${cardTopic ? `<span class="badge ash-topic-pill">${escapeHtml(cardTopic.germanLabel)}</span>` : ''}
               </div>
               <h3>${escapeHtml(exprLabel)} <span class="muted">(${escapeHtml(activeVocab.translation)})</span></h3>
             </div>
             <span class="badge ${cd.urgencyClass}" data-ash-countdown="${escapeHtml(
               activeItem.application_deadline_at
-            )}">⏱️ ${cd.label}</span>
+            )}">${cd.label}</span>
           </div>
           <div class="segmented" style="margin-bottom:0.75rem;">
             <button type="button" class="seg-btn ${!isRoleplay ? 'active' : ''}" id="ash-mode-proof-a">${
@@ -2660,8 +2680,8 @@ Rules:
               ? isRoleplay
                 ? `<div class="ash-examiner-box">
                     <div class="ash-reveal-word-row">
-                      <strong>🎓 Bayerischer Abitur-Prüfer (${escapeHtml(cardTopic?.title || '')}) — ohne Hilfen:</strong>
-                      <button type="button" class="btn btn-secondary btn-sm" id="ash-speak-examiner-btn">🔊 Prüferfrage (FR)</button>
+                      <strong>Bayerischer Abitur-Prüfer (${escapeHtml(cardTopic?.title || '')}) — ohne Hilfen:</strong>
+                      <button type="button" class="btn btn-secondary btn-sm" id="ash-speak-examiner-btn">Prüferfrage (FR)</button>
                     </div>
                     <p style="margin:0.4rem 0 0;"><em>« ${escapeHtml(
                       activeVocab.examiner_question || cardTopic?.examinerPrompt || ''
@@ -2674,7 +2694,7 @@ Rules:
                     exprLabel
                   )}</strong> » (${escapeHtml(activeVocab.grammar_trigger)}):</p>`
               : isRoleplay
-                ? `<p class="ash-roleplay-prompt">🎭 <strong>Micro-Roleplay (ohne Hilfen):</strong> Reagiere in 1–2 englischen Sätzen direkt auf diese Situation zu deinem Fokus („${escapeHtml(
+                ? `<p class="ash-roleplay-prompt"><strong>Micro-Roleplay (ohne Hilfen):</strong> Reagiere in 1–2 englischen Sätzen direkt auf diese Situation zu deinem Fokus („${escapeHtml(
                     store.activeTopic?.problemStatement || 'Praxis'
                   )}“) und baue „<strong>${escapeHtml(
                     activeVocab.word
@@ -2692,7 +2712,7 @@ Rules:
           }"></textarea>
           ${activeItem.last_feedback ? `<p class="ash-feedback-warn">${escapeHtml(activeItem.last_feedback)}</p>` : ''}
           <div class="btn-row" style="margin-top:0.75rem;">
-            <button type="button" class="btn btn-secondary btn-sm" id="ash-proof-mic-btn">🎙️ Einsprechen (${
+            <button type="button" class="btn btn-secondary btn-sm" id="ash-proof-mic-btn">Einsprechen (${
               isFr ? 'FR' : 'EN'
             })</button>
             <button type="button" class="btn btn-primary" id="ash-submit-proof-btn">Anwendung prüfen → APPLIED</button>
@@ -2715,12 +2735,12 @@ Rules:
           <div class="panel-header">
             <div>
               <div class="ash-badge-row">
-                <span class="badge badge-accent">Feature 3.2 · Spiegeltest (APPLIED → TAUGHT)</span>
+                <span class="badge badge-accent">Spiegeltest</span>
                 ${isFr ? `<span class="ash-grammar-reflex-badge">${escapeHtml(reflexBadge)}</span>` : ''}
               </div>
               <h3>Erkläre „${escapeHtml(exprLabel)}“ (Runde ${mSess.round})</h3>
             </div>
-            <button type="button" class="btn btn-secondary btn-sm" id="ash-speak-mirror-btn">🔊 Aussprache (${
+            <button type="button" class="btn btn-secondary btn-sm" id="ash-speak-mirror-btn">Aussprache (${
               isFr ? 'FR' : 'EN'
             })</button>
           </div>
@@ -2782,20 +2802,20 @@ Rules:
               : 'Erkläre Bedeutung, Register/Anlass und Unterschied zu ähnlichen Ausdrücken…'
           }"></textarea>
           <div class="btn-row" style="margin-top:0.75rem;">
-            <button type="button" class="btn btn-secondary btn-sm" id="ash-mirror-mic-btn">🎙️ Mündlich erklären (DE)</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="ash-mirror-mic-btn">Mündlich erklären (DE)</button>
             ${
               isFr
-                ? `<button type="button" class="btn btn-secondary btn-sm" id="ash-mirror-mic-fr-btn">🎙️ Beispielsatz (FR)</button>`
+                ? `<button type="button" class="btn btn-secondary btn-sm" id="ash-mirror-mic-fr-btn">Beispielsatz (FR)</button>`
                 : ''
             }
-            <button type="button" class="btn btn-primary" id="ash-submit-mirror-btn">🪞 Erklärung prüfen (Prompt B)</button>
+            <button type="button" class="btn btn-primary" id="ash-submit-mirror-btn">Erklärung prüfen (Prompt B)</button>
           </div>
         </div>
       `;
     } else if (activeItem && activeItem.state === ASH_STATES.TAUGHT) {
       workAreaHtml = `
         <div class="card panel ash-card">
-          <h3>🪞 „${escapeHtml(activeVocab?.target_expression || activeVocab?.word || '')}“ ist TAUGHT!</h3>
+          <h3>„${escapeHtml(activeVocab?.target_expression || activeVocab?.word || '')}“ ist TAUGHT!</h3>
           <p>${escapeHtml(activeItem.last_feedback || 'Spiegeltest erfolgreich bestanden.')}</p>
           <button type="button" class="btn btn-primary btn-sm" id="ash-goto-phase4-btn">Zu Phase 4 (7× Mastery-Serie) →</button>
         </div>
@@ -2803,7 +2823,7 @@ Rules:
     } else {
       workAreaHtml = `
         <div class="card panel ash-card">
-          <h3>⏳ Keine offenen 48h-Wörter gewählt</h3>
+          <h3>Keine offenen 48h-Wörter gewählt</h3>
           <p class="muted">Studiere in Phase 2 neue ${
             isFrenchActive() ? 'C1-Ausdrücke' : 'Wörter'
           } (dann startet jeweils der 48h-Timer) oder wähle unten ein Element aus.</p>
@@ -2814,7 +2834,7 @@ Rules:
     return `
       ${workAreaHtml}
       <div class="card panel ash-card">
-        <h3>⏱️ 48h-Anwendungs-Warteschlange (${studiedQueue.length} STUDIED · ${appliedQueue.length} bereit für Spiegeltest)</h3>
+        <h3>48h-Anwendungs-Warteschlange (${studiedQueue.length} STUDIED · ${appliedQueue.length} bereit für Spiegeltest)</h3>
         ${
           !studiedQueue.length && !appliedQueue.length
             ? `<p class="muted">Aktuell warten keine Einträge in Phase 3.</p>`
@@ -2837,12 +2857,12 @@ Rules:
                           ${badgeHtml}
                           <span class="badge ${cd.urgencyClass}" data-ash-countdown="${escapeHtml(
                             it.application_deadline_at
-                          )}">⏱️ ${cd.label}</span>
+                          )}">${cd.label}</span>
                         </div>
                         <div class="btn-row">
                           <button type="button" class="btn btn-secondary btn-sm" data-ash-sim-decay="${escapeHtml(
                             w.id
-                          )}" title="QA / Demo: Simuliert Ablauf der 48h-Frist">⏩ 48h Verfall simulieren</button>
+                          )}" title="QA / Demo: Simuliert Ablauf der 48h-Frist">48h Verfall simulieren</button>
                           <button type="button" class="btn btn-primary btn-sm" data-ash-open-proof="${escapeHtml(
                             w.id
                           )}">Anwenden →</button>
@@ -2869,7 +2889,7 @@ Rules:
                         </div>
                         <button type="button" class="btn btn-primary btn-sm" data-ash-open-mirror="${escapeHtml(
                           w.id
-                        )}">🪞 Spiegeltest →</button>
+                        )}">Spiegeltest →</button>
                       </div>`;
                   })
                   .join('')}
@@ -2879,7 +2899,7 @@ Rules:
       ${
         decayedQueue.length
           ? `<div class="card panel ash-card ash-decay-panel">
-              <h3>🚨 EXPIRED_DECAYED — Verfallen nach 48h (${decayedQueue.length})</h3>
+              <h3>EXPIRED_DECAYED — Verfallen nach 48h (${decayedQueue.length})</h3>
               <p class="muted">Ungenutztes Wissen verfällt nach 48 Stunden. Diese Einträge müssen in Phase 2 erneut aktiv rekonstruiert werden.</p>
               <div class="ash-queue-list">
                 ${decayedQueue
@@ -2893,7 +2913,7 @@ Rules:
                         </div>
                         <button type="button" class="btn btn-rose btn-sm" data-ash-restudy="${escapeHtml(
                           w.id
-                        )}">🔁 Neu studieren (Phase 2)</button>
+                        )}">Neu studieren (Phase 2)</button>
                       </div>`;
                   })
                   .join('')}
@@ -2944,7 +2964,7 @@ Rules:
                 <div class="ash-badge-row">
                   <span class="badge badge-accent">Phase 4 · Live-Satztransformation (Kein Multiple Choice!)</span>
                   <span class="ash-grammar-reflex-badge">${escapeHtml(reflexBadge)}</span>
-                  <span class="badge ash-topic-pill">🇫🇷 ${escapeHtml(cardTopic.germanLabel)}</span>
+                  <span class="badge ash-topic-pill">${escapeHtml(cardTopic.germanLabel)}</span>
                 </div>
                 <h3>Strenge Grammatik- &amp; Synonym-Rechenschaft</h3>
               </div>
@@ -2954,7 +2974,7 @@ Rules:
               </div>
             </div>
 
-            <p class="ash-mastery-cloze">🎯 Transformations-Aufgabe: ${escapeHtml(
+            <p class="ash-mastery-cloze">Transformations-Aufgabe: ${escapeHtml(
               activeVocab.transformation_prompt ||
                 `Formuliere einen fehlerfreien Abitur-Satz mit « ${activeVocab.target_expression} » (${activeVocab.grammar_trigger}) und nenne mind. 1 französisches Synonym.`
             )}</p>
@@ -2962,7 +2982,7 @@ Rules:
 
             ${
               p4.hintUsed
-                ? `<p class="ash-feedback-warn">💡 Hinweis (Streak → 0): Chunk-Anker « ${escapeHtml(
+                ? `<p class="ash-feedback-warn">Hinweis (Streak → 0): Chunk-Anker « ${escapeHtml(
                     activeVocab.chunk_template
                   )} » · Erstes Synonym beginnt mit „${escapeHtml(
                     extractSynonymCore(activeVocab.french_synonyms?.[0]).slice(0, 3)
@@ -2993,10 +3013,10 @@ Rules:
                 : ''
             }
             <div class="btn-row" style="margin-top:0.8rem;">
-              <button type="button" class="btn btn-secondary btn-sm" id="ash-mastery-mic-btn">🎙️ Sprechen (FR)</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="ash-mastery-hint-btn">💡 Hinweis zeigen (Serie → 0!)</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="ash-mastery-mic-btn">Sprechen (FR)</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="ash-mastery-hint-btn">Hinweis zeigen (Serie → 0!)</button>
               <button type="button" class="btn btn-primary" id="ash-mastery-check-btn" ${p4.loading ? 'disabled' : ''}>${
-                p4.loading ? '⏳ Prüfe Transformation…' : 'Fehlerfrei prüfen →'
+                p4.loading ? 'Prüfe Transformation…' : 'Fehlerfrei prüfen →'
               }</button>
             </div>
           </div>
@@ -3023,7 +3043,7 @@ Rules:
             )}</strong> (${escapeHtml(activeVocab.pos || 'word')})</p>
             ${
               p4.hintUsed
-                ? `<p class="ash-feedback-warn">💡 Hinweis: Anfangsbuchstabe „${escapeHtml(
+                ? `<p class="ash-feedback-warn">Hinweis: Anfangsbuchstabe „${escapeHtml(
                     activeVocab.word.slice(0, 2)
                   )}…“ (${activeVocab.word.length} Buchstaben) — Streak wurde auf 0 zurückgesetzt.</p>`
                 : ''
@@ -3039,8 +3059,8 @@ Rules:
                 : ''
             }
             <div class="btn-row" style="margin-top:0.8rem;">
-              <button type="button" class="btn btn-secondary btn-sm" id="ash-mastery-mic-btn">🎙️ Sprechen (EN)</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="ash-mastery-hint-btn">💡 Hinweis zeigen (Serie → 0!)</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="ash-mastery-mic-btn">Sprechen (EN)</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="ash-mastery-hint-btn">Hinweis zeigen (Serie → 0!)</button>
               <button type="button" class="btn btn-primary" id="ash-mastery-check-btn">Fehlerfrei prüfen →</button>
             </div>
           </div>
@@ -3049,7 +3069,7 @@ Rules:
     } else {
       drillHtml = `
         <div class="card panel ash-card">
-          <h3>🏆 Phase 4 Wartepool</h3>
+          <h3>Phase 4 Wartepool</h3>
           <p class="muted">Bestehe zuerst in Phase 3 den Spiegeltest (APPLIED → TAUGHT), damit ${
             isFrenchActive() ? 'C1-Ausdrücke' : 'Wörter'
           } hier ins 7× Null-Fehler-Training gelangen.</p>
@@ -3060,7 +3080,7 @@ Rules:
     return `
       ${drillHtml}
       <div class="card panel ash-card">
-        <h3>📊 Mastery-Fortschritt (${masteryPool.length} Einträge in TAUGHT/MASTERED)</h3>
+        <h3>Mastery-Fortschritt (${masteryPool.length} Einträge in TAUGHT/MASTERED)</h3>
         ${
           !masteryPool.length
             ? `<p class="muted">Noch keine Einträge im Status TAUGHT oder MASTERED.</p>`
@@ -3100,7 +3120,7 @@ Rules:
   function startMicForElement(inputId, lang = 'en-US') {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
-      showToast?.('🎙️ Browser-Mikrofon (Web Speech API) hier nicht verfügbar — bitte Textfeld nutzen.');
+      showToast?.('Browser-Mikrofon (Web Speech API) hier nicht verfügbar — bitte Textfeld nutzen.');
       return;
     }
     try {
@@ -3114,15 +3134,15 @@ Rules:
         const el = document.getElementById(inputId);
         if (el && spoken) {
           el.value = el.value ? `${el.value} ${spoken}` : spoken;
-          showToast?.(`🎙️ Erkannt (${lang}): „${spoken}“`);
+          showToast?.(`Erkannt (${lang}): „${spoken}“`);
         }
       };
-      rec.onerror = () => showToast?.('🎙️ Mikrofon konnte nichts verstehen — Textfeld bleibt aktiv.');
+      rec.onerror = () => showToast?.('Mikrofon konnte nichts verstehen — Textfeld bleibt aktiv.');
       activeMic = rec;
       rec.start();
-      showToast?.(`🎙️ Aufnahme läuft (${lang}) — bitte deutlich sprechen…`);
+      showToast?.(`Aufnahme läuft (${lang}) — bitte deutlich sprechen…`);
     } catch {
-      showToast?.('🎙️ Mikrofon-Start fehlgeschlagen.');
+      showToast?.('Mikrofon-Start fehlgeschlagen.');
     }
   }
 
@@ -3185,7 +3205,7 @@ Rules:
 
     document.getElementById('ash-lock-french-direct-btn')?.addEventListener('click', () => {
       createFrenchAbiturTopic(store.selectedAbiturTopic || ABITUR_TOPIC_ENUM.LA_FRANCOPHONIE);
-      showToast?.('🇫🇷🔒 Französisch-Abitur 90-Tage-Fokus gesperrt (45 C1-Karten · 9 Themen)! Starte Phase 2.');
+      showToast?.('Französisch-Abitur 90-Tage-Fokus gesperrt (45 C1-Karten · 9 Themen)! Starte Phase 2.');
       renderCurrent();
     });
 
@@ -3300,7 +3320,7 @@ Rules:
       store.studyCursor = null;
       saveToStorage();
       onStatsChanged?.();
-      showToast?.('⏱️ STUDIED gespeichert — 48-Stunden-Anwendungs-Timer läuft!');
+      showToast?.('STUDIED gespeichert — 48-Stunden-Anwendungs-Timer läuft!');
       renderCurrent();
     });
 
@@ -3319,7 +3339,7 @@ Rules:
 
     document.getElementById('ash-save-synthesis-btn')?.addEventListener('click', () => {
       syncSynthesisFields();
-      showToast?.('💾 Tages-Reflexion & Action Step gesichert.');
+      showToast?.('Tages-Reflexion & Action Step gesichert.');
     });
 
     const validateCalendarRange = (dtStr) => {
@@ -3353,7 +3373,7 @@ Rules:
       URL.revokeObjectURL(url);
       session.actionExported = true;
       saveToStorage();
-      showToast?.('📅 .ics Kalender-Termin innerhalb von 48h heruntergeladen!');
+      showToast?.('.ics Kalender-Termin innerhalb von 48h heruntergeladen!');
     });
 
     document.getElementById('ash-open-gcal-btn')?.addEventListener('click', () => {
@@ -3393,19 +3413,19 @@ Rules:
         const micro = analyzeFrenchMicroGrammar(ans, null);
         const usedAny = (session.briefing?.target_words || []).some((tw) => containsFrenchExpression(ans, tw));
         if (micro.hasErrors) {
-          session.briefingFeedback = `⚠️ Grammatik-Hinweis: ${micro.grammarErrors.join(' ')}`;
+          session.briefingFeedback = `Grammatik-Hinweis: ${micro.grammarErrors.join(' ')}`;
         } else if (usedAny) {
-          session.briefingFeedback = '✅ Très bien ! Aktiver C1-Ausdruck aus dem Briefing grammatikalisch sauber eingesetzt.';
+          session.briefingFeedback = 'Très bien ! Aktiver C1-Ausdruck aus dem Briefing grammatikalisch sauber eingesetzt.';
         } else {
-          session.briefingFeedback = `💡 Grammatikalisch sauber — baue beim nächsten Mal gezielt einen der Ausdrücke (${(
+          session.briefingFeedback = `Grammatikalisch sauber — baue beim nächsten Mal gezielt einen der Ausdrücke (${(
             session.briefing?.target_words || []
           ).join(', ')}) ein.`;
         }
       } else {
         const usedAny = (session.briefing?.target_words || []).some((tw) => containsTargetWordOrStem(ans, tw));
         session.briefingFeedback = usedAny
-          ? '✅ Stark! Aktives Fokus-Wort aus dem Briefing korrekt im eigenen Satz verwendet.'
-          : `💡 Satz verstanden — versuche beim nächsten Mal gezielt eines der Wörter (${(
+          ? 'Stark! Aktives Fokus-Wort aus dem Briefing korrekt im eigenen Satz verwendet.'
+          : `Satz verstanden — versuche beim nächsten Mal gezielt eines der Wörter (${(
               session.briefing?.target_words || []
             ).join(', ')}) einzubauen.`;
       }
@@ -3549,7 +3569,7 @@ Rules:
       }
       hostEl.querySelectorAll('[data-ash-countdown]').forEach((el) => {
         const cd = formatCountdown(el.dataset.ashCountdown);
-        el.textContent = `⏱️ ${cd.label}`;
+        el.textContent = `${cd.label}`;
         el.className = `badge ${cd.urgencyClass}`;
       });
     }, 1000);

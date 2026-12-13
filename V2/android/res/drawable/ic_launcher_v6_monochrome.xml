@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Variant 6 monochrome: folded-corner flashcard silhouette -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M31,28 L66,28 L77,39 L77,74 C77,77.3 74.3,80 71,80 L31,80 C27.7,80 25,77.3 25,74 L25,34 C25,30.7 27.7,28 31,28 Z M65,31 L65,41 L75,41 Z M35,46 L61,46 L61,50 L35,50 Z M35,55 L56,55 L56,59 L35,59 Z M35,64 L62,64 L62,68 L35,68 Z" />
+</vector>

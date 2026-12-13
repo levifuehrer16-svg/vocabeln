@@ -10,6 +10,8 @@
  *   gesamten Unterbäume automatisch wieder ein.
  */
 
+import { renderCrossMiniBadgeHtml, hydrateCrossTranslations } from './cross-translate.js';
+
 export function getRootFolderId(folders) {
   if (!Array.isArray(folders) || folders.length === 0) return null;
   const root = folders.find((f) => !f.parentId) || folders[0];
@@ -97,9 +99,9 @@ export function buildFolderOptions(folders) {
       out.push({
         id: f.id,
         name: f.name,
-        icon: f.icon || '📁',
+        icon: f.icon || '',
         depth,
-        indentLabel: `${'— '.repeat(depth)}${f.icon || '📁'} ${f.name}`,
+        indentLabel: `${'— '.repeat(depth)}${f.name}`,
         pathLabel: nextTrail.join(' › '),
       });
       walk(f.id, depth + 1, nextTrail);
@@ -249,7 +251,18 @@ export function renderRecursiveFolderTree({
     wordsByFolder.get(fid).push(w);
   }
 
-  const renderNode = (folder, depth) => {
+  const FT_SVG = {
+    folder: '<svg class="lg-svg sm" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+    chevDown: '<svg class="lg-svg sm" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>',
+    chevRight: '<svg class="lg-svg sm" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>',
+    audio: '<svg class="lg-svg sm" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>',
+    more: '<svg class="lg-svg sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>',
+    back: '<svg class="lg-svg sm" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>',
+  };
+
+  const fmtNum = (n) => Number(n || 0).toLocaleString('de-DE');
+
+  const renderNode = (folder, visualDepth) => {
     const isOpen = openSet.has(folder.id);
     const isActive = folder.id === activeFolderId;
     const children = getChildFolders(folders, folder.id);
@@ -257,11 +270,32 @@ export function renderRecursiveFolderTree({
     const mastered = stats.totalMastered.get(folder.id) || 0;
     const directWords = wordsByFolder.get(folder.id) || [];
     const pct = total ? Math.round((mastered / total) * 100) : 0;
+    const hasSubfolders = children.length > 0;
 
-    // Nur den Inhalt des geöffneten Pfads vollständig rendern, damit auch 2.500+ Vokabeln blitzschnell bleiben!
     let innerBodyHtml = '';
     if (isOpen) {
-      const childHtml = children.map((c) => renderNode(c, depth + 1)).join('');
+      // Strictly cap visual indentation to 2 levels (0 and 1); deeper folders render via drilldown!
+      const childHtml = visualDepth < 1 ? children.map((c) => renderNode(c, visualDepth + 1)).join('') : '';
+      const deeperHint =
+        visualDepth >= 1 && hasSubfolders
+          ? `<div class="ft-word-list">${children
+              .map((c) => {
+                const cTot = stats.totalCount.get(c.id) || 0;
+                const cMas = stats.totalMastered.get(c.id) || 0;
+                return `<div class="ft-row" data-drop-folder="${escapeHtml(c.id)}">
+                  <button type="button" class="ft-toggle-btn" data-select-drill="${escapeHtml(c.id)}">
+                    <span class="ft-chevron" aria-hidden="true">${FT_SVG.chevRight}</span>
+                    <span class="ft-icon" aria-hidden="true">${FT_SVG.folder}</span>
+                    <span class="ft-name">${escapeHtml(c.name)}</span>
+                    <span class="ft-progress-col">
+                      <span class="ft-count-pill">${fmtNum(cMas)} / ${fmtNum(cTot)}</span>
+                    </span>
+                  </button>
+                </div>`;
+              })
+              .join('')}</div>`
+          : '';
+
       const previewWords = directWords.slice(0, 30);
       const hiddenMore = directWords.length - previewWords.length;
 
@@ -272,7 +306,7 @@ export function renderRecursiveFolderTree({
                  .map((w) => {
                    const st = progress[w.id]?.status || 'new';
                    const stLabel =
-                     st === 'mastered' ? 'Gemeistert' : st === 'learning' ? 'Am Lernen' : 'Neu';
+                     st === 'mastered' ? 'Gekonnt' : st === 'learning' ? 'Am Lernen' : 'Neu';
                    return `
                      <div class="ft-word-row" draggable="true" data-drag-word="${escapeHtml(w.id)}">
                        <div class="ft-word-main">
@@ -280,15 +314,16 @@ export function renderRecursiveFolderTree({
                          <span class="badge-level ${escapeHtml(w.level)}">${escapeHtml(w.level)}</span>
                          <strong>${escapeHtml(w.word)}</strong>
                          <span class="muted">— ${escapeHtml(w.translation)}</span>
+                         ${renderCrossMiniBadgeHtml(w.word, w.language || 'en', { compact: true })}
                          <span class="status-pill ${st}">${stLabel}</span>
                        </div>
                        <div class="btn-row">
                          <button type="button" class="btn btn-secondary btn-sm ft-speak-btn" data-word="${escapeHtml(
                            w.word
-                         )}" title="Englisch vorlesen">🔊</button>
+                         )}" data-lang="${escapeHtml(w.language || 'en')}" title="Vorlesen">${FT_SVG.audio}</button>
                          <button type="button" class="btn btn-secondary btn-sm ft-edit-word-btn" data-id="${escapeHtml(
                            w.id
-                         )}" title="Alle Felder manuell / mit KI bearbeiten">✏️ Bearbeiten</button>
+                         )}" title="Bearbeiten">Bearbeiten</button>
                        </div>
                      </div>
                    `;
@@ -296,64 +331,54 @@ export function renderRecursiveFolderTree({
                  .join('')}
                ${
                  hiddenMore > 0
-                   ? `<div class="ft-more-hint muted">… und ${hiddenMore} weitere Vokabeln in diesem Ordner (nutze „▶ Deck“ oder Suche oben für alle)</div>`
+                   ? `<div class="ft-more-hint muted">… und ${fmtNum(hiddenMore)} weitere Vokabeln in diesem Ordner.</div>`
                    : ''
                }
              </div>`
           : children.length === 0
-            ? `<div class="ft-empty-hint muted">Noch keine Vokabeln direkt in diesem Ordner — ziehe eine Vokabel hierher oder klicke „+ Vokabel“.</div>`
+            ? `<div class="ft-empty-hint muted">Noch keine Vokabeln direkt in diesem Ordner — füge über das Menü (⋯) ein Wort hinzu.</div>`
             : '';
 
-      innerBodyHtml = `${childHtml}${wordsHtml}`;
+      innerBodyHtml = `${childHtml}${deeperHint}${wordsHtml}`;
     }
 
     return `
       <div class="ft-node ${isOpen ? 'is-open' : ''} ${isActive ? 'is-active' : ''}" data-folder-id="${escapeHtml(
       folder.id
-    )}" data-depth="${depth}">
+    )}" data-depth="${visualDepth}">
         <div class="ft-row" data-drop-folder="${escapeHtml(folder.id)}">
           <button type="button" class="ft-toggle-btn" data-toggle-folder="${escapeHtml(
             folder.id
           )}" aria-expanded="${isOpen ? 'true' : 'false'}">
-            <span class="ft-chevron" aria-hidden="true">${isOpen ? '▾' : '▸'}</span>
-            <span class="ft-icon" aria-hidden="true">${escapeHtml(folder.icon || '📁')}</span>
+            <span class="ft-chevron" aria-hidden="true">${isOpen ? FT_SVG.chevDown : FT_SVG.chevRight}</span>
+            <span class="ft-icon" aria-hidden="true">${FT_SVG.folder}</span>
             <span class="ft-name">${escapeHtml(folder.name)}</span>
-            <span class="ft-depth-tag">L${depth + 1}</span>
-            <span class="ft-count-pill" title="${mastered} von ${total} gemeistert (${pct}%)">
-              <span>${mastered}/${total}</span>
+            <span class="ft-progress-col">
+              <span class="ft-count-pill" title="${fmtNum(mastered)} von ${fmtNum(total)} gekonnt (${pct}%)">${fmtNum(mastered)} / ${fmtNum(total)}</span>
               <span class="ft-mini-bar" aria-hidden="true"><span class="ft-mini-bar-fill" style="width:${pct}%"></span></span>
             </span>
           </button>
 
-          <div class="ft-actions">
-            <button type="button" class="btn btn-primary btn-sm ft-act-daily" data-folder="${escapeHtml(
+          <div class="ft-actions-compact">
+            <button type="button" class="ft-learn-btn ft-act-daily" data-folder="${escapeHtml(
               folder.id
-            )}" title="Tägliches Deck für diesen Ordner inkl. Unterordner starten">▶ Deck</button>
-            <button type="button" class="btn btn-secondary btn-sm ft-act-triage" data-folder="${escapeHtml(
+            )}" title="Lernen für diesen Ordner starten">Lernen starten</button>
+            <button type="button" class="ft-more-btn" data-more-folder="${escapeHtml(
               folder.id
-            )}" title="Schnell-Check für diesen Ordner inkl. Unterordner starten">⚡ Check</button>
-            <button type="button" class="btn btn-secondary btn-sm ft-act-addsub" data-folder="${escapeHtml(
-              folder.id
-            )}" title="Neuen Unterordner hier anlegen">+ Ordner</button>
-            <button type="button" class="btn btn-secondary btn-sm ft-act-addword" data-folder="${escapeHtml(
-              folder.id
-            )}" title="Neue Vokabel direkt in diesem Ordner anlegen">+ Wort</button>
-            <button type="button" class="icon-btn ft-mini-btn ft-act-export" data-folder="${escapeHtml(
-              folder.id
-            )}" title="Diesen Ordner inkl. Unterordner als transparentes JSON exportieren">⬇</button>
-            ${
-              folder.id !== rootId
-                ? `<button type="button" class="icon-btn ft-mini-btn ft-act-rename" data-folder="${escapeHtml(
-                    folder.id
-                  )}" title="Ordner umbenennen">✏️</button>
-                   <button type="button" class="icon-btn ft-mini-btn ft-act-move" data-folder="${escapeHtml(
-                     folder.id
-                   )}" title="Ordner verschieben">⇄</button>
-                   <button type="button" class="icon-btn ft-mini-btn ft-act-delete" data-folder="${escapeHtml(
-                     folder.id
-                   )}" title="Ordner löschen (Inhalte wandern eine Ebene hoch)">🗑️</button>`
-                : ''
-            }
+            )}" aria-label="Weitere Ordner-Aktionen" aria-expanded="false">${FT_SVG.more}</button>
+            <div class="ft-overflow-menu hidden" data-menu-folder="${escapeHtml(folder.id)}">
+              <button type="button" class="ft-menu-item ft-act-triage" data-folder="${escapeHtml(folder.id)}">Sortieren starten</button>
+              <button type="button" class="ft-menu-item ft-act-addsub" data-folder="${escapeHtml(folder.id)}">+ Unterordner</button>
+              <button type="button" class="ft-menu-item ft-act-addword" data-folder="${escapeHtml(folder.id)}">+ Neue Vokabel</button>
+              <button type="button" class="ft-menu-item ft-act-export" data-folder="${escapeHtml(folder.id)}">Als JSON exportieren</button>
+              ${
+                folder.id !== rootId
+                  ? `<button type="button" class="ft-menu-item ft-act-rename" data-folder="${escapeHtml(folder.id)}">Umbenennen</button>
+                     <button type="button" class="ft-menu-item ft-act-move" data-folder="${escapeHtml(folder.id)}">Verschieben</button>
+                     <button type="button" class="ft-menu-item danger ft-act-delete" data-folder="${escapeHtml(folder.id)}">Ordner löschen</button>`
+                  : ''
+              }
+            </div>
           </div>
         </div>
 
@@ -369,29 +394,49 @@ export function renderRecursiveFolderTree({
   const roots = getChildFolders(folders, null);
   const trail = getBreadcrumbTrail(folders, activeFolderId || rootId);
 
+  // Drilldown anchor when trail depth >= 3 so visual indentation NEVER exceeds 2 levels!
+  let displayNodes = roots;
+  if (trail.length >= 3) {
+    const activeObj = trail[trail.length - 1];
+    const activeHasChildren = getChildFolders(folders, activeObj.id).length > 0;
+    const anchor = activeHasChildren ? activeObj : trail[trail.length - 2];
+    displayNodes = [anchor];
+  }
+
+  const parentCrumb = trail.length >= 2 ? trail[trail.length - 2] : null;
+
   container.innerHTML = `
     <div class="ft-breadcrumbs" aria-label="Aktiver Ordnerpfad">
-      <span class="muted" style="font-size:0.74rem;font-weight:700;">Pfad (Ebene ${trail.length}):</span>
+      ${
+        parentCrumb
+          ? `<button type="button" class="ft-crumb-btn" data-crumb-folder="${escapeHtml(parentCrumb.id)}" title="Eine Ebene hoch">${FT_SVG.back} Zurück</button><span class="ft-crumb-sep">·</span>`
+          : ''
+      }
       ${trail
         .map(
           (f, idx) =>
             `${idx > 0 ? '<span class="ft-crumb-sep">›</span>' : ''}
              <button type="button" class="ft-crumb-btn ${idx === trail.length - 1 ? 'current' : ''}" data-crumb-folder="${escapeHtml(
               f.id
-            )}">${escapeHtml(f.icon || '📁')} ${escapeHtml(f.name)}</button>`
+            )}">${escapeHtml(f.name)}</button>`
         )
         .join('')}
     </div>
     <div class="ft-tree-root">
-      ${roots.map((r) => renderNode(r, 0)).join('')}
+      ${displayNodes.map((r) => renderNode(r, 0)).join('')}
     </div>
   `;
 
-  // Event-Bindings: Auto-Collapse-Akkordeon
+  // Event-Bindings: Auto-Collapse-Akkordeon & Drilldown
   container.querySelectorAll('[data-toggle-folder]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const id = btn.dataset.toggleFolder;
-      callbacks.onToggleFolder(id);
+      callbacks.onToggleFolder(btn.dataset.toggleFolder);
+    });
+  });
+
+  container.querySelectorAll('[data-select-drill]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      callbacks.onSelectFolder(btn.dataset.selectDrill);
     });
   });
 
@@ -400,6 +445,37 @@ export function renderRecursiveFolderTree({
       callbacks.onSelectFolder(btn.dataset.crumbFolder);
     });
   });
+
+  // Overflow Menu Toggle (...)
+  const closeAllMenus = () => {
+    container.querySelectorAll('.ft-overflow-menu').forEach((m) => m.classList.add('hidden'));
+    container.querySelectorAll('.ft-more-btn').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+  };
+
+  container.querySelectorAll('.ft-more-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const fid = btn.dataset.moreFolder;
+      const menu = container.querySelector(`.ft-overflow-menu[data-menu-folder="${CSS.escape(fid)}"]`);
+      const wasOpen = menu && !menu.classList.contains('hidden');
+      closeAllMenus();
+      if (menu && !wasOpen) {
+        menu.classList.remove('hidden');
+        btn.setAttribute('aria-expanded', 'true');
+      }
+    });
+  });
+
+  if (typeof document !== 'undefined') {
+    const onDocClick = (e) => {
+      if (!e.target?.closest?.('.ft-actions-compact')) {
+        closeAllMenus();
+      }
+    };
+    document.removeEventListener('click', window.__ftMenuCloseHandler);
+    window.__ftMenuCloseHandler = onDocClick;
+    document.addEventListener('click', onDocClick);
+  }
 
   container.querySelectorAll('.ft-act-daily').forEach((btn) => {
     btn.addEventListener('click', (e) => {
@@ -411,6 +487,7 @@ export function renderRecursiveFolderTree({
   container.querySelectorAll('.ft-act-triage').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
+      closeAllMenus();
       callbacks.onTrainFolderTriage(btn.dataset.folder);
     });
   });
@@ -418,6 +495,7 @@ export function renderRecursiveFolderTree({
   container.querySelectorAll('.ft-act-addsub').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
+      closeAllMenus();
       callbacks.onCreateSubfolder(btn.dataset.folder);
     });
   });
@@ -425,6 +503,7 @@ export function renderRecursiveFolderTree({
   container.querySelectorAll('.ft-act-addword').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
+      closeAllMenus();
       callbacks.onCreateWordInFolder(btn.dataset.folder);
     });
   });
@@ -432,6 +511,7 @@ export function renderRecursiveFolderTree({
   container.querySelectorAll('.ft-act-export').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
+      closeAllMenus();
       if (callbacks.onExportFolder) callbacks.onExportFolder(btn.dataset.folder);
     });
   });
@@ -439,6 +519,7 @@ export function renderRecursiveFolderTree({
   container.querySelectorAll('.ft-act-rename').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
+      closeAllMenus();
       callbacks.onRenameFolder(btn.dataset.folder);
     });
   });
@@ -446,6 +527,7 @@ export function renderRecursiveFolderTree({
   container.querySelectorAll('.ft-act-move').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
+      closeAllMenus();
       callbacks.onMoveFolder(btn.dataset.folder);
     });
   });
@@ -453,6 +535,7 @@ export function renderRecursiveFolderTree({
   container.querySelectorAll('.ft-act-delete').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
+      closeAllMenus();
       callbacks.onDeleteFolder(btn.dataset.folder);
     });
   });
@@ -460,7 +543,7 @@ export function renderRecursiveFolderTree({
   container.querySelectorAll('.ft-speak-btn').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      callbacks.onSpeakWord(btn.dataset.word);
+      callbacks.onSpeakWord(btn.dataset.word, btn.dataset.lang);
     });
   });
 
@@ -497,6 +580,8 @@ export function renderRecursiveFolderTree({
       }
     });
   });
+
+  hydrateCrossTranslations(container, { maxItems: 24 });
 }
 
 function escapeHtml(str = '') {

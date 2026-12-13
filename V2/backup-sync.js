@@ -83,7 +83,7 @@ export function createBackupSyncController({
         `Gespeichert: ${targetMsg}`,
         'Neue App-Version erkennt Downloads/Vocabeln_Lernstand.json automatisch.',
       ]);
-      showToast?.(`💾 Lernstand gespeichert (${targetMsg}) — neue App erkennt ihn automatisch!`);
+      showToast?.(`Lernstand gespeichert (${targetMsg}) — neue App erkennt ihn automatisch!`);
     }
     return { ok: true, channels, meta };
   }
@@ -106,7 +106,7 @@ export function createBackupSyncController({
           const parsed = JSON.parse(raw);
           if (parsed && (parsed.progress || parsed.dailyLoop || parsed.antiShelfHelp)) {
             applyFullSnapshot(parsed, 'Downloads/Vocabeln_Lernstand.json (Auto-Restore)');
-            showToast?.('✅ Gespeicherter Lernstand automatisch aus Downloads wiederhergestellt!');
+            showToast?.('Gespeicherter Lernstand automatisch aus Downloads wiederhergestellt!');
             return { restored: true, source: 'android_downloads' };
           }
         }
@@ -121,7 +121,7 @@ export function createBackupSyncController({
         const cloud = await loadStateFromFirestore();
         if (cloud?.loaded && cloud.data) {
           applyFullSnapshot(cloud.data, 'Firebase Cloud (Auto-Restore)');
-          showToast?.('☁️ Gespeicherter Lernstand automatisch aus der Cloud geladen!');
+          showToast?.('Gespeicherter Lernstand automatisch aus der Cloud geladen!');
           return { restored: true, source: 'firebase' };
         }
       } catch {
@@ -133,25 +133,16 @@ export function createBackupSyncController({
   }
 
   /**
-   * Manually triggers Android native document picker (or file input fallback) so even if Android Scoped Storage
-   * restricts reading a file created by a different app signature, the user picks `Vocabeln_Lernstand.json` in 1 tap.
+   * Manually opens the native file picker (Android `ACTION_OPEN_DOCUMENT`) or browser `<input type="file">`
+   * so the user explicitly chooses which backup `.json` file to import—never silently loading in the background.
    */
   function triggerLoadFromBackup(fileInputEl) {
-    if (typeof window !== 'undefined' && window.AndroidBackup && typeof window.AndroidBackup.readLatestSnapshot === 'function') {
+    if (typeof window !== 'undefined' && window.AndroidBackup && typeof window.AndroidBackup.openBackupPicker === 'function') {
       try {
-        const raw = window.AndroidBackup.readLatestSnapshot();
-        if (raw && raw.trim().startsWith('{')) {
-          const parsed = JSON.parse(raw);
-          applyFullSnapshot(parsed, 'Downloads/Vocabeln_Lernstand.json');
-          showToast?.('📂 Lernstand direkt aus Downloads/Vocabeln_Lernstand.json geladen!');
-          return true;
-        }
-      } catch {
-        // fall through to native file picker
-      }
-      if (typeof window.AndroidBackup.openBackupPicker === 'function') {
         window.AndroidBackup.openBackupPicker();
         return true;
+      } catch {
+        // fall through to <input type="file">
       }
     }
     fileInputEl?.click();
@@ -163,10 +154,13 @@ export function createBackupSyncController({
     window.__onAndroidBackupPicked = (jsonStr) => {
       try {
         const parsed = JSON.parse(jsonStr);
-        applyFullSnapshot(parsed, 'Android-Backup-Datei');
-        showToast?.('✅ Lernstand erfolgreich in die neue App übernommen!');
+        if (!parsed || typeof parsed !== 'object') {
+          throw new Error('Ungültiges Backup-Format');
+        }
+        applyFullSnapshot(parsed, 'Ausgewählte Backup-Datei');
+        showToast?.('Lernstand erfolgreich aus der ausgewählten Datei geladen!');
       } catch (err) {
-        showToast?.(`⚠️ Backup konnte nicht gelesen werden: ${err.message}`);
+        showToast?.(`Backup konnte nicht gelesen werden: ${err.message}`);
       }
     };
   }

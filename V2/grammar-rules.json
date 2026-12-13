@@ -1,0 +1,76 @@
+[
+  {
+    "id": "WORD_ORDER_SPO_PT",
+    "name": "Satzstellung (S-P-O-Place-Time)",
+    "description": "Subjekt-Prädikat-Objekt gefolgt von Ort vor Zeit.",
+    "language": "en",
+    "severity": "core",
+    "offline_checks": [
+      {
+        "result": "miss",
+        "pattern": "\\b(to|at|in)\\s+(the\\s+)?\\w+\\s+(yesterday|today|last\\s+\\w+)\\b",
+        "flags": "i",
+        "note": "Ort/Zeit-Reihenfolge prüfen: Place vor Time."
+      }
+    ]
+  },
+  {
+    "id": "NO_VERB_SPLIT",
+    "name": "Verb-Objekt-Zusammenhalt",
+    "description": "Verb und direktes Objekt dürfen nicht durch Adverbien getrennt werden.",
+    "language": "en",
+    "severity": "core",
+    "offline_checks": [
+      {
+        "result": "miss",
+        "pattern": "\\b(watch|read|see|do|make|take)\\w*\\s+(often|always|never|usually|sometimes)\\s+\\w+",
+        "flags": "i",
+        "note": "Adverb trennt Verb und direktes Objekt."
+      }
+    ]
+  },
+  {
+    "id": "FRONTED_TIME_COMMA",
+    "name": "Zeitangabe am Satzanfang",
+    "description": "Zeit vorne erfordert ein Komma und keine Inversion von Subjekt und Verb.",
+    "language": "en",
+    "severity": "core",
+    "offline_checks": [
+      {
+        "result": "miss",
+        "pattern": "^(yesterday|today|last\\s+(night|week|year|month|summer))\\s+(?!,)\\w+",
+        "flags": "i",
+        "note": "Komma nach der vorangestellten Zeitangabe fehlt."
+      },
+      {
+        "result": "miss",
+        "pattern": "^(yesterday|today|last\\s+\\w+)\\s+(went|came|saw|did)\\s+(i|he|she|we|they)\\b",
+        "flags": "i",
+        "note": "Keine Subjekt/Verb-Inversion nach vorangestellter Zeitangabe."
+      }
+    ]
+  },
+  {
+    "id": "TENSE_CONSISTENCY",
+    "name": "Zeitformen-Konsistenz",
+    "description": "Korrekte Wahl und Beibehaltung der Zeitform (z. B. Simple Past vs. Present Perfect).",
+    "language": "en",
+    "severity": "core",
+    "offline_checks": []
+  },
+  {
+    "id": "CONNECTOR_USAGE",
+    "name": "Konnektoren & Satzverknüpfung",
+    "description": "Korrekter grammatikalischer Anschluss nach Linking Words.",
+    "language": "en",
+    "severity": "core",
+    "offline_checks": [
+      {
+        "result": "miss",
+        "pattern": "\\b(despite\\s+of|although\\s+but|because\\s+of\\s+that)\\b",
+        "flags": "i",
+        "note": "Konnektor-Konstruktion prüfen (Doppelung oder falscher Anschluss)."
+      }
+    ]
+  }
+]

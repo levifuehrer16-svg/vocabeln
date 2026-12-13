@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Variant 5 monochrome: bookmark ribbon crest + stacked card silhouette -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M36,28 L72,28 C75.3,28 78,30.7 78,34 L78,74 C78,77.3 75.3,80 72,80 L36,80 C32.7,80 30,77.3 30,74 L30,34 C30,30.7 32.7,28 36,28 Z M61,34 L61,54 L67,49.5 L73,54 L73,34 Z M37,42 L56,42 L56,46 L37,46 Z M37,52 L58,52 L58,56 L37,56 Z M37,62 L52,62 L52,66 L37,66 Z" />
+</vector>

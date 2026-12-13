@@ -1,0 +1,67 @@
+{
+  "retention": {
+    "default": 0.9,
+    "min": 0.88,
+    "max": 0.92
+  },
+  "decks": {
+    "default": {
+      "label": "Standard-Deck",
+      "desired_retention": 0.9
+    },
+    "abitur": {
+      "label": "Prüfungs-Deck (Abitur)",
+      "desired_retention": 0.92
+    },
+    "exam": {
+      "label": "Prüfungs-Deck",
+      "desired_retention": 0.92
+    },
+    "oxford5000": {
+      "label": "Großes Wortschatz-Deck (Oxford 5000)",
+      "desired_retention": 0.88
+    },
+    "vocabulary": {
+      "label": "Großes Wortschatz-Deck",
+      "desired_retention": 0.88
+    }
+  },
+  "word_types": {
+    "noun": {
+      "difficultyBoost": 0,
+      "firstIntervalFactor": 1.0
+    },
+    "verb": {
+      "difficultyBoost": 0.8,
+      "firstIntervalFactor": 0.75
+    },
+    "irregular": {
+      "difficultyBoost": 1.5,
+      "firstIntervalFactor": 0.6
+    },
+    "false_friend": {
+      "difficultyBoost": 1.2,
+      "firstIntervalFactor": 0.65
+    },
+    "phrase": {
+      "difficultyBoost": 0.5,
+      "firstIntervalFactor": 0.85
+    }
+  },
+  "leech": {
+    "lapsesThreshold": 8,
+    "maxIntervalDays": 3,
+    "resolveGoodStreak": 4,
+    "hint": "Leech-Hinweis: Merkhilfe oder eigenen Beispielsatz ergänzen!"
+  },
+  "fuzzing": {
+    "enabled": true
+  },
+  "shortTerm": {
+    "enabled": true
+  },
+  "optimizer": {
+    "threshold": 500,
+    "reoptimizeInterval": 50
+  }
+}

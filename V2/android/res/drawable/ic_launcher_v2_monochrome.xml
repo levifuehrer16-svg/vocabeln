@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Variant 2 monochrome: solid rounded card badge with clean bookmark notch -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,28 L74,28 C77.3,28 80,30.7 80,34 L80,74 C80,77.3 77.3,80 74,80 L34,80 C30.7,80 28,77.3 28,74 L28,34 C28,30.7 30.7,28 34,28 Z M42,40 L42,68 L54,60 L66,68 L66,40 Z" />
+</vector>

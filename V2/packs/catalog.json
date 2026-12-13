@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "packs": [
+    {
+      "id": "en-oxford",
+      "language": "en",
+      "title": "Englisch · Oxford 5000 (A1–C1)",
+      "description": "4.400 kuratierte Vokabeln mit Themen-Ordnern, Beispielsätzen & Eselsbrücken.",
+      "wordCount": 4400,
+      "vocabUrl": "./data/vocab.json",
+      "foldersUrl": "./data/folders.json",
+      "entitlement": null,
+      "capabilities": ["abitur", "feed"]
+    },
+    {
+      "id": "fr-abitur",
+      "language": "fr",
+      "title": "Französisch · Oberstufe & Abitur (A2–C1)",
+      "description": "283 Oberstufen-Vokabeln + C1-Abitur-Konnektoren & Grammatik-Drills.",
+      "wordCount": 283,
+      "vocabUrl": "./data/french-vocab.json",
+      "foldersUrl": null,
+      "includeAbiturSeeds": true,
+      "entitlement": null,
+      "capabilities": ["abitur", "grammar", "feed"]
+    }
+  ]
+}

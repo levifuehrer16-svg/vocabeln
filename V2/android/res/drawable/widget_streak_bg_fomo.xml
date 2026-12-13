@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <!-- Ruhige, halbtransparente warme Schiefer-Bernstein-Fläche ohne Rand -->
+    <solid android:color="#B87A441E" />
+    <corners android:radius="20dp" />
+</shape>
+

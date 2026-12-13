@@ -25,6 +25,8 @@ import {
   analyzeTelemetryProfile,
   getNextFeedBatch,
 } from './feed-recommender.js';
+import { renderCrossMiniBadgeHtml, hydrateCrossTranslations } from './cross-translate.js';
+import { speakSegmentWithCascade, stopEngineAudio, getSelectedVoiceId } from './audio-engine.js';
 
 const CEFR_RANK = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 };
 
@@ -73,6 +75,8 @@ export function createDopamineFeedController({
   let isGeneratingClip = false;
   let activePopover = null; // { clipId, surface, lemma, translationDe, contextNote, cefr, isSlang }
   let revealedSentences = new Set(); // Set<`${clipId}:${segIdx}`>
+  let audioRequestToken = 0;
+  let shownFeedFallbackToast = false;
 
   // Active card telemetry tracker ("Sucht-Sensor")
   let activeSession = null;
@@ -144,9 +148,15 @@ export function createDopamineFeedController({
    * Stops any active audio or speech synthesis cleanly.
    */
   function stopPlaybackAudio() {
+    audioRequestToken += 1;
     if (playbackTimer) {
       clearInterval(playbackTimer);
       playbackTimer = null;
+    }
+    try {
+      stopEngineAudio();
+    } catch {
+      // ignore
     }
     if (typeof window !== 'undefined' && window.AndroidTTS && typeof window.AndroidTTS.stop === 'function') {
       try {
@@ -269,23 +279,85 @@ export function createDopamineFeedController({
     saveStore();
   }
 
+  function hasCloudTtsConfigured() {
+    const s = getSettings?.() || {};
+    if (s.simulateFailure === 'all_offline') return false;
+    return Boolean(
+      s.geminiApiKey?.trim() ||
+        s.googleTtsApiKey?.trim() ||
+        s.elevenlabsApiKey?.trim() ||
+        s.openaiApiKey?.trim()
+    );
+  }
+
+  function updateCardAudioBadge(clipId, label, isStudio = false) {
+    if (!hostEl || !clipId) return;
+    const pill = hostEl.querySelector(`.df-audio-engine-pill[data-audio-pill="${CSS.escape(clipId)}"]`);
+    if (!pill) return;
+    pill.textContent = label;
+    pill.style.borderColor = isStudio ? 'rgba(56,189,248,0.55)' : 'rgba(255,255,255,0.22)';
+    pill.style.background = isStudio ? 'rgba(14,165,233,0.24)' : 'rgba(15,23,42,0.45)';
+  }
+
   /**
-   * Speaks or plays audio for a clip (supports ElevenLabs/MP3 audioUrl -> native AndroidTTS -> /api/tts -> Web Speech API fallback).
+   * Speaks or plays audio for a clip:
+   *  1. Embedded ElevenLabs MP3 data URL (if present)
+   *  2. Studio Cloud TTS via `audio-engine.js` (Gemini 3.8 Flash TTS Fenrir -> ElevenLabs -> OpenAI gpt-4o-mini-tts -> Google Cloud + IndexedDB Cache)
+   *  3. Native offline AndroidTTS / `/api/tts` / Web Speech API fallback
    */
   function startClipAudio(clip) {
     if (store.muted || !clip) return;
-    const fullText = (clip.segments || []).map((s) => s.text).join(' ');
+    const fullText = (clip.segments || []).map((s) => s.text).join(' ').trim();
+    if (!fullText) return;
     const voiceLang = clip.speaker?.voiceLang || (clip.language === 'fr' ? 'fr-FR' : 'en-GB');
     const isEmbeddedDataAudio = typeof clip.audioUrl === 'string' && clip.audioUrl.startsWith('data:audio/');
+    const reqToken = ++audioRequestToken;
 
-    // Inside Android APK: use native offline Android TextToSpeech unless ElevenLabs MP3 is embedded
+    // 1. Studio Cloud TTS (Gemini 3.8 Flash TTS / ElevenLabs / OpenAI) with IndexedDB caching!
+    if (!isEmbeddedDataAudio && hasCloudTtsConfigured()) {
+      const voiceId = getSelectedVoiceId() || 'Fenrir';
+      updateCardAudioBadge(clip.id, `${voiceId} lädt…`, true);
+      speakSegmentWithCascade(fullText, {
+        lang: voiceLang,
+        rate: clip.language === 'fr' ? 0.96 : 0.98,
+        voiceId,
+        lessonId: 'feed_clips',
+        blockId: clip.id,
+        settings: getSettings?.() || {},
+        preferCache: true,
+      })
+        .then((res) => {
+          if (reqToken !== audioRequestToken) return;
+          const providerLabel = res?.provider || 'Audio';
+          updateCardAudioBadge(clip.id, providerLabel, Boolean(res?.usedCloud));
+          updateRouterStatus?.(providerLabel, res?.usedCloud ? 1 : 3, res?.trace || []);
+          if (!res?.usedCloud && res?.fallbackReason && !shownFeedFallbackToast) {
+            shownFeedFallbackToast = true;
+            showToast?.(`KI-Stimme Fallback (${res.fallbackReason.slice(0, 62)}) — prüfe Key in Einstellungen`);
+          }
+        })
+        .catch(() => {
+          if (reqToken !== audioRequestToken) return;
+          updateCardAudioBadge(clip.id, 'Offline-Stimme', false);
+        });
+      return;
+    }
+
+    // 2. Inside Android APK without Cloud Key: use native offline Android TextToSpeech unless MP3 is embedded
     if (!isEmbeddedDataAudio && typeof window !== 'undefined' && window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
       try {
+        updateCardAudioBadge(clip.id, 'Android Offline-TTS', false);
         window.AndroidTTS.speak(fullText, voiceLang);
         return;
       } catch {
         // fall through
       }
+    }
+
+    if (isEmbeddedDataAudio) {
+      updateCardAudioBadge(clip.id, `${clip.ttsProvider || 'Studio MP3'}`, true);
+    } else {
+      updateCardAudioBadge(clip.id, 'Standard-TTS', false);
     }
 
     const url =
@@ -328,6 +400,18 @@ export function createDopamineFeedController({
   function speakSingleWord(word, language) {
     if (!word) return;
     const lang = language === 'fr' ? 'fr-FR' : 'en-GB';
+    if (hasCloudTtsConfigured()) {
+      speakSegmentWithCascade(String(word), {
+        lang,
+        rate: 0.94,
+        voiceId: getSelectedVoiceId() || 'Fenrir',
+        lessonId: 'feed_words',
+        blockId: lang,
+        settings: getSettings?.() || {},
+        preferCache: true,
+      }).catch(() => {});
+      return;
+    }
     if (typeof window !== 'undefined' && window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
       try {
         window.AndroidTTS.speak(String(word), lang);
@@ -787,10 +871,10 @@ export function createDopamineFeedController({
       renderFeedShell();
       scrollToCard(insertAt);
       showToast?.(
-        `✨ Neuer KI-Clip von ${normalized.speaker.name} (${json.ttsProvider}) für deine Wackel-Wörter bereit!`
+        `Neuer KI-Clip von ${normalized.speaker.name} (${json.ttsProvider}) für deine Wackel-Wörter bereit!`
       );
     } catch (err) {
-      showToast?.(`⚠️ KI-Clip-Generator fehlgeschlagen: ${err.message}`);
+      showToast?.(`KI-Clip-Generator fehlgeschlagen: ${err.message}`);
     } finally {
       isGeneratingClip = false;
       updateGenerateBtnState();
@@ -801,7 +885,7 @@ export function createDopamineFeedController({
     const btn = hostEl?.querySelector('#df-generate-ai-btn');
     if (btn) {
       btn.disabled = isGeneratingClip;
-      btn.innerHTML = isGeneratingClip ? '⏳<small>KI…</small>' : '✨<small>KI-Clip</small>';
+      btn.innerHTML = isGeneratingClip ? '<small>KI…</small>' : '<small>KI-Clip</small>';
     }
   }
 
@@ -828,12 +912,12 @@ export function createDopamineFeedController({
     const meta = clip._meta || {};
     const slotPill =
       meta.slotType === 'confidence_booster'
-        ? '⚡ Confidence-Booster (95%+)'
+        ? 'Confidence-Booster (95%+)'
         : meta.slotType === 'stretch'
-          ? '🚀 Stretch i+1'
+          ? 'Stretch i+1'
           : meta.matchedSrsWords?.length
-            ? `🔁 Kontext-Echo · ${meta.comprehensionPct || 80}%`
-            : `🎯 Flow-Zone · ${meta.comprehensionPct || 80}%`;
+            ? `Kontext-Echo · ${meta.comprehensionPct || 80}%`
+            : `Flow-Zone · ${meta.comprehensionPct || 80}%`;
 
     const segmentsHtml = (clip.segments || [])
       .map((seg, segIdx) => {
@@ -882,7 +966,7 @@ export function createDopamineFeedController({
             : `<div class="df-ambient-stage" aria-hidden="true">
                 <div class="df-ambient-orb orb-1"></div>
                 <div class="df-ambient-orb orb-2"></div>
-                <div class="df-speaker-emblem">${escapeHtml(clip.speaker?.avatarEmoji || '🎙️')}</div>
+                <div class="df-speaker-emblem">${escapeHtml((clip.speaker?.name || 'N').slice(0, 2).toUpperCase())}</div>
                 <div class="df-waveform">${bars}</div>
               </div>`
         }
@@ -891,19 +975,22 @@ export function createDopamineFeedController({
 
         <div class="df-card-overlay">
           <div class="df-card-top-meta">
-            <span class="df-flow-pill">${escapeHtml(slotPill)}</span>
-            ${clip.isAiGenerated ? `<span class="df-ai-pill">✨ KI-Clip</span>` : ''}
-            <span class="df-lang-pill">${clip.language === 'fr' ? '🇫🇷 FR' : '🇬🇧 EN'} · ${escapeHtml(
+            <span class="df-flow-pill">${escapeHtml(String(slotPill || '').replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, '').trim())}</span>
+            ${clip.isAiGenerated ? `<span class="df-ai-pill">KI-Clip</span>` : ''}
+            <span class="df-lang-pill df-audio-engine-pill" data-audio-pill="${escapeHtml(clip.id)}">${
+      hasCloudTtsConfigured() ? escapeHtml(getSelectedVoiceId() || 'Fenrir') : 'Standard-TTS'
+    }</span>
+            <span class="df-lang-pill">${clip.language === 'fr' ? 'FR' : 'EN'} · ${escapeHtml(
       clip.cefrLevel || 'B2'
     )}</span>
           </div>
 
-          <div class="df-pause-indicator" aria-hidden="true">⏸ Pausiert — Tippen zum Fortsetzen</div>
+          <div class="df-pause-indicator" aria-hidden="true">Pausiert — Tippen zum Fortsetzen</div>
 
           <div class="df-card-bottom">
             <div class="df-content-col">
               <div class="df-speaker-row">
-                <span class="df-avatar">${escapeHtml(clip.speaker?.avatarEmoji || '🎙️')}</span>
+                <span class="df-avatar">${escapeHtml((clip.speaker?.name || 'N').slice(0, 2).toUpperCase())}</span>
                 <div>
                   <strong>${escapeHtml(clip.speaker?.name || 'Native')}</strong>
                   <span class="df-handle">${escapeHtml(clip.speaker?.handle || '')} · ${escapeHtml(
@@ -913,14 +1000,14 @@ export function createDopamineFeedController({
                 </div>
               </div>
 
-              <p class="df-hook-line">${escapeHtml(clip.hookLine || '')}</p>
+              <p class="df-hook-line">${escapeHtml(String(clip.hookLine || '').replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, '').trim())}</p>
 
               <div class="df-subtitles-box" data-clip-id="${escapeHtml(clip.id)}">
                 ${segmentsHtml}
               </div>
 
               <div class="df-gesture-hint">
-                💡 Wort antippen = Pause &amp; Kontext · Satz gedrückt halten = ganze Übersetzung · ↑/↓ Wischen
+                Wort antippen = Pause &amp; Kontext · Satz gedrückt halten = Übersetzung · ↑/↓ Wischen
               </div>
 
               <div class="df-topic-row">
@@ -930,19 +1017,19 @@ export function createDopamineFeedController({
 
             <aside class="df-action-rail" aria-label="Clip-Interaktionen">
               <button type="button" class="df-rail-btn df-aha-btn" data-action="aha" title="Aha!-Moment markieren (boostet dieses Thema)">
-                <span class="df-rail-icon">🤍</span>
+                <span class="df-rail-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></span>
                 <small>Aha!</small>
               </button>
               <button type="button" class="df-rail-btn" data-action="replay" title="Clip wiederholen (zählt implizit als Replay)">
-                <span class="df-rail-icon">🔁</span>
+                <span class="df-rail-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span>
                 <small class="df-replay-count">0</small>
               </button>
               <button type="button" class="df-rail-btn" data-action="toggle-play" title="Pause / Weiter">
-                <span class="df-rail-icon">⏯️</span>
+                <span class="df-rail-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg></span>
                 <small>Play</small>
               </button>
               <button type="button" class="df-rail-btn" data-action="next" title="Nächster Clip (↓)">
-                <span class="df-rail-icon">⬇️</span>
+                <span class="df-rail-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg></span>
                 <small>Weiter</small>
               </button>
             </aside>
@@ -971,15 +1058,17 @@ export function createDopamineFeedController({
             <span class="df-cefr-tag">${escapeHtml(p.cefr || 'B1')}</span>
           </div>
           <div class="btn-row">
-            <button type="button" class="df-pop-btn" id="df-pop-speak-btn" title="Wort anhören">🔊</button>
+            <button type="button" class="df-pop-btn" id="df-pop-speak-btn" title="Wort anhören" aria-label="Wort anhören"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></button>
             <button type="button" class="df-pop-btn primary" id="df-pop-resume-btn">▶ Weiter</button>
           </div>
         </div>
         <p class="df-pop-translation">${escapeHtml(p.translationDe)}</p>
+        <div style="margin-bottom:0.35rem;">${renderCrossMiniBadgeHtml(p.surface, p.language === 'fr' ? 'fr' : 'en', { compact: true })}</div>
         ${p.contextNote ? `<p class="df-pop-context">${escapeHtml(p.contextNote)}</p>` : ''}
-        <p class="df-pop-saved">📌 Gespeichert als <strong>Interessant / Unbekannt</strong> — taucht bald unsichtbar bei einem anderen Sprecher wieder auf.</p>
+        <p class="df-pop-saved">Gespeichert als <strong>Interessant / Unbekannt</strong> — taucht bald unsichtbar bei einem anderen Sprecher wieder auf.</p>
       </div>
     `;
+    hydrateCrossTranslations(slot, { settings: getSettings?.() || {} });
     document.getElementById('df-pop-speak-btn')?.addEventListener('click', (e) => {
       e.stopPropagation();
       speakSingleWord(p.surface, p.language);
@@ -1005,13 +1094,13 @@ export function createDopamineFeedController({
     slot.innerHTML = `
       <div class="df-hud-card">
         <div class="df-hud-header">
-          <strong>🧠 Dopamin-Algorithmus &amp; Sucht-Sensor (Live)</strong>
+          <strong>Dopamin-Algorithmus &amp; Sucht-Sensor (Live)</strong>
           <button type="button" class="df-top-pill" id="df-close-hud-btn">✕</button>
         </div>
         <div class="df-hud-grid">
           <div>
             <small>70 / 20 / 10 Flow-Batch</small>
-            <div>🎯 Flow: <b>${lastDistribution.flow}</b> · ⚡ Booster: <b>${lastDistribution.booster}</b> · 🚀 Stretch: <b>${lastDistribution.stretch}</b> · 🔁 Invisible SRS: <b>${lastDistribution.invisibleSrs}</b></div>
+            <div>Flow: <b>${lastDistribution.flow}</b> · Booster: <b>${lastDistribution.booster}</b> · Stretch: <b>${lastDistribution.stretch}</b> · Invisible SRS: <b>${lastDistribution.invisibleSrs}</b></div>
           </div>
           <div>
             <small>Themen-Sog (Topic Gravity)</small>
@@ -1084,7 +1173,7 @@ export function createDopamineFeedController({
             if (activeSession && activeSession.clip.id === clip.id) {
               activeSession.longPressTranslations += 1;
             }
-            showToast?.('💬 Ganzer Satz übersetzt (Long-Press)');
+            showToast?.('Ganzer Satz übersetzt (Long-Press)');
           }
         }, 420);
       };
@@ -1160,12 +1249,14 @@ export function createDopamineFeedController({
       const isNowActive = !btn.classList.contains('liked');
       btn.classList.toggle('liked', isNowActive);
       const icon = btn.querySelector('.df-rail-icon');
-      if (icon) icon.textContent = isNowActive ? '❤️' : '🤍';
+      if (icon) {
+        icon.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="${isNowActive ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`;
+      }
       if (activeSession && activeSession.clip.id === clip.id) {
         activeSession.ahaMoment = isNowActive;
       }
       if (isNowActive) {
-        showToast?.(`❤️ Aha!-Moment! Mehr Clips zu #${(clip.topicTags || ['alltag']).join(' #')} werden geboostet.`);
+        showToast?.(`Aha!-Moment markiert — mehr Clips zu #${(clip.topicTags || ['alltag']).join(' #')} werden bevorzugt.`);
       }
     });
 
@@ -1221,9 +1312,9 @@ export function createDopamineFeedController({
         <header class="df-topbar">
           <div class="df-topbar-left">
             <div class="df-lang-switch" role="tablist" aria-label="Feed-Sprache">
-              <button type="button" class="df-top-pill ${store.languageFilter === 'fr' ? 'active' : ''}" data-df-lang="fr">🇫🇷 FR</button>
-              <button type="button" class="df-top-pill ${store.languageFilter === 'en' ? 'active' : ''}" data-df-lang="en">🇬🇧 EN</button>
-              <button type="button" class="df-top-pill ${store.languageFilter === 'mix' ? 'active' : ''}" data-df-lang="mix">🌍 Mix</button>
+              <button type="button" class="df-top-pill ${store.languageFilter === 'fr' ? 'active' : ''}" data-df-lang="fr">FR</button>
+              <button type="button" class="df-top-pill ${store.languageFilter === 'en' ? 'active' : ''}" data-df-lang="en">EN</button>
+              <button type="button" class="df-top-pill ${store.languageFilter === 'mix' ? 'active' : ''}" data-df-lang="mix">Mix</button>
             </div>
             <select id="df-level-select" class="df-level-select" aria-label="Verständnis-Niveau">
               <option value="A2" ${store.userLevel === 'A2' ? 'selected' : ''}>Level A2</option>
@@ -1233,12 +1324,12 @@ export function createDopamineFeedController({
             </select>
           </div>
           <div class="df-topbar-right">
-            <button type="button" class="df-top-pill ${audioNeedsUnlock ? '' : 'hidden'}" id="df-audio-unlock-btn">🔊 Ton aktivieren</button>
-            <button type="button" class="df-top-pill" id="df-mute-btn" title="Ton an/aus">${store.muted ? '🔇' : '🔊'}</button>
-            <button type="button" class="df-top-pill accent" id="df-generate-ai-btn" title="Neuen Muttersprachler-Clip für deine Wackel-Vokabeln per KI generieren">✨<small>KI-Clip</small></button>
-            <button type="button" class="df-top-pill ${store.showAlgoHud ? 'active' : ''}" id="df-hud-btn" title="Algorithmus & Sucht-Sensor Live-Ansicht">🧠</button>
-            <button type="button" class="df-top-pill" id="df-fullscreen-btn" title="Vollbild umschalten">${
-              store.isFullscreen ? '✕' : '⛶'
+            <button type="button" class="df-top-pill ${audioNeedsUnlock ? '' : 'hidden'}" id="df-audio-unlock-btn">Ton aktivieren</button>
+            <button type="button" class="df-top-pill" id="df-mute-btn" title="Ton an/aus" aria-label="Ton an/aus">${store.muted ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>' : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>'}</button>
+            <button type="button" class="df-top-pill accent" id="df-generate-ai-btn" title="Neuen Muttersprachler-Clip für deine Wackel-Vokabeln per KI generieren"><small>KI-Clip</small></button>
+            <button type="button" class="df-top-pill ${store.showAlgoHud ? 'active' : ''}" id="df-hud-btn" title="Algorithmus &amp; Lern-Metriken" aria-label="Lern-Metriken"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+            <button type="button" class="df-top-pill" id="df-fullscreen-btn" title="Vollbild umschalten" aria-label="Vollbild umschalten">${
+              store.isFullscreen ? '✕' : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>'
             }</button>
           </div>
         </header>
@@ -1288,7 +1379,7 @@ export function createDopamineFeedController({
       store.muted = !store.muted;
       saveStore();
       const btn = document.getElementById('df-mute-btn');
-      if (btn) btn.textContent = store.muted ? '🔇' : '🔊';
+      if (btn) btn.innerHTML = store.muted ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>' : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>';
       if (store.muted) stopPlaybackAudio();
       else if (activeSession && !isPaused) startPlaybackLoop(activeSession.clip, { resetTime: false });
     });
@@ -1308,7 +1399,7 @@ export function createDopamineFeedController({
       const shell = document.getElementById('df-shell');
       shell?.classList.toggle('df-fullscreen', store.isFullscreen);
       const btn = document.getElementById('df-fullscreen-btn');
-      if (btn) btn.textContent = store.isFullscreen ? '✕' : '⛶';
+      if (btn) btn.innerHTML = store.isFullscreen ? '✕' : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
     });
 
     // Observe vertical scroll-snap viewport to auto-play active card & flush telemetry

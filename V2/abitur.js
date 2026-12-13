@@ -1,4 +1,5 @@
 import { routeTTS, stopAllAudio } from './ai-router.js';
+import { renderCrossMiniBadgeHtml, hydrateCrossTranslations } from './cross-translate.js';
 
 const ABITUR_STORAGE_KEY = 'oxford5000_abitur_progress_v1';
 
@@ -89,15 +90,16 @@ function renderGlossaryPopupHtml(gloss) {
           ${gloss.phonetic ? `<span class="muted" style="margin-left:0.25rem;">${escapeHtml(gloss.phonetic)}</span>` : ''}
         </div>
         <div class="btn-row">
-          <button type="button" class="btn btn-secondary btn-sm" id="abi-gloss-speak">🔊</button>
-          <button type="button" class="btn btn-primary btn-sm" id="abi-gloss-queue">📌 Ins Tages-Deck</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="abi-gloss-speak" aria-label="Anhören"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg> Anhören</button>
+          <button type="button" class="btn btn-primary btn-sm" id="abi-gloss-queue">Ins Tagesdeck</button>
           <button type="button" class="link-btn" id="abi-gloss-close">✕</button>
         </div>
       </div>
       <p style="margin:0.3rem 0 0;font-weight:700;color:var(--primary);">${escapeHtml(gloss.translation)}</p>
+      <div style="margin-top:0.25rem;">${renderCrossMiniBadgeHtml(gloss.word, gloss.language === 'fr' ? 'fr' : 'en', { compact: true })}</div>
       ${
         gloss.mnemonic
-          ? `<p class="muted" style="margin:0.2rem 0 0;font-size:0.78rem;">💡 ${escapeHtml(gloss.mnemonic)}</p>`
+          ? `<p class="muted" style="margin:0.2rem 0 0;font-size:0.78rem;">Merkhilfe: ${escapeHtml(gloss.mnemonic)}</p>`
           : ''
       }
     </div>
@@ -177,6 +179,7 @@ export function createAbiturController({
   applyStudyPlan,
   updateRouterStatus,
   showToast,
+  onMediationText,
 }) {
   let tasksData = null;
   let audioAbortToken = 0;
@@ -255,7 +258,7 @@ export function createAbiturController({
     const used = st.playsUsed[task.id] || 0;
     const maxPlays = task.maxPlays || 2;
     if (st.examStrict && used >= maxPlays) {
-      showToast('🔒 Abitur-Prüfungsmodus: Beide Durchläufe (2/2) wurden bereits abgespielt.');
+      showToast('Abitur-Prüfungsmodus: Beide Durchläufe (2/2) wurden bereits abgespielt.');
       return;
     }
     stopListeningPlayback();
@@ -268,7 +271,7 @@ export function createAbiturController({
     const settings = getSettings();
     const runNum = st.playsUsed[task.id];
     showToast(
-      `🎧 Abitur-Hörtext: Durchlauf ${runNum}/${maxPlays} gestartet (${settings.speechLang || 'en-GB'})`
+      `Abitur-Hörtext: Durchlauf ${runNum}/${maxPlays} gestartet (${settings.speechLang || 'en-GB'})`
     );
 
     for (let i = 0; i < task.audioSegments.length; i++) {
@@ -287,8 +290,8 @@ export function createAbiturController({
       render();
       showToast(
         runNum < maxPlays
-          ? `✓ Durchlauf ${runNum}/${maxPlays} beendet — kurz Antworten prüfen, dann 2. Durchlauf starten.`
-          : `✓ Beide Abitur-Durchläufe (${runNum}/${maxPlays}) abgeschlossen!`
+          ? `Durchlauf ${runNum}/${maxPlays} beendet — kurz Antworten prüfen, dann 2. Durchlauf starten.`
+          : `Beide Abitur-Durchläufe (${runNum}/${maxPlays}) abgeschlossen.`
       );
     }
   }
@@ -296,7 +299,7 @@ export function createAbiturController({
   function updateAudioProgressDom(task) {
     const el = document.getElementById('abi-playing-status');
     if (el) {
-      el.textContent = `🔊 Läuft: Abschnitt ${st.playingSegmentIdx + 1} von ${task.audioSegments.length}`;
+      el.textContent = `Läuft: Abschnitt ${st.playingSegmentIdx + 1} von ${task.audioSegments.length}`;
     }
     const bar = document.getElementById('abi-audio-bar-fill');
     if (bar) {
@@ -312,12 +315,12 @@ export function createAbiturController({
     preReadTimer = setInterval(() => {
       st.preReadRemaining--;
       const el = document.getElementById('abi-preread-badge');
-      if (el) el.textContent = `⏱ Einlesezeit: ${st.preReadRemaining}s`;
+      if (el) el.textContent = `Einlesezeit: ${st.preReadRemaining}s`;
       if (st.preReadRemaining <= 0) {
         clearInterval(preReadTimer);
         preReadTimer = null;
         render();
-        showToast('⏱ Einlesezeit beendet — starte jetzt Durchlauf 1/2!');
+        showToast('Einlesezeit beendet — starte jetzt Durchlauf 1/2!');
       }
     }, 1000);
   }
@@ -371,13 +374,22 @@ export function createAbiturController({
     };
     persist();
     render();
-    showToast(`✅ Im Katalog gespeichert: ${earned}/${max} BE (${np} Notenpunkte)`);
+    showToast(`Im Katalog gespeichert: ${earned}/${max} BE (${np} Notenpunkte)`);
   }
 
   function evaluateMediation(task) {
     const text = (st.mediationText[task.id] || '').trim();
     const lower = text.toLowerCase();
     const wc = countWords(text);
+
+    // Adaptiver Grammatik-Tracker (non-blocking, darf die Bewertung nie stören).
+    if (text && typeof onMediationText === 'function') {
+      try {
+        void onMediationText(text, task.id);
+      } catch {
+        /* Grammatik-Tracking ist optional und wird still verworfen. */
+      }
+    }
     const items = task.checklist.map((item) => {
       const hit = item.keywords.some((kw) => lower.includes(kw.toLowerCase()));
       return { label: item.label, hit };
@@ -440,7 +452,7 @@ export function createAbiturController({
     };
     persist();
     render();
-    showToast(`✅ Mediation im Katalog gespeichert: ${hits}/${task.checklist.length} Aspekte · ${np} NP`);
+    showToast(`Mediation im Katalog gespeichert: ${hits}/${task.checklist.length} Aspekte · ${np} NP`);
   }
 
   function renderPlanManagerHtml(data) {
@@ -476,14 +488,14 @@ export function createAbiturController({
         <div class="abi-planner-top">
           <div>
             <div class="btn-row" style="margin-bottom:0.35rem;">
-              <span class="badge-level C1">🎯 Abitur-Lernplan (12. → 13. Klasse)</span>
+              <span class="badge-level C1">Abitur-Lernplan (12. → 13. Klasse)</span>
               <span class="abi-topic-pill">Noch ${daysLeft} Tage bis Ziel</span>
               <span class="abi-topic-pill">Katalog: ${doneTotal}/${allTasks.length} bearbeitet</span>
             </div>
-            <h2 style="margin:0;font-size:1.18rem;">Jetzt reinbuttern — damit du in der 13. Klasse entspannt bist</h2>
+            <h2 style="margin:0;font-size:1.18rem;">Gezielt auf das Abitur vorbereiten</h2>
             <p class="muted" style="margin:0.2rem 0 0;">
               Offen auf Abitur-Niveau (B2/C1): <strong>${remainingUpper} Vokabeln</strong> (Gesamt offen: ${remainingAll}).
-              Mit <strong>${recVocabPerDay} Vokabeln/Tag</strong> bist du in ca. <strong>${daysToFinishUpper} Tagen</strong> komplett durch B2/C1!
+              Mit <strong>${recVocabPerDay} Vokabeln/Tag</strong> erreichst du dein B2/C1-Ziel in ca. <strong>${daysToFinishUpper} Tagen</strong>.
             </p>
           </div>
           <div class="abi-planner-controls">
@@ -494,27 +506,27 @@ export function createAbiturController({
             <label class="abi-inline-field">
               <span>Tempo</span>
               <select id="abi-plan-intensity" class="select-sm">
-                <option value="intensive" ${st.plan.intensity === 'intensive' ? 'selected' : ''}>🔥 Vollgas (Reinbuttern)</option>
-                <option value="balanced" ${st.plan.intensity === 'balanced' ? 'selected' : ''}>⚡ Solide</option>
-                <option value="relaxed" ${st.plan.intensity === 'relaxed' ? 'selected' : ''}>🌱 Entspannt</option>
+                <option value="intensive" ${st.plan.intensity === 'intensive' ? 'selected' : ''}>Intensiv</option>
+                <option value="balanced" ${st.plan.intensity === 'balanced' ? 'selected' : ''}>Solide</option>
+                <option value="relaxed" ${st.plan.intensity === 'relaxed' ? 'selected' : ''}>Entspannt</option>
               </select>
             </label>
             <button type="button" class="btn btn-primary btn-sm" id="abi-apply-plan-btn">
-              ⚡ ${recVocabPerDay}/Tag (B2/C1) aktivieren
+              ${recVocabPerDay}/Tag (B2/C1) aktivieren
             </button>
           </div>
         </div>
 
         <div class="abi-daily-missions">
           <div class="abi-mission-pill ${vocabMissionDone ? 'done' : ''}">
-            ${vocabMissionDone ? '✅' : '⬜'} <strong>Vokabel-Pensum heute:</strong> ${reviewedToday} / ${dailyTargetCurrent} geübt
+            ${vocabMissionDone ? '✓ ' : ''}<strong>Vokabel-Pensum heute:</strong> ${reviewedToday} / ${dailyTargetCurrent} geübt
           </div>
           <div class="abi-mission-pill ${triageMissionDone ? 'done' : ''}">
-            ${triageMissionDone ? '✅' : '⬜'} <strong>Schnell-Check Triage:</strong> ${triagedToday} / ${recTriagePerDay} heute aussortiert
+            ${triageMissionDone ? '✓ ' : ''}<strong>Schnell-Sortierung:</strong> ${triagedToday} / ${recTriagePerDay} heute sortiert
           </div>
           <div class="abi-mission-pill ${abiDoneToday ? 'done' : ''}">
-            ${abiDoneToday ? '✅' : '⬜'} <strong>Abitur-Text/Hörtext heute:</strong> ${
-              abiDoneToday ? 'Erledigt!' : '1 Aufgabe im Katalog bearbeiten'
+            ${abiDoneToday ? '✓ ' : ''}<strong>Abitur-Aufgabe heute:</strong> ${
+              abiDoneToday ? 'Erledigt' : '1 Aufgabe im Katalog bearbeiten'
             }
           </div>
         </div>
@@ -528,7 +540,7 @@ export function createAbiturController({
       <div class="card panel abi-catalog-card">
         <div class="abi-catalog-head">
           <div>
-            <strong style="font-size:0.94rem;">📚 ${escapeHtml(modeLabel)}-Katalog (${doneInMode} / ${
+            <strong style="font-size:0.94rem;">${escapeHtml(modeLabel)}-Katalog (${doneInMode} / ${
               list.length
             } bearbeitet)</strong>
             <small class="muted" style="display:block;">Wähle einen Text aus — bereits bearbeitete Aufgaben mit Feedback sind grün markiert.</small>
@@ -547,7 +559,7 @@ export function createAbiturController({
                 >
                   <div class="abi-cat-top">
                     <span class="abi-cat-status ${done ? 'done' : ''}">
-                      ${done ? `✅ Bearbeitet · ${done.np} NP` : '⬜ Offen'}
+                      ${done ? `✓ Bearbeitet · ${done.np} NP` : 'Offen'}
                     </span>
                     <span class="abi-cat-num">#${i + 1}</span>
                   </div>
@@ -691,7 +703,7 @@ export function createAbiturController({
             <span class="abi-topic-pill">${escapeHtml(task.topic)}</span>
             ${
               st.completed[task.id]
-                ? `<span class="abi-cat-status done" style="margin-left:0.35rem;">✅ Bearbeitet · ${st.completed[task.id].np} NP</span>`
+                ? `<span class="abi-cat-status done" style="margin-left:0.35rem;">Bearbeitet · ${st.completed[task.id].np} NP</span>`
                 : ''
             }
             <h2 class="abi-title">${escapeHtml(task.title)}</h2>
@@ -710,17 +722,17 @@ export function createAbiturController({
             <div>
               <strong id="abi-playing-status">${
                 st.isPlaying
-                  ? `🔊 Läuft: Abschnitt ${st.playingSegmentIdx + 1} von ${task.audioSegments.length}`
+                  ? `Läuft: Abschnitt ${st.playingSegmentIdx + 1} von ${task.audioSegments.length}`
                   : locked
-                    ? '🔒 Beide Abitur-Durchläufe abgeschlossen (2/2)'
-                    : `🎧 Bereit für Durchlauf ${used + 1} von ${maxPlays} (${escapeHtml(task.durationHint)})`
+                    ? 'Beide Abitur-Durchläufe abgeschlossen (2/2)'
+                    : `Bereit für Durchlauf ${used + 1} von ${maxPlays} (${escapeHtml(task.durationHint)})`
               }</strong>
               <div class="abi-play-dots">
                 <span class="play-dot ${used >= 1 ? 'used' : ''}">1. Durchlauf ${used >= 1 ? '✓' : ''}</span>
                 <span class="play-dot ${used >= 2 ? 'used' : ''}">2. Durchlauf ${used >= 2 ? '✓' : ''}</span>
                 ${
                   st.preReadRemaining > 0
-                    ? `<span class="play-dot active-timer" id="abi-preread-badge">⏱ Einlesezeit: ${st.preReadRemaining}s</span>`
+                    ? `<span class="play-dot active-timer" id="abi-preread-badge">Einlesezeit: ${st.preReadRemaining}s</span>`
                     : ''
                 }
               </div>
@@ -728,12 +740,12 @@ export function createAbiturController({
             <div class="btn-row">
               ${
                 used === 0 && !st.isPlaying && st.preReadRemaining === 0
-                  ? `<button type="button" class="btn btn-secondary btn-sm" id="abi-preread-btn">⏱ ${task.preReadSeconds}s Einlesezeit</button>`
+                  ? `<button type="button" class="btn btn-secondary btn-sm" id="abi-preread-btn">${task.preReadSeconds}s Einlesezeit</button>`
                   : ''
               }
               ${
                 st.isPlaying
-                  ? `<button type="button" class="btn btn-danger-soft btn-sm" id="abi-stop-audio-btn">⏹ Stoppen</button>`
+                  ? `<button type="button" class="btn btn-danger-soft btn-sm" id="abi-stop-audio-btn">Stoppen</button>`
                   : `<button type="button" class="btn btn-primary btn-sm" id="abi-play-btn" ${
                       locked ? 'disabled' : ''
                     }>${used === 0 ? '▶ 1. Durchlauf starten' : `▶ ${used + 1}. Durchlauf starten`}</button>`
@@ -760,7 +772,7 @@ export function createAbiturController({
           <div class="btn-row">
             <button type="button" class="btn btn-dark" id="abi-grade-btn">✓ Abgeben &amp; bewerten (0–15 NP)</button>
             <button type="button" class="btn btn-secondary btn-sm" id="abi-toggle-transcript-btn">
-              ${st.showTranscript[task.id] ? '📄 Transkript verbergen' : '📄 Transkript anzeigen'}
+              ${st.showTranscript[task.id] ? 'Transkript verbergen' : 'Transkript anzeigen'}
             </button>
           </div>
           ${
@@ -836,14 +848,14 @@ export function createAbiturController({
             <span class="abi-topic-pill">${escapeHtml(task.topic)}</span>
             ${
               st.completed[task.id]
-                ? `<span class="abi-cat-status done" style="margin-left:0.35rem;">✅ Bearbeitet · ${st.completed[task.id].np} NP</span>`
+                ? `<span class="abi-cat-status done" style="margin-left:0.35rem;">Bearbeitet · ${st.completed[task.id].np} NP</span>`
                 : ''
             }
             <h2 class="abi-title">${escapeHtml(task.title)}</h2>
             <p class="muted">${escapeHtml(task.source)}</p>
           </div>
           <div class="abi-switcher">
-            <button type="button" class="btn btn-secondary btn-sm" id="abi-read-aloud-btn">🔊 Artikel vorlesen (EN)</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="abi-read-aloud-btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg> Artikel vorlesen (EN)</button>
           </div>
         </div>
 
@@ -874,7 +886,7 @@ export function createAbiturController({
     bindGlossaryEvents(container);
     container.querySelector('#abi-read-aloud-btn')?.addEventListener('click', async () => {
       const settings = getSettings();
-      showToast(`🔊 Lese Absatz 1 auf Englisch vor (${settings.speechLang || 'en-GB'})…`);
+      showToast(`Lese Absatz 1 auf Englisch vor (${settings.speechLang || 'en-GB'})…`);
       const res = await routeTTS(task.paragraphs[0], settings);
       updateRouterStatus(res.badge, res.stage, res.trace);
     });
@@ -909,7 +921,7 @@ export function createAbiturController({
             <span class="abi-topic-pill">${escapeHtml(task.topic)}</span>
             ${
               st.completed[task.id]
-                ? `<span class="abi-cat-status done" style="margin-left:0.35rem;">✅ Bearbeitet · ${st.completed[task.id].np} NP</span>`
+                ? `<span class="abi-cat-status done" style="margin-left:0.35rem;">Bearbeitet · ${st.completed[task.id].np} NP</span>`
                 : ''
             }
             <h2 class="abi-title">${escapeHtml(task.title)}</h2>
@@ -928,7 +940,7 @@ export function createAbiturController({
               .join('')}
 
             <div class="abi-phrases-box">
-              <p class="box-label">💬 Hilfreiche Redemittel (Useful Mediation Phrases)</p>
+              <p class="box-label">Hilfreiche Redemittel (Useful Mediation Phrases)</p>
               <ul>
                 ${task.usefulPhrases.map((ph) => `<li>${escapeHtml(ph)}</li>`).join('')}
               </ul>
@@ -950,7 +962,7 @@ export function createAbiturController({
             <div class="abi-footer-bar mt-8">
               <button type="button" class="btn btn-dark" id="abi-eval-med-btn">✓ Inhaltspunkte prüfen (0–15 NP)</button>
               <button type="button" class="btn btn-secondary btn-sm" id="abi-toggle-model-btn">
-                ${st.showModelAnswer[task.id] ? 'Musterlösung verbergen' : '✨ Musterlösung anzeigen'}
+                ${st.showModelAnswer[task.id] ? 'Musterlösung verbergen' : 'Musterlösung anzeigen'}
               </button>
             </div>
 
@@ -961,14 +973,14 @@ export function createAbiturController({
                        Checkliste: <strong>${evalRes.hits}/${evalRes.total} Aspekte</strong> · Wörter: <strong>${evalRes.wc}</strong> · Richtwert: <strong>${evalRes.np} Notenpunkte</strong>
                      </div>
                      <div class="abi-lang-check" style="margin-top:0.55rem;padding:0.55rem 0.72rem;border-radius:12px;background:var(--surface-soft);border:1px solid var(--border);font-size:0.8rem;">
-                       <strong>📝 Abitur-Sprachcheck:</strong>
+                       <strong>Abitur-Sprachcheck:</strong>
                        Konnektoren erkannt: <strong>${(evalRes.usedLinkers || []).length}</strong>${
                          (evalRes.usedLinkers || []).length
                            ? ` (${escapeHtml(evalRes.usedLinkers.join(', '))})`
                            : ' — Tipp: Nutze Linking Words wie however, moreover, whereas'
                        } · Absätze: <strong>${evalRes.paragraphs || 1}</strong>${
                          (evalRes.warnings || []).length
-                           ? `<div style="margin-top:0.35rem;color:var(--amber);font-weight:700;">⚠️ ${evalRes.warnings
+                           ? `<div style="margin-top:0.35rem;color:var(--amber);font-weight:700;">Hinweis: ${evalRes.warnings
                                .map((w) => escapeHtml(w))
                                .join(' · ')}</div>`
                            : ''
@@ -978,7 +990,7 @@ export function createAbiturController({
                        ${evalRes.items
                          .map(
                            (it) =>
-                             `<li class="${it.hit ? 'hit' : 'miss'}">${it.hit ? '✅' : '⬜'} ${escapeHtml(it.label)}</li>`
+                             `<li class="${it.hit ? 'hit' : 'miss'}">${it.hit ? '✓' : '○'} ${escapeHtml(it.label)}</li>`
                          )
                          .join('')}
                      </ul>
@@ -1046,6 +1058,7 @@ export function createAbiturController({
         queueVocabWord(st.activeGlossaryWord);
       }
     });
+    hydrateCrossTranslations(container, { settings: getSettings() });
   }
 
   function bindAnswerInputs(container) {

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Builds and signs a standalone offline Android APK (V2/vocabeln-v2.apk)
+# Builds and signs a standalone offline Android APK (V2/V2.4/vocabeln-v2.4.0.apk)
 # directly using Android SDK build-tools (aapt2, d8, zipalign, apksigner) + javac.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 V2_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 BUILD_DIR="${SCRIPT_DIR}/build"
 ASSETS_WWW="${BUILD_DIR}/assets/www"
-OUT_APK="${V2_DIR}/vocabeln-v2.apk"
+OUT_APK="${1:-${V2_DIR}/V2.4/vocabeln-v2.4.0.apk}"
 
 ANDROID_SDK="${ANDROID_HOME:-/opt/android-sdk}"
 BUILD_TOOLS="${ANDROID_SDK}/build-tools/35.0.0"
@@ -19,12 +19,13 @@ D8="${BUILD_TOOLS}/d8"
 ZIPALIGN="${BUILD_TOOLS}/zipalign"
 APKSIGNER="${BUILD_TOOLS}/apksigner"
 
-echo "=== Vocabeln V2.1 Android APK Builder ==="
+echo "=== Vocabeln V2.4.0 Android APK Builder ==="
 echo "V2 dir:      ${V2_DIR}"
 echo "Android SDK: ${ANDROID_SDK}"
 
 rm -rf "${BUILD_DIR}"
 mkdir -p \
+  "$(dirname "${OUT_APK}")" \
   "${BUILD_DIR}/compiled_res" \
   "${BUILD_DIR}/gen" \
   "${BUILD_DIR}/classes" \
@@ -33,21 +34,27 @@ mkdir -p \
   "${SCRIPT_DIR}/res/mipmap-xxxhdpi" \
   "${SCRIPT_DIR}/res/mipmap-xhdpi"
 
-# 1. Copy app icons into mipmap resources
-cp "${V2_DIR}/icons/icon-512.png" "${SCRIPT_DIR}/res/mipmap-xxxhdpi/ic_launcher.png"
-cp "${V2_DIR}/icons/icon-192.png" "${SCRIPT_DIR}/res/mipmap-xhdpi/ic_launcher.png"
+# 1. Copy app icons into mipmap resources only if missing (do_not_edit_paths guard)
+[[ -f "${SCRIPT_DIR}/res/mipmap-xxxhdpi/ic_launcher.png" ]] || cp "${V2_DIR}/icons/icon-512.png" "${SCRIPT_DIR}/res/mipmap-xxxhdpi/ic_launcher.png"
+[[ -f "${SCRIPT_DIR}/res/mipmap-xhdpi/ic_launcher.png" ]] || cp "${V2_DIR}/icons/icon-192.png" "${SCRIPT_DIR}/res/mipmap-xhdpi/ic_launcher.png"
 
 # 2. Bundle all runtime web assets into build/assets/www/
-echo "[1/7] Staging V2.1 web assets..."
+echo "[1/7] Staging V2.4.0 web assets..."
 WEB_FILES=(
   "index.html"
   "style.css"
+  "design-system.css"
   "app.js"
   "abitur.js"
   "abitur-tasks.json"
   "ai-router.js"
   "anti-shelf-help.js"
+  "audio-engine.js"
   "backup-sync.js"
+  "entitlement-service.js"
+  "quick-share.js"
+  "book-reader.js"
+  "cross-translate.js"
   "daily-loop.js"
   "dopamine-feed.js"
   "feed-recommender.js"
@@ -56,8 +63,16 @@ WEB_FILES=(
   "folder-tree.js"
   "french-abitur-data.js"
   "french-grammar.js"
+  "fsrs-config.json"
+  "fsrs-optimizer.js"
+  "fsrs-scheduler.js"
+  "gemini-client.js"
   "manifest.webmanifest"
   "sw.js"
+  "sweet-spot.js"
+  "synonym-branches.js"
+  "ux-assistant.js"
+  "vocab-calendar.js"
   "vocab-podcast.js"
   "vocab.json"
 )
@@ -68,6 +83,18 @@ for f in "${WEB_FILES[@]}"; do
 done
 cp -r "${V2_DIR}/data" "${ASSETS_WWW}/data"
 cp -r "${V2_DIR}/icons" "${ASSETS_WWW}/icons"
+if [[ -d "${V2_DIR}/assets" ]]; then
+  cp -r "${V2_DIR}/assets" "${ASSETS_WWW}/assets"
+fi
+if [[ -d "${V2_DIR}/vendor" ]]; then
+  cp -r "${V2_DIR}/vendor" "${ASSETS_WWW}/vendor"
+fi
+if [[ -d "${V2_DIR}/languages" ]]; then
+  cp -r "${V2_DIR}/languages" "${ASSETS_WWW}/languages"
+fi
+if [[ -d "${V2_DIR}/packs" ]]; then
+  cp -r "${V2_DIR}/packs" "${ASSETS_WWW}/packs"
+fi
 
 # 3. Compile Android resources with aapt2
 echo "[2/7] Compiling Android resources (incl. Samsung Widget layouts)..."
@@ -82,8 +109,8 @@ echo "[3/7] Linking resources and bundling assets..."
   --java "${BUILD_DIR}/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 35 \
-  --version-code 3 \
-  --version-name "2.1.0" \
+  --version-code 15 \
+  --version-name "2.4.0" \
   -o "${BUILD_DIR}/unaligned.apk" \
   "${BUILD_DIR}/compiled_res/res.zip"
 
@@ -96,6 +123,7 @@ javac \
   -d "${BUILD_DIR}/classes" \
   "${BUILD_DIR}/gen/com/vocabeln/app/R.java" \
   "${SCRIPT_DIR}/src/com/vocabeln/app/VocabelnWidgetProvider.java" \
+  "${SCRIPT_DIR}/src/com/vocabeln/app/StreakWidgetProvider.java" \
   "${SCRIPT_DIR}/src/com/vocabeln/app/MainActivity.java"
 
 # 6. Convert Java bytecode to Dalvik Executable (classes.dex)
@@ -152,5 +180,5 @@ echo "[7/7] Signing APK (v2 + v3)..."
 rm -f "${OUT_APK}.idsig"
 
 echo ""
-echo "✅ APK v2.1.0 built & signed successfully: ${OUT_APK}"
+echo "✅ APK V2.4.0 built & signed successfully: ${OUT_APK}"
 ls -lh "${OUT_APK}"
