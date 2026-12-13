@@ -7,6 +7,8 @@
 
 # Vocabeln — Antigravity Workspace Directive
 
+> **PFLICHTLEKTÜRE VOR JEDER AUFGABE:** Lies zuerst [`REPO_MASTERPLAN.md`](REPO_MASTERPLAN.md) (inkl. Architektur-Landkarte, Upgrade-Board, Zweitprüfungs-Pflicht und Sektion *Fehlgeschlagene Versuche & Blocker*), bevor du eine einzige Zeile Code änderst, und dokumentiere jedes Ergebnis/jeden Fehlschlag sofort dort.
+
 ## Layer 1 — Directive (Produktidentität & Scope)
 - **Produktidentität:** `Vocabeln` ist eine ruhige, hochwertige Editorial-Lernapp („Quiet Scholar“, inspiriert von Things 3, Apple Books und iA Writer) für Englisch, Französisch und interaktives Buchlesen.
 - **Anti-AI-Slop-Grundsatz:** Keine generischen KI-Template-Klischees (kein vierzackiges Sparkle-Logo, keine Lila-/Indigo-Verläufe, keine Regenbogen-Level-Chips, keine Glow-Schatten, keine Emoji-UI-Icons, kein Entwickler-/Prompt-Jargon im sichtbaren UI).
