@@ -233,7 +233,7 @@ export function createAbiturController({
 
   async function ensureLoaded() {
     if (tasksData) return tasksData;
-    const res = await fetch(`./abitur-tasks.json?v=${Date.now()}`);
+    const res = await fetch('./abitur-tasks.json');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     tasksData = await res.json();
     return tasksData;
