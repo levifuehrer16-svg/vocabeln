@@ -841,10 +841,30 @@ async function handleSpeak(text) {
   if (audioBadge) audioBadge.textContent = result.badge;
 }
 
+function renderDailyStagePreservingFocus() {
+  const stage = document.getElementById('daily-stage');
+  const activeEl = document.activeElement;
+  const activeId = activeEl && stage?.contains(activeEl) ? activeEl.id : '';
+  renderDailyStage();
+  if (activeId) {
+    document.getElementById(activeId)?.focus();
+  }
+}
+
+function flipDailyCardWithFocus(vocab) {
+  ui.isFlipped = !ui.isFlipped;
+  renderDailyStage();
+  if (ui.isFlipped && state.settings.autoLoadImage && vocab && !state.imageCache[vocab.id]) {
+    handleLoadVisual(vocab, false);
+  }
+  const targetBtn = document.getElementById(ui.isFlipped ? 'flip-back-btn' : 'flip-front-btn');
+  targetBtn?.focus();
+}
+
 async function handleLoadVisual(vocab, forceNewSeed = false) {
   if (!vocab || ui.imageLoadingFor === vocab.id) return;
   ui.imageLoadingFor = vocab.id;
-  renderDailyStage();
+  renderDailyStagePreservingFocus();
 
   const existing = state.imageCache[vocab.id];
   const seed = forceNewSeed
@@ -867,7 +887,7 @@ async function handleLoadVisual(vocab, forceNewSeed = false) {
     updateRouterStatus(result.badge, result.stage, result.trace);
   } finally {
     ui.imageLoadingFor = null;
-    renderDailyStage();
+    renderDailyStagePreservingFocus();
   }
 }
 
@@ -1358,7 +1378,7 @@ function renderDailyStage() {
     <div class="flip-scene">
       <div class="flip-card ${ui.isFlipped ? 'flipped' : ''}" id="active-flashcard">
         <!-- VORDERSEITE -->
-        <div class="flip-face flip-front" id="card-front">
+        <div class="flip-face flip-front" id="card-front" ${ui.isFlipped ? 'inert aria-hidden="true"' : ''}>
           <div class="face-top">
             <div class="btn-row">
               <span class="badge-level ${escapeHtml(vocab.level)}">${escapeHtml(vocab.level)}</span>
@@ -1468,20 +1488,26 @@ function renderDailyStage() {
             ${micBannerHtml}
           </div>
 
-          <div class="flip-hint">
-            Karte antippen oder <kbd>Leertaste</kbd> drücken zum Umdrehen
-          </div>
+          <button type="button" class="flip-hint flip-hint-btn" id="flip-front-btn">
+            Karte umdrehen oder <kbd>Leertaste</kbd> drücken
+          </button>
         </div>
 
         <!-- RÜCKSEITE: Übersetzung, Wortart, Beispielsatz, Eselsbrücke, Merkbild, KI-Inspektor & Verlauf -->
-        <div class="flip-face flip-back" id="card-back">
+        <div class="flip-face flip-back" id="card-back" ${ui.isFlipped ? '' : 'inert aria-hidden="true"'}>
           <div>
             <div class="back-header">
               <div>
                 <div class="back-word-row">
-                  <h2 class="back-word" id="back-word-tap" title="Antippen für Merkbild">${escapeHtml(
-                    vocab.word
-                  )}</h2>
+                  <h2 class="back-word">
+                    <button
+                      type="button"
+                      class="back-word-btn"
+                      id="back-word-tap"
+                      aria-label="${escapeHtml(vocab.word)} — Merkbild laden"
+                      title="Merkbild laden"
+                    >${escapeHtml(vocab.word)}</button>
+                  </h2>
                   <button type="button" class="icon-btn" id="back-speak-btn" aria-label="Wort vorlesen">🔊</button>
                 </div>
                 <p class="back-translation">${escapeHtml(vocab.translation)}</p>
@@ -1500,7 +1526,7 @@ function renderDailyStage() {
                 </button>
                 <span class="badge-level ${escapeHtml(vocab.level)}">${escapeHtml(vocab.level)}</span>
                 <span class="badge-pos">${escapeHtml(vocab.pos)}</span>
-                <button type="button" class="icon-btn" id="flip-back-btn" title="Umdrehen">↩</button>
+                <button type="button" class="icon-btn" id="flip-back-btn" title="Umdrehen" aria-label="Karte umdrehen">↩</button>
               </div>
             </div>
 
@@ -1579,17 +1605,14 @@ function renderDailyStage() {
 
   // Event Bindings
   const flipCardAction = () => {
-    ui.isFlipped = !ui.isFlipped;
-    renderDailyStage();
-    if (ui.isFlipped && state.settings.autoLoadImage && !state.imageCache[vocab.id]) {
-      handleLoadVisual(vocab, false);
-    }
+    flipDailyCardWithFocus(vocab);
   };
 
   document.getElementById('card-front')?.addEventListener('click', (e) => {
     if (e.target.closest('button, input, textarea')) return;
     flipCardAction();
   });
+  document.getElementById('flip-front-btn')?.addEventListener('click', flipCardAction);
   document.getElementById('flip-back-btn')?.addEventListener('click', flipCardAction);
 
   // Satz-Einsetz-Übung (Cloze) prüfen
@@ -4598,12 +4621,9 @@ function wireStaticEvents() {
       if (!w) return;
 
       if (e.code === 'Space') {
+        if (e.target?.closest?.('button, a')) return;
         e.preventDefault();
-        ui.isFlipped = !ui.isFlipped;
-        renderDailyStage();
-        if (ui.isFlipped && state.settings.autoLoadImage && !state.imageCache[w.id]) {
-          handleLoadVisual(w, false);
-        }
+        flipDailyCardWithFocus(w);
       } else if (e.key.toLowerCase() === 'a') {
         e.preventDefault();
         handleSpeak(w.word);
