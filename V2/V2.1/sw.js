@@ -4,6 +4,7 @@ const APP_SHELL = [
   './index.html',
   './style.css',
   './app.js',
+  './dialog-manager.js',
   './vendor/ts-fsrs.js',
   './fsrs-scheduler.js',
   './fsrs-config.json',

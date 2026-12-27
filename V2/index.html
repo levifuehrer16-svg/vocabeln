@@ -579,11 +579,11 @@
     </main>
 
     <!-- ==================== MODAL: TASTENKÜRZEL-HILFE ==================== -->
-    <div class="modal-backdrop hidden" id="shortcuts-modal" role="dialog" aria-modal="true">
+    <div class="modal-backdrop hidden" id="shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-modal-title">
       <div class="modal-card" style="max-width:520px;">
         <div class="modal-header">
           <div>
-            <h2>Tastenkürzel &amp; Schnellsteuerung</h2>
+            <h2 id="shortcuts-modal-title">Tastenkürzel &amp; Schnellsteuerung</h2>
             <p class="muted">Steuere Training, Triage und Suche blitzschnell per Tastatur</p>
           </div>
           <button type="button" class="icon-btn" id="close-shortcuts-btn" aria-label="Schließen">
@@ -630,11 +630,11 @@
     </div>
 
     <!-- ==================== MODAL: LERNSTATISTIK & FORTSCHRITT ==================== -->
-    <div class="modal-backdrop hidden" id="stats-modal" role="dialog" aria-modal="true">
+    <div class="modal-backdrop hidden" id="stats-modal" role="dialog" aria-modal="true" aria-labelledby="stats-modal-title">
       <div class="modal-card" style="max-width:640px;">
         <div class="modal-header">
           <div>
-            <h2>📊 Lernstatistik &amp; Fortschritt</h2>
+            <h2 id="stats-modal-title">📊 Lernstatistik &amp; Fortschritt</h2>
             <p class="muted" id="stats-modal-subtitle">
               Dein Gesamtüberblick nach CEFR-Level und Wortart
             </p>
@@ -650,11 +650,11 @@
     <div class="toast hidden" id="app-toast" role="status" aria-live="polite"></div>
 
     <!-- ==================== MODAL: AI-ROUTER & EINSTELLUNGEN ==================== -->
-    <div class="modal-backdrop hidden" id="settings-modal" role="dialog" aria-modal="true">
+    <div class="modal-backdrop hidden" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
       <div class="modal-card">
         <div class="modal-header">
           <div>
-            <h2>AI-Router &amp; Einstellungen</h2>
+            <h2 id="settings-modal-title">AI-Router &amp; Einstellungen</h2>
             <p class="muted">
               Multi-Modell Fallback-Kette gegen Rate-Limits (HTTP 429/402/503) &amp; erschöpfte Quotas
             </p>
@@ -805,7 +805,7 @@
     </div>
 
     <!-- ==================== MODAL: VOLLSTÄNDIGER VOKABEL-EDITOR (MANUELL + KI-CO-PILOT) ==================== -->
-    <div class="modal-backdrop hidden" id="vocab-editor-modal" role="dialog" aria-modal="true">
+    <div class="modal-backdrop hidden" id="vocab-editor-modal" role="dialog" aria-modal="true" aria-labelledby="vocab-editor-title">
       <div class="modal-card" style="max-width:720px;">
         <div class="modal-header">
           <div>
@@ -929,11 +929,11 @@
     </div>
 
     <!-- ==================== MODAL: TRANSPARENTER LIVE-JSON / DATEN-EDITOR ==================== -->
-    <div class="modal-backdrop hidden" id="json-editor-modal" role="dialog" aria-modal="true">
+    <div class="modal-backdrop hidden" id="json-editor-modal" role="dialog" aria-modal="true" aria-labelledby="json-editor-title">
       <div class="modal-card" style="max-width:780px;">
         <div class="modal-header">
           <div>
-            <h2>{ } Live-JSON &amp; Daten-Editor (Keine Blackbox)</h2>
+            <h2 id="json-editor-title">{ } Live-JSON &amp; Daten-Editor (Keine Blackbox)</h2>
             <p class="muted">
               Komplette, menschlich lesbare Datenstruktur (Ordner, eigene Vokabeln, Überschreibungen, Lernstand &amp; Verlauf) live ansehen, bearbeiten, exportieren &amp; importieren.
             </p>
@@ -959,7 +959,7 @@
     </div>
 
     <!-- ==================== MODAL: ORDNER ERSTELLEN / UMBENENNEN / VERSCHIEBEN ==================== -->
-    <div class="modal-backdrop hidden" id="folder-action-modal" role="dialog" aria-modal="true">
+    <div class="modal-backdrop hidden" id="folder-action-modal" role="dialog" aria-modal="true" aria-labelledby="folder-modal-title">
       <div class="modal-card" style="max-width:460px;">
         <div class="modal-header">
           <div>
