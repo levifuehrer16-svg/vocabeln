@@ -8,7 +8,9 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.res.AssetFileDescriptor;
 import android.content.res.AssetManager;
 import android.database.Cursor;
 import android.graphics.Color;
@@ -34,6 +36,7 @@ import android.widget.FrameLayout;
 import org.json.JSONObject;
 
 import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -110,7 +113,7 @@ public class MainActivity extends Activity {
         });
 
         // Start embedded loopback HTTP server serving assets/www/
-        localServer = new LocalAssetServer(getAssets(), PREFERRED_PORT);
+        localServer = new LocalAssetServer(getAssets(), PREFERRED_PORT, computeApkEtag());
         int actualPort = localServer.start();
 
         FrameLayout root = new FrameLayout(this);
@@ -551,19 +554,45 @@ public class MainActivity extends Activity {
         }
     }
 
+    @SuppressWarnings("deprecation")
+    private String computeApkEtag() {
+        try {
+            PackageInfo pi = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    ? getPackageManager().getPackageInfo(getPackageName(), PackageManager.PackageInfoFlags.of(0))
+                    : getPackageManager().getPackageInfo(getPackageName(), 0);
+            long versionCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                    ? pi.getLongVersionCode()
+                    : pi.versionCode;
+            return "W/\"apk-" + versionCode + "-" + pi.lastUpdateTime + "\"";
+        } catch (Exception e) {
+            return "W/\"apk-static\"";
+        }
+    }
+
     /**
-     * Lightweight loopback HTTP server (127.0.0.1) serving bundled PWA assets from `assets/www/`.
+     * Lightweight loopback HTTP/1.1 server (127.0.0.1) serving bundled PWA assets from `assets/www/`
+     * with keep-alive connections, streaming reads, and APK-version ETag/304 validation.
      */
     private static class LocalAssetServer {
+        private static final String STATIC_CACHE_CONTROL = "public, max-age=3600";
+        private static final int KEEP_ALIVE_TIMEOUT_MS = 15000;
+        private static final int STREAM_BUFFER_SIZE = 32768;
+
         private final AssetManager assets;
         private final int preferredPort;
+        private final String apkEtag;
         private ServerSocket serverSocket;
         private ExecutorService pool;
         private volatile boolean running = false;
 
         LocalAssetServer(AssetManager assets, int preferredPort) {
+            this(assets, preferredPort, "W/\"apk-static\"");
+        }
+
+        LocalAssetServer(AssetManager assets, int preferredPort, String apkEtag) {
             this.assets = assets;
             this.preferredPort = preferredPort;
+            this.apkEtag = (apkEtag != null && !apkEtag.isEmpty()) ? apkEtag : "W/\"apk-static\"";
         }
 
         int start() {
@@ -613,110 +642,269 @@ public class MainActivity extends Activity {
 
         private void handleClient(Socket socket) {
             try (Socket s = socket) {
-                s.setSoTimeout(5000);
+                s.setSoTimeout(KEEP_ALIVE_TIMEOUT_MS);
+                s.setTcpNoDelay(true);
                 BufferedInputStream rawIn = new BufferedInputStream(s.getInputStream());
-                BufferedReader reader = new BufferedReader(new InputStreamReader(rawIn, StandardCharsets.UTF_8));
-                String requestLine = reader.readLine();
-                if (requestLine == null || requestLine.isEmpty()) return;
+                BufferedOutputStream out = new BufferedOutputStream(s.getOutputStream(), STREAM_BUFFER_SIZE);
 
-                String[] parts = requestLine.split(" ");
-                if (parts.length < 2) return;
-                String method = parts[0].toUpperCase(Locale.ROOT);
-                String rawTarget = parts[1];
+                while (running && !s.isClosed()) {
+                    String requestLine = readAsciiLine(rawIn);
+                    if (requestLine == null) break;
+                    if (requestLine.isEmpty()) continue;
 
-                int contentLength = 0;
-                String line;
-                while ((line = reader.readLine()) != null && !line.isEmpty()) {
-                    String lower = line.toLowerCase(Locale.ROOT);
-                    if (lower.startsWith("content-length:")) {
-                        try {
-                            contentLength = Integer.parseInt(line.substring(15).trim());
-                        } catch (NumberFormatException ignored) {
+                    String[] parts = requestLine.split(" ");
+                    if (parts.length < 2) break;
+                    String method = parts[0].toUpperCase(Locale.ROOT);
+                    String rawTarget = parts[1];
+                    String httpVersion = parts.length >= 3 ? parts[2].toUpperCase(Locale.ROOT) : "HTTP/1.1";
+
+                    int contentLength = 0;
+                    String connectionHeader = "";
+                    String ifNoneMatch = null;
+                    String line;
+                    while ((line = readAsciiLine(rawIn)) != null && !line.isEmpty()) {
+                        int colon = line.indexOf(':');
+                        if (colon <= 0) continue;
+                        String name = line.substring(0, colon).trim().toLowerCase(Locale.ROOT);
+                        String value = line.substring(colon + 1).trim();
+                        if ("content-length".equals(name)) {
+                            try {
+                                contentLength = Integer.parseInt(value);
+                            } catch (NumberFormatException ignored) {
+                            }
+                        } else if ("connection".equals(name)) {
+                            connectionHeader = value;
+                        } else if ("if-none-match".equals(name)) {
+                            ifNoneMatch = value;
                         }
                     }
-                }
-                if (contentLength > 0 && contentLength < 1024 * 1024) {
-                    char[] discard = new char[Math.min(contentLength, 4096)];
-                    int remaining = contentLength;
-                    while (remaining > 0) {
-                        int n = reader.read(discard, 0, Math.min(discard.length, remaining));
-                        if (n <= 0) break;
-                        remaining -= n;
+
+                    boolean keepAlive = "HTTP/1.0".equals(httpVersion)
+                            ? connectionHeader.toLowerCase(Locale.ROOT).contains("keep-alive")
+                            : !connectionHeader.toLowerCase(Locale.ROOT).contains("close");
+
+                    if (contentLength > 0) {
+                        if (contentLength < 1024 * 1024) {
+                            if (!discardBytes(rawIn, contentLength)) {
+                                break;
+                            }
+                        } else {
+                            keepAlive = false;
+                        }
                     }
-                }
 
-                int qIdx = rawTarget.indexOf('?');
-                String cleanPath = qIdx >= 0 ? rawTarget.substring(0, qIdx) : rawTarget;
-                cleanPath = URLDecoder.decode(cleanPath, "UTF-8");
+                    int qIdx = rawTarget.indexOf('?');
+                    String cleanPath = qIdx >= 0 ? rawTarget.substring(0, qIdx) : rawTarget;
+                    cleanPath = URLDecoder.decode(cleanPath, "UTF-8");
 
-                OutputStream out = s.getOutputStream();
+                    if ("POST".equals(method) && "/api/feed/telemetry".equals(cleanPath)) {
+                        sendBytesResponse(out, 200, "OK", "application/json; charset=utf-8",
+                                "{\"ok\":true,\"offline\":true}".getBytes(StandardCharsets.UTF_8),
+                                "no-store", null, keepAlive);
+                        if (!keepAlive) break;
+                        continue;
+                    }
+                    if (cleanPath.startsWith("/api/")) {
+                        sendBytesResponse(out, 404, "Not Found", "application/json; charset=utf-8",
+                                "{\"error\":\"offline_apk_mode\"}".getBytes(StandardCharsets.UTF_8),
+                                "no-store", null, keepAlive);
+                        if (!keepAlive) break;
+                        continue;
+                    }
 
-                if ("POST".equals(method) && "/api/feed/telemetry".equals(cleanPath)) {
-                    sendResponse(out, 200, "OK", "application/json; charset=utf-8",
-                            "{\"ok\":true,\"offline\":true}".getBytes(StandardCharsets.UTF_8));
-                    return;
-                }
-                if (cleanPath.startsWith("/api/")) {
-                    sendResponse(out, 404, "Not Found", "application/json; charset=utf-8",
-                            "{\"error\":\"offline_apk_mode\"}".getBytes(StandardCharsets.UTF_8));
-                    return;
-                }
+                    if (cleanPath.equals("/") || cleanPath.isEmpty()) {
+                        cleanPath = "/index.html";
+                    }
+                    if (cleanPath.contains("..")) {
+                        sendBytesResponse(out, 403, "Forbidden", "text/plain; charset=utf-8",
+                                "Forbidden".getBytes(StandardCharsets.UTF_8),
+                                "no-cache", null, keepAlive);
+                        if (!keepAlive) break;
+                        continue;
+                    }
 
-                if (cleanPath.equals("/") || cleanPath.isEmpty()) {
-                    cleanPath = "/index.html";
-                }
-                if (cleanPath.contains("..")) {
-                    sendResponse(out, 403, "Forbidden", "text/plain; charset=utf-8",
-                            "Forbidden".getBytes(StandardCharsets.UTF_8));
-                    return;
-                }
+                    String relPath = cleanPath.startsWith("/") ? cleanPath.substring(1) : cleanPath;
+                    String assetPath = "www/" + relPath;
 
-                String relPath = cleanPath.startsWith("/") ? cleanPath.substring(1) : cleanPath;
-                byte[] body = readAsset("www/" + relPath);
-                if (body == null) {
-                    sendResponse(out, 404, "Not Found", "text/plain; charset=utf-8",
-                            ("Not found: " + relPath).getBytes(StandardCharsets.UTF_8));
-                    return;
-                }
+                    AssetFileDescriptor afd = null;
+                    InputStream assetIn = null;
+                    try {
+                        try {
+                            afd = assets.openFd(assetPath);
+                        } catch (IOException compressedOrMissing) {
+                            assetIn = assets.open(assetPath);
+                        }
+                    } catch (IOException notFound) {
+                        sendBytesResponse(out, 404, "Not Found", "text/plain; charset=utf-8",
+                                ("Not found: " + relPath).getBytes(StandardCharsets.UTF_8),
+                                "no-cache", null, keepAlive);
+                        if (!keepAlive) break;
+                        continue;
+                    }
 
-                String mime = guessMimeType(relPath);
-                if ("HEAD".equals(method)) {
-                    sendHeadersOnly(out, 200, "OK", mime, body.length);
-                } else {
-                    sendResponse(out, 200, "OK", mime, body);
+                    if (etagMatches(ifNoneMatch, apkEtag)) {
+                        closeQuietly(afd);
+                        closeQuietly(assetIn);
+                        sendNotModified(out, STATIC_CACHE_CONTROL, apkEtag, keepAlive);
+                        if (!keepAlive) break;
+                        continue;
+                    }
+
+                    String mime = guessMimeType(relPath);
+                    if ("HEAD".equals(method)) {
+                        long length;
+                        if (afd != null) {
+                            try (AssetFileDescriptor fd = afd) {
+                                length = fd.getLength();
+                            }
+                        } else {
+                            try (InputStream in = assetIn) {
+                                length = countStreamBytes(in);
+                            }
+                        }
+                        sendHeadersOnly(out, 200, "OK", mime, length, STATIC_CACHE_CONTROL, apkEtag, keepAlive);
+                        out.flush();
+                    } else if (afd != null) {
+                        long length = afd.getLength();
+                        try (AssetFileDescriptor fd = afd;
+                             InputStream in = fd.createInputStream()) {
+                            sendHeadersOnly(out, 200, "OK", mime, length, STATIC_CACHE_CONTROL, apkEtag, keepAlive);
+                            streamRaw(in, out);
+                            out.flush();
+                        }
+                    } else {
+                        try (InputStream in = assetIn) {
+                            sendChunkedHeaders(out, 200, "OK", mime, STATIC_CACHE_CONTROL, apkEtag, keepAlive);
+                            streamChunked(in, out);
+                            out.flush();
+                        }
+                    }
+
+                    if (!keepAlive) break;
                 }
             } catch (Exception ignored) {
             }
         }
 
-        private byte[] readAsset(String assetPath) {
-            try (InputStream in = assets.open(assetPath);
-                 ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
-                byte[] buf = new byte[32768];
-                int n;
-                while ((n = in.read(buf)) != -1) {
-                    bos.write(buf, 0, n);
-                }
-                return bos.toByteArray();
-            } catch (IOException e) {
-                return null;
+        private static String readAsciiLine(InputStream in) throws IOException {
+            StringBuilder sb = new StringBuilder(128);
+            int b;
+            boolean any = false;
+            while ((b = in.read()) != -1) {
+                any = true;
+                if (b == '\n') break;
+                if (b != '\r') sb.append((char) b);
+            }
+            if (!any && sb.length() == 0) return null;
+            return sb.toString();
+        }
+
+        private static boolean discardBytes(InputStream in, int count) throws IOException {
+            byte[] buf = new byte[Math.min(count, 4096)];
+            int remaining = count;
+            while (remaining > 0) {
+                int n = in.read(buf, 0, Math.min(buf.length, remaining));
+                if (n <= 0) return false;
+                remaining -= n;
+            }
+            return true;
+        }
+
+        private static long countStreamBytes(InputStream in) throws IOException {
+            byte[] discard = new byte[16384];
+            long total = 0;
+            int n;
+            while ((n = in.read(discard)) != -1) {
+                total += n;
+            }
+            return total;
+        }
+
+        private static void streamRaw(InputStream in, OutputStream out) throws IOException {
+            byte[] buf = new byte[STREAM_BUFFER_SIZE];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                out.write(buf, 0, n);
             }
         }
 
-        private void sendHeadersOnly(OutputStream out, int code, String reason, String mime, int length)
+        private static void streamChunked(InputStream in, OutputStream out) throws IOException {
+            byte[] buf = new byte[STREAM_BUFFER_SIZE];
+            byte[] crlf = "\r\n".getBytes(StandardCharsets.US_ASCII);
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                out.write((Integer.toHexString(n) + "\r\n").getBytes(StandardCharsets.US_ASCII));
+                out.write(buf, 0, n);
+                out.write(crlf);
+            }
+            out.write("0\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+        }
+
+        private static boolean etagMatches(String ifNoneMatch, String etag) {
+            if (ifNoneMatch == null || ifNoneMatch.isEmpty()) return false;
+            String normalizedTarget = etag.startsWith("W/") ? etag.substring(2) : etag;
+            for (String raw : ifNoneMatch.split(",")) {
+                String candidate = raw.trim();
+                if ("*".equals(candidate)) return true;
+                String normalizedCandidate = candidate.startsWith("W/") ? candidate.substring(2) : candidate;
+                if (normalizedTarget.equals(normalizedCandidate)) return true;
+            }
+            return false;
+        }
+
+        private static void closeQuietly(AutoCloseable closeable) {
+            if (closeable != null) {
+                try {
+                    closeable.close();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+
+        private void sendNotModified(OutputStream out, String cacheControl, String etag, boolean keepAlive)
                 throws IOException {
-            String header = "HTTP/1.1 " + code + " " + reason + "\r\n"
-                    + "Content-Type: " + mime + "\r\n"
-                    + "Content-Length: " + length + "\r\n"
-                    + "Cache-Control: no-cache\r\n"
-                    + "Connection: close\r\n\r\n";
-            out.write(header.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(192);
+            sb.append("HTTP/1.1 304 Not Modified\r\n");
+            sb.append("Cache-Control: ").append(cacheControl).append("\r\n");
+            if (etag != null) {
+                sb.append("ETag: ").append(etag).append("\r\n");
+            }
+            sb.append("Connection: ").append(keepAlive ? "keep-alive" : "close").append("\r\n\r\n");
+            out.write(sb.toString().getBytes(StandardCharsets.UTF_8));
             out.flush();
         }
 
-        private void sendResponse(OutputStream out, int code, String reason, String mime, byte[] body)
-                throws IOException {
-            sendHeadersOnly(out, code, reason, mime, body.length);
+        private void sendHeadersOnly(OutputStream out, int code, String reason, String mime, long length,
+                                     String cacheControl, String etag, boolean keepAlive) throws IOException {
+            StringBuilder sb = new StringBuilder(256);
+            sb.append("HTTP/1.1 ").append(code).append(' ').append(reason).append("\r\n");
+            sb.append("Content-Type: ").append(mime).append("\r\n");
+            sb.append("Content-Length: ").append(length).append("\r\n");
+            sb.append("Cache-Control: ").append(cacheControl).append("\r\n");
+            if (etag != null) {
+                sb.append("ETag: ").append(etag).append("\r\n");
+            }
+            sb.append("Connection: ").append(keepAlive ? "keep-alive" : "close").append("\r\n\r\n");
+            out.write(sb.toString().getBytes(StandardCharsets.UTF_8));
+        }
+
+        private void sendChunkedHeaders(OutputStream out, int code, String reason, String mime,
+                                        String cacheControl, String etag, boolean keepAlive) throws IOException {
+            StringBuilder sb = new StringBuilder(256);
+            sb.append("HTTP/1.1 ").append(code).append(' ').append(reason).append("\r\n");
+            sb.append("Content-Type: ").append(mime).append("\r\n");
+            sb.append("Transfer-Encoding: chunked\r\n");
+            sb.append("Cache-Control: ").append(cacheControl).append("\r\n");
+            if (etag != null) {
+                sb.append("ETag: ").append(etag).append("\r\n");
+            }
+            sb.append("Connection: ").append(keepAlive ? "keep-alive" : "close").append("\r\n\r\n");
+            out.write(sb.toString().getBytes(StandardCharsets.UTF_8));
+        }
+
+        private void sendBytesResponse(OutputStream out, int code, String reason, String mime, byte[] body,
+                                       String cacheControl, String etag, boolean keepAlive) throws IOException {
+            sendHeadersOnly(out, code, reason, mime, body.length, cacheControl, etag, keepAlive);
             out.write(body);
             out.flush();
         }

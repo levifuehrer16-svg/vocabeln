@@ -4581,11 +4581,10 @@ async function init() {
   initPwa();
   wireStaticEvents();
   try {
-    const bust = Date.now();
     const [foldersRes, vocabRes, settingsRes] = await Promise.all([
-      fetch(`./data/folders.json?v=${bust}`),
-      fetch(`./data/vocab.json?v=${bust}`),
-      fetch(`./data/settings.json?v=${bust}`).catch(() => null),
+      fetch('./data/folders.json'),
+      fetch('./data/vocab.json'),
+      fetch('./data/settings.json').catch(() => null),
     ]);
     if (!foldersRes.ok) throw new Error(`data/folders.json HTTP ${foldersRes.status}`);
     if (!vocabRes.ok) throw new Error(`data/vocab.json HTTP ${vocabRes.status}`);

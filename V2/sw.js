@@ -1,4 +1,4 @@
-const CACHE_NAME = 'oxford5000-hig-pwa-v5';
+const CACHE_NAME = 'oxford5000-hig-pwa-v6';
 const APP_SHELL = [
   './',
   './index.html',
@@ -30,9 +30,7 @@ const APP_SHELL = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      Promise.allSettled(APP_SHELL.map((asset) => cache.add(new Request(asset, { cache: 'reload' }))))
-    )
+    caches.open(CACHE_NAME).then((cache) => Promise.allSettled(APP_SHELL.map((asset) => cache.add(asset))))
   );
   self.skipWaiting();
 });
@@ -53,24 +51,63 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
 
+  const normalizedKey = `${url.origin}${url.pathname === '/' ? '/index.html' : url.pathname}`;
+  const isSwScript = url.pathname.endsWith('/sw.js');
+  const isNavigationOrShell =
+    req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('/index.html') || isSwScript;
+
+  if (isNavigationOrShell) {
+    event.respondWith(
+      (async () => {
+        try {
+          const networkRes = await fetch(req, { cache: 'no-cache' });
+          if (networkRes && networkRes.ok && !isSwScript) {
+            const cache = await caches.open(CACHE_NAME);
+            cache.put(normalizedKey, networkRes.clone());
+          }
+          return networkRes;
+        } catch {
+          const cache = await caches.open(CACHE_NAME);
+          return (
+            (await cache.match(normalizedKey)) ||
+            (await cache.match(req, { ignoreSearch: true })) ||
+            (req.mode === 'navigate' ? await cache.match('./index.html') : undefined) ||
+            new Response('Offline — bitte erneut verbinden', { status: 503 })
+          );
+        }
+      })()
+    );
+    return;
+  }
+
+  let finishBackground;
+  const backgroundDone = new Promise((resolve) => {
+    finishBackground = resolve;
+  });
+  event.waitUntil(backgroundDone);
+
   event.respondWith(
     (async () => {
-      const normalizedKey = `${url.origin}${url.pathname === '/' ? '/index.html' : url.pathname}`;
-      try {
-        const networkRes = await fetch(req, { cache: 'no-store' });
+      const cache = await caches.open(CACHE_NAME);
+      const cached = (await cache.match(normalizedKey)) || (await cache.match(req, { ignoreSearch: true }));
+      const revalidate = fetch(req, { cache: 'no-cache' }).then((networkRes) => {
         if (networkRes && networkRes.ok) {
-          const cache = await caches.open(CACHE_NAME);
-          cache.put(normalizedKey, networkRes.clone());
+          return cache.put(normalizedKey, networkRes.clone()).then(() => networkRes);
         }
         return networkRes;
+      });
+
+      if (cached) {
+        revalidate.catch(() => {}).finally(finishBackground);
+        return cached;
+      }
+
+      try {
+        return await revalidate;
       } catch {
-        const cache = await caches.open(CACHE_NAME);
-        return (
-          (await cache.match(normalizedKey)) ||
-          (await cache.match(req, { ignoreSearch: true })) ||
-          (req.mode === 'navigate' ? await cache.match('./index.html') : undefined) ||
-          new Response('Offline — bitte erneut verbinden', { status: 503 })
-        );
+        return new Response('Offline — bitte erneut verbinden', { status: 503 });
+      } finally {
+        finishBackground();
       }
     })()
   );
