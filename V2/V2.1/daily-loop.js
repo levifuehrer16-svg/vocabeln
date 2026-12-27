@@ -13,6 +13,7 @@
 
 import { FRENCH_ABITUR_SEED_CARDS } from './french-abitur-data.js';
 import { defaultSchedulerService } from './fsrs-scheduler.js';
+import { renderSrLabel, renderIconButton } from './a11y-helpers.js';
 
 export const DAILY_LOOP_STORAGE_KEY = 'oxford5000_daily_loop_v1';
 
@@ -553,7 +554,13 @@ export function createDailyLoopController({
                 <button type="button" class="btn btn-secondary btn-sm" id="dl-toggle-dir-btn">
                   ${direction === 'target_to_de' ? '🔄 Ziel → DE' : '🔄 DE → Ziel'}
                 </button>
-                <button type="button" class="icon-btn" id="dl-speak-btn" title="Vorlesen">🔊</button>
+                ${renderIconButton({
+                  id: 'dl-speak-btn',
+                  className: 'icon-btn',
+                  icon: '🔊',
+                  label: `${currentItem.word} vorlesen`,
+                  title: 'Vorlesen',
+                })}
               </div>
             </div>
 
@@ -641,10 +648,14 @@ export function createDailyLoopController({
           <div class="card panel">
             <h3 style="margin-top:0;">➕ Extra-Wort direkt in den Daily Loop</h3>
             <div class="dl-quick-add-form">
+              ${renderSrLabel('dl-add-word', 'Vokabel (Zielsprache)')}
               <input type="text" id="dl-add-word" placeholder="Vokabel (z. B. néanmoins / ubiquitous)" />
+              ${renderSrLabel('dl-add-trans', 'Deutsche Bedeutung')}
               <input type="text" id="dl-add-trans" placeholder="Deutsche Bedeutung" />
+              ${renderSrLabel('dl-add-example', 'Optionaler Beispielsatz')}
               <input type="text" id="dl-add-example" placeholder="Optionaler Beispielsatz" />
               <div style="display:flex;gap:0.5rem;align-items:center;">
+                ${renderSrLabel('dl-add-lang', 'Sprache der neuen Vokabel')}
                 <select id="dl-add-lang" class="select-sm">
                   <option value="en">🇬🇧 Englisch</option>
                   <option value="fr">🇫🇷 Französisch</option>
@@ -690,9 +701,13 @@ export function createDailyLoopController({
                                     : ''
                               }
                             </div>
-                            <button type="button" class="icon-btn dl-remove-btn" data-id="${escapeHtml(
-                              item.id
-                            )}" title="Aus Loop entfernen">✕</button>
+                            ${renderIconButton({
+                              className: 'icon-btn dl-remove-btn',
+                              icon: '✕',
+                              label: `${item.word} aus Loop entfernen`,
+                              title: 'Aus Loop entfernen',
+                              attrs: { 'data-id': item.id },
+                            })}
                           </div>
                         `;
                       })

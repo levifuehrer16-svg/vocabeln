@@ -19,6 +19,7 @@ import {
   normalizeLemmaKey,
   normalizeFeedClip,
 } from './feed-schema-data.js';
+import { renderIconButton } from './a11y-helpers.js';
 import {
   computeTelemetryEvent,
   computeClipComprehension,
@@ -971,7 +972,13 @@ export function createDopamineFeedController({
             <span class="df-cefr-tag">${escapeHtml(p.cefr || 'B1')}</span>
           </div>
           <div class="btn-row">
-            <button type="button" class="df-pop-btn" id="df-pop-speak-btn" title="Wort anhören">🔊</button>
+            ${renderIconButton({
+              id: 'df-pop-speak-btn',
+              className: 'df-pop-btn',
+              icon: '🔊',
+              label: `${p.surface} anhören`,
+              title: 'Wort anhören',
+            })}
             <button type="button" class="df-pop-btn primary" id="df-pop-resume-btn">▶ Weiter</button>
           </div>
         </div>
@@ -1006,7 +1013,12 @@ export function createDopamineFeedController({
       <div class="df-hud-card">
         <div class="df-hud-header">
           <strong>🧠 Dopamin-Algorithmus &amp; Sucht-Sensor (Live)</strong>
-          <button type="button" class="df-top-pill" id="df-close-hud-btn">✕</button>
+          ${renderIconButton({
+            id: 'df-close-hud-btn',
+            className: 'df-top-pill',
+            icon: '✕',
+            label: 'Algorithmus-Ansicht schließen',
+          })}
         </div>
         <div class="df-hud-grid">
           <div>
@@ -1234,12 +1246,28 @@ export function createDopamineFeedController({
           </div>
           <div class="df-topbar-right">
             <button type="button" class="df-top-pill ${audioNeedsUnlock ? '' : 'hidden'}" id="df-audio-unlock-btn">🔊 Ton aktivieren</button>
-            <button type="button" class="df-top-pill" id="df-mute-btn" title="Ton an/aus">${store.muted ? '🔇' : '🔊'}</button>
+            ${renderIconButton({
+              id: 'df-mute-btn',
+              className: 'df-top-pill',
+              icon: store.muted ? '🔇' : '🔊',
+              label: store.muted ? 'Ton einschalten' : 'Ton stummschalten',
+              title: 'Ton an/aus',
+            })}
             <button type="button" class="df-top-pill accent" id="df-generate-ai-btn" title="Neuen Muttersprachler-Clip für deine Wackel-Vokabeln per KI generieren">✨<small>KI-Clip</small></button>
-            <button type="button" class="df-top-pill ${store.showAlgoHud ? 'active' : ''}" id="df-hud-btn" title="Algorithmus & Sucht-Sensor Live-Ansicht">🧠</button>
-            <button type="button" class="df-top-pill" id="df-fullscreen-btn" title="Vollbild umschalten">${
-              store.isFullscreen ? '✕' : '⛶'
-            }</button>
+            ${renderIconButton({
+              id: 'df-hud-btn',
+              className: `df-top-pill ${store.showAlgoHud ? 'active' : ''}`.trim(),
+              icon: '🧠',
+              label: 'Algorithmus und Sucht-Sensor anzeigen',
+              title: 'Algorithmus & Sucht-Sensor Live-Ansicht',
+            })}
+            ${renderIconButton({
+              id: 'df-fullscreen-btn',
+              className: 'df-top-pill',
+              icon: store.isFullscreen ? '✕' : '⛶',
+              label: store.isFullscreen ? 'Vollbild verlassen' : 'Vollbild aktivieren',
+              title: 'Vollbild umschalten',
+            })}
           </div>
         </header>
 
@@ -1288,7 +1316,12 @@ export function createDopamineFeedController({
       store.muted = !store.muted;
       saveStore();
       const btn = document.getElementById('df-mute-btn');
-      if (btn) btn.textContent = store.muted ? '🔇' : '🔊';
+      if (btn) {
+        const iconSpan = btn.querySelector('span[aria-hidden="true"]');
+        if (iconSpan) iconSpan.textContent = store.muted ? '🔇' : '🔊';
+        else btn.textContent = store.muted ? '🔇' : '🔊';
+        btn.setAttribute('aria-label', store.muted ? 'Ton einschalten' : 'Ton stummschalten');
+      }
       if (store.muted) stopPlaybackAudio();
       else if (activeSession && !isPaused) startPlaybackLoop(activeSession.clip, { resetTime: false });
     });
@@ -1308,7 +1341,12 @@ export function createDopamineFeedController({
       const shell = document.getElementById('df-shell');
       shell?.classList.toggle('df-fullscreen', store.isFullscreen);
       const btn = document.getElementById('df-fullscreen-btn');
-      if (btn) btn.textContent = store.isFullscreen ? '✕' : '⛶';
+      if (btn) {
+        const iconSpan = btn.querySelector('span[aria-hidden="true"]');
+        if (iconSpan) iconSpan.textContent = store.isFullscreen ? '✕' : '⛶';
+        else btn.textContent = store.isFullscreen ? '✕' : '⛶';
+        btn.setAttribute('aria-label', store.isFullscreen ? 'Vollbild verlassen' : 'Vollbild aktivieren');
+      }
     });
 
     // Observe vertical scroll-snap viewport to auto-play active card & flush telemetry

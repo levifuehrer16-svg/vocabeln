@@ -242,6 +242,7 @@
                   <span class="muted">/ Runde</span>
                 </div>
               </div>
+              <label for="daily-limit-slider" class="sr-only">Vokabeln pro Tag (Schieberegler)</label>
               <input
                 type="range"
                 id="daily-limit-slider"
@@ -367,6 +368,7 @@
             </div>
           </div>
           <div class="manager-controls" style="margin-top:0.75rem;">
+            <label for="folder-search-input" class="sr-only">Vokabeln im geöffneten Ordnerpfad filtern</label>
             <input
               type="search"
               id="folder-search-input"
@@ -421,30 +423,51 @@
           <!-- Formular: Neue Vokabel -->
           <form class="add-word-form hidden" id="add-word-form">
             <div class="add-word-grid">
-              <input required id="new-word" placeholder="Englisches Wort *" />
-              <input required id="new-translation" placeholder="Deutsche Übersetzung *" />
-              <select id="new-pos">
-                <option value="Verb">Verb</option>
-                <option value="Nomen">Nomen</option>
-                <option value="Adjektiv">Adjektiv</option>
-                <option value="Adverb">Adverb</option>
-              </select>
-              <select id="new-level">
-                <option value="A1">A1</option>
-                <option value="A2">A2</option>
-                <option value="B1" selected>B1</option>
-                <option value="B2">B2</option>
-                <option value="C1">C1</option>
-              </select>
+              <div class="input-group">
+                <label for="new-word">Englisches Wort *</label>
+                <input required id="new-word" placeholder="Englisches Wort *" />
+              </div>
+              <div class="input-group">
+                <label for="new-translation">Deutsche Übersetzung *</label>
+                <input required id="new-translation" placeholder="Deutsche Übersetzung *" />
+              </div>
+              <div class="input-group">
+                <label for="new-pos">Wortart</label>
+                <select id="new-pos">
+                  <option value="Verb">Verb</option>
+                  <option value="Nomen">Nomen</option>
+                  <option value="Adjektiv">Adjektiv</option>
+                  <option value="Adverb">Adverb</option>
+                </select>
+              </div>
+              <div class="input-group">
+                <label for="new-level">CEFR-Level</label>
+                <select id="new-level">
+                  <option value="A1">A1</option>
+                  <option value="A2">A2</option>
+                  <option value="B1" selected>B1</option>
+                  <option value="B2">B2</option>
+                  <option value="C1">C1</option>
+                </select>
+              </div>
             </div>
             <div class="add-word-grid two-col">
-              <input id="new-example" placeholder="Englischer Beispielsatz" />
-              <input id="new-mnemonic" placeholder="Kurze Eselsbrücke (optional)" />
+              <div class="input-group">
+                <label for="new-example">Englischer Beispielsatz</label>
+                <input id="new-example" placeholder="Englischer Beispielsatz" />
+              </div>
+              <div class="input-group">
+                <label for="new-mnemonic">Eselsbrücke (optional)</label>
+                <input id="new-mnemonic" placeholder="Kurze Eselsbrücke (optional)" />
+              </div>
             </div>
-            <input
-              id="new-image-prompt"
-              placeholder="Bild-Metapher (englisch, konkret & ohne Text — optional)"
-            />
+            <div class="input-group">
+              <label for="new-image-prompt">Bild-Metapher (optional)</label>
+              <input
+                id="new-image-prompt"
+                placeholder="Bild-Metapher (englisch, konkret & ohne Text — optional)"
+              />
+            </div>
             <div class="btn-row end">
               <button type="button" class="btn btn-secondary btn-sm" id="cancel-add-word-btn">
                 Abbrechen
@@ -455,6 +478,7 @@
 
           <!-- Suche & Filter -->
           <div class="manager-controls">
+            <label for="manager-search" class="sr-only">Vokabeln suchen</label>
             <input
               type="search"
               id="manager-search"
@@ -502,6 +526,7 @@
               ✕ Filter leeren
             </button>
             <div class="status-segment" id="manager-status-tabs"></div>
+            <label for="manager-level-select" class="sr-only">Nach CEFR-Level filtern</label>
             <select id="manager-level-select" class="select-sm">
               <option value="ALL">Alle Levels</option>
               <option value="A1">Level A1</option>
@@ -851,25 +876,27 @@
               <span>Deutsche Übersetzung *</span>
               <input required id="ed-translation" placeholder="abschaffen, aufheben" />
             </label>
-            <label class="input-group">
-              <span>Lernstatus &amp; Wortschatz-Typ</span>
+            <fieldset class="a11y-fieldset input-group-fieldset">
+              <legend class="input-group-legend">Lernstatus &amp; Wortschatz-Typ</legend>
               <div style="display:flex;gap:0.4rem;">
+                <label for="ed-status" class="sr-only">Lernstatus</label>
                 <select id="ed-status" style="flex:1;">
                   <option value="new">Neu</option>
                   <option value="learning">Am Lernen</option>
                   <option value="mastered">Gemeistert (Mastered)</option>
                 </select>
+                <label for="ed-scope" class="sr-only">Wortschatz-Typ</label>
                 <select id="ed-scope" style="flex:1;" title="Aktiv = aktiv anwenden/einsetzen, Passiv = verstehen">
                   <option value="passive">👁️ Passiv</option>
                   <option value="active">🎯 Aktiv-Wortschatz</option>
                 </select>
               </div>
-            </label>
+            </fieldset>
           </div>
 
           <div class="input-group mt-8">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
-              <span>📁 Ordner-Zuordnung</span>
+              <label for="ed-folder">📁 Ordner-Zuordnung</label>
               <button type="button" class="link-btn" id="ed-ai-folder-btn">🤖 KI-Ordner-Vorschlag</button>
             </div>
             <select id="ed-folder"></select>
@@ -882,7 +909,7 @@
 
           <div class="input-group mt-8">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
-              <span>💡 Eselsbrücke (Mnemonic)</span>
+              <label for="ed-mnemonic">💡 Eselsbrücke (Mnemonic)</label>
               <button type="button" class="link-btn" id="ed-ai-mnemonic-btn">✨ KI-Eselsbrücke vorschlagen</button>
             </div>
             <textarea id="ed-mnemonic" rows="2" placeholder="Eigene oder KI-gestützte Eselsbrücke..."></textarea>
@@ -890,7 +917,7 @@
 
           <div class="input-group mt-8">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
-              <span>🎨 Bild-Prompt (imagePrompt — konkrete Metapher ohne Text)</span>
+              <label for="ed-image-prompt">🎨 Bild-Prompt (imagePrompt — konkrete Metapher ohne Text)</label>
               <button type="button" class="link-btn" id="ed-ai-image-btn">🎨 KI-Bild generieren</button>
             </div>
             <textarea id="ed-image-prompt" rows="2" placeholder="Concrete vivid metaphor scene, no text, no letters..."></textarea>
@@ -949,6 +976,7 @@
             </div>
             <span class="muted" id="json-status-msg" style="font-size:0.78rem;font-weight:700;">Bereit</span>
           </div>
+          <label for="json-editor-textarea" class="sr-only">Live-JSON-Datenstruktur bearbeiten</label>
           <textarea id="json-editor-textarea" class="json-editor-textarea" spellcheck="false" rows="18"></textarea>
         </div>
         <div class="modal-footer">
@@ -972,15 +1000,15 @@
           <input type="hidden" id="fm-mode" />
           <input type="hidden" id="fm-target-id" />
           <div id="fm-name-wrap" class="input-group">
-            <span>Ordnername *</span>
+            <label for="fm-name">Ordnername *</label>
             <input id="fm-name" placeholder="z. B. Abstrakte Verben" />
           </div>
           <div id="fm-icon-wrap" class="input-group mt-8">
-            <span>Symbol (Emoji)</span>
+            <label for="fm-icon">Symbol (Emoji)</label>
             <input id="fm-icon" value="📁" maxlength="4" />
           </div>
           <div id="fm-parent-wrap" class="input-group mt-8 hidden">
-            <span>Ziel-Elternordner</span>
+            <label for="fm-parent-select">Ziel-Elternordner</label>
             <select id="fm-parent-select"></select>
           </div>
           <div class="modal-footer" style="padding:0.9rem 0 0;margin-top:0.8rem;">

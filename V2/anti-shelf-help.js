@@ -1,4 +1,5 @@
 import { routeStructuredJson } from './ai-router.js';
+import { renderSrLabel } from './a11y-helpers.js';
 import {
   FRENCH_ABITUR_FOCUS_TITLE,
   ABITUR_TOPICS,
@@ -2000,6 +2001,7 @@ Rules:
           <p class="ash-gatekeeper-prompt">
             „Welches konkrete Problem im echten Leben hilft dir dieses Vokabel-Thema genau jetzt zu lösen?“
           </p>
+          ${renderSrLabel('ash-problem-input', 'Konkretes Problem im echten Leben beschreiben')}
           <textarea id="ash-problem-input" rows="3" placeholder="Beispiel: Kundengespräche & Preisverhandlungen auf Englisch führen, ohne bei Rückfragen zu stocken…"></textarea>
           ${store.gatekeeperError ? `<p class="ash-error-text" id="ash-gatekeeper-error">${escapeHtml(store.gatekeeperError)}</p>` : ''}
           <div class="ash-preset-chips">
@@ -2074,11 +2076,16 @@ Rules:
             : 'Nenne eine Person, einen Podcast, ein Buch oder füge Text ein — extrahiert gezielt Hochhebel-Vokabular & Mental Models für deinen Fokus.'
         }</p>
         <div class="ash-extractor-grid">
+          ${renderSrLabel(
+            'ash-extractor-source',
+            isFrenchActive() ? 'Quelle oder Werk für C1-Extraktion' : 'Quelle, Buch oder Expertin/Experte'
+          )}
           <input type="text" id="ash-extractor-source" placeholder="${
             isFrenchActive()
               ? 'Quelle (z. B. Le Monde – Laïcité, ARTE – Transition écologique, Monsieur Ibrahim…)'
               : 'Quelle / Expert:in (z. B. Chris Voss Negotiation, Financial Times…)'
           }" />
+          ${renderSrLabel('ash-extractor-notes', 'Optionale Schlüsselzitate oder Textauszug')}
           <textarea id="ash-extractor-notes" rows="2" placeholder="Optional: Schlüsselzitate oder Textauszug einfügen…"></textarea>
         </div>
         <div class="btn-row" style="margin-top:0.6rem;">
@@ -2518,6 +2525,7 @@ Rules:
         <div class="ash-action-step-box">
           <h4>📅 Feature 2.4: Konkreter Action Step (innerhalb 48h in deinen Kalender)</h4>
           <div class="ash-inline-form">
+            ${renderSrLabel('ash-action-step', 'Konkreter Action Step innerhalb von 48 Stunden')}
             <input type="text" id="ash-action-step" value="${escapeHtml(
               session.actionStep || ''
             )}" placeholder="${
@@ -2525,6 +2533,7 @@ Rules:
                 ? 'z. B. Heute 2-Minuten-Sprachmemo über Les Banlieues mit « quoique + Subjonctif » aufnehmen'
                 : 'z. B. Heute 3 neue Verhandlungs-Phrasen in echter E-Mail an Kunden verwenden'
             }" />
+            ${renderSrLabel('ash-action-datetime', 'Datum und Uhrzeit für den Action Step')}
             <input type="datetime-local" id="ash-action-datetime" value="${escapeHtml(
               session.actionScheduledAt || toLocalDateTimeInputValue(Date.now() + 18 * 3600 * 1000)
             )}" />
@@ -2565,6 +2574,7 @@ Rules:
                 </div>
                 <p><strong>Aktive Abruf-Frage:</strong> ${escapeHtml(b.recall_question)}</p>
                 <div class="ash-inline-form" style="margin-top:0.45rem;">
+                  ${renderSrLabel('ash-briefing-answer', 'Antwort auf die aktive Abruf-Frage')}
                   <input type="text" id="ash-briefing-answer" value="${escapeHtml(
                     session.briefingAnswer || ''
                   )}" placeholder="${
@@ -2683,6 +2693,12 @@ Rules:
                     activeVocab.word
                   )}</strong>“ heute wirklich (Mail, Chat, Call, Gespräch) eingesetzt hast:</p>`
           }
+          ${renderSrLabel(
+            'ash-proof-input',
+            isFr
+              ? `Französischer Abitur-Satz mit ${exprLabel}`
+              : `Englischer Echtwelt- oder Simulationssatz mit ${activeVocab.word}`
+          )}
           <textarea id="ash-proof-input" rows="3" placeholder="${
             isFr
               ? `Dein französischer Abitur-Satz mit « ${escapeHtml(exprLabel)} » (${escapeHtml(
@@ -2776,6 +2792,7 @@ Rules:
                 </div>`
               : ''
           }
+          ${renderSrLabel('ash-mirror-input', `Eigene Erklärung für ${exprLabel}`)}
           <textarea id="ash-mirror-input" rows="3" placeholder="${
             isFr
               ? 'Erkläre Bedeutung, nenne französische Synonyme + Registerunterschied, erkläre den Grammatik-Reflex und gib einen Beispielsatz…'
@@ -3028,6 +3045,7 @@ Rules:
                   )}…“ (${activeVocab.word.length} Buchstaben) — Streak wurde auf 0 zurückgesetzt.</p>`
                 : ''
             }
+            ${renderSrLabel('ash-mastery-input', 'Englisches Zielwort oder vollständigen Antwortsatz eingeben')}
             <input type="text" id="ash-mastery-input" value="${escapeHtml(
               p4.input || ''
             )}" placeholder="Englisches Zielwort oder vollständigen Antwortsatz fehlerfrei eintippen…" />

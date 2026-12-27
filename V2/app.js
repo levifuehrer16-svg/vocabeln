@@ -14,6 +14,7 @@ import { createDailyLoopController } from './daily-loop.js';
 import { createVocabPodcastController } from './vocab-podcast.js';
 import { createBackupSyncController } from './backup-sync.js';
 import { initFirebaseApp } from './firebase-config.js';
+import { renderSrLabel, renderIconButton } from './a11y-helpers.js';
 import {
   getRootFolderId,
   findDeepestFolderId,
@@ -1248,7 +1249,7 @@ function renderDailyStage() {
            <span><strong>Endpunkt:</strong> ${escapeHtml(cachedImg?.endpoint || 'On-Demand / Pollinations.ai')}</span>
            <span><strong>Stufe:</strong> ${cachedImg?.stage ?? '—'}</span>
          </div>
-         <label style="font-size:0.74rem;font-weight:700;">Transparenter imagePrompt (direkt umschreibbar):</label>
+         <label for="inspector-prompt-input" style="font-size:0.74rem;font-weight:700;">Transparenter imagePrompt (direkt umschreibbar):</label>
          <textarea id="inspector-prompt-input" rows="2">${escapeHtml(
            vocab.imagePrompt || cachedImg?.prompt || promptPreview
          )}</textarea>
@@ -1402,6 +1403,7 @@ function renderDailyStage() {
                        vocab.translation
                      )}</strong></p>
                      <div class="cloze-input-row">
+                       ${renderSrLabel('cloze-answer-input', 'Passendes englisches Wort eingeben')}
                        <input type="text" id="cloze-answer-input" value="${escapeHtml(
                          ui.clozeInput
                        )}" placeholder="Englisches Wort eintippen..." autocomplete="off" />
@@ -1500,7 +1502,13 @@ function renderDailyStage() {
                 </button>
                 <span class="badge-level ${escapeHtml(vocab.level)}">${escapeHtml(vocab.level)}</span>
                 <span class="badge-pos">${escapeHtml(vocab.pos)}</span>
-                <button type="button" class="icon-btn" id="flip-back-btn" title="Umdrehen">↩</button>
+                ${renderIconButton({
+                  id: 'flip-back-btn',
+                  className: 'icon-btn',
+                  icon: '↩',
+                  label: 'Karte umdrehen',
+                  title: 'Umdrehen',
+                })}
               </div>
             </div>
 
@@ -1520,7 +1528,12 @@ function renderDailyStage() {
                 <p class="box-label">Beispielsatz</p>
                 <p class="example-text">„${highlightTargetWord(vocab.example, vocab.word)}“</p>
               </div>
-              <button type="button" class="icon-btn" id="example-speak-btn" title="Beispielsatz vorlesen">🔊</button>
+              ${renderIconButton({
+                id: 'example-speak-btn',
+                className: 'icon-btn',
+                icon: '🔊',
+                label: 'Beispielsatz vorlesen',
+              })}
             </div>
 
             <div class="mnemonic-box">
@@ -1535,6 +1548,7 @@ function renderDailyStage() {
               ${
                 isEditingMnem
                   ? `<div class="mnemonic-editor">
+                       ${renderSrLabel('personal-mnemonic-input', `Eigene Eselsbrücke für ${vocab.word}`)}
                        <textarea id="personal-mnemonic-input" rows="2" placeholder="Deine eigene Merkhilfe für ${escapeHtml(
                          vocab.word
                        )}...">${escapeHtml(personalMnem || vocab.mnemonic || '')}</textarea>

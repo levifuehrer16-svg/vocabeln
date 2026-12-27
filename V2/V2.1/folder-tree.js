@@ -10,6 +10,8 @@
  *   gesamten Unterbäume automatisch wieder ein.
  */
 
+import { renderIconButton } from './a11y-helpers.js';
+
 export function getRootFolderId(folders) {
   if (!Array.isArray(folders) || folders.length === 0) return null;
   const root = folders.find((f) => !f.parentId) || folders[0];
@@ -283,9 +285,13 @@ export function renderRecursiveFolderTree({
                          <span class="status-pill ${st}">${stLabel}</span>
                        </div>
                        <div class="btn-row">
-                         <button type="button" class="btn btn-secondary btn-sm ft-speak-btn" data-word="${escapeHtml(
-                           w.word
-                         )}" title="Englisch vorlesen">🔊</button>
+                         ${renderIconButton({
+                           className: 'btn btn-secondary btn-sm ft-speak-btn',
+                           icon: '🔊',
+                           label: `${w.word} auf Englisch vorlesen`,
+                           title: 'Englisch vorlesen',
+                           attrs: { 'data-word': w.word },
+                         })}
                          <button type="button" class="btn btn-secondary btn-sm ft-edit-word-btn" data-id="${escapeHtml(
                            w.id
                          )}" title="Alle Felder manuell / mit KI bearbeiten">✏️ Bearbeiten</button>
@@ -338,20 +344,36 @@ export function renderRecursiveFolderTree({
             <button type="button" class="btn btn-secondary btn-sm ft-act-addword" data-folder="${escapeHtml(
               folder.id
             )}" title="Neue Vokabel direkt in diesem Ordner anlegen">+ Wort</button>
-            <button type="button" class="icon-btn ft-mini-btn ft-act-export" data-folder="${escapeHtml(
-              folder.id
-            )}" title="Diesen Ordner inkl. Unterordner als transparentes JSON exportieren">⬇</button>
+            ${renderIconButton({
+              className: 'icon-btn ft-mini-btn ft-act-export',
+              icon: '⬇',
+              label: `Ordner ${folder.name} als JSON exportieren`,
+              title: 'Diesen Ordner inkl. Unterordner als transparentes JSON exportieren',
+              attrs: { 'data-folder': folder.id },
+            })}
             ${
               folder.id !== rootId
-                ? `<button type="button" class="icon-btn ft-mini-btn ft-act-rename" data-folder="${escapeHtml(
-                    folder.id
-                  )}" title="Ordner umbenennen">✏️</button>
-                   <button type="button" class="icon-btn ft-mini-btn ft-act-move" data-folder="${escapeHtml(
-                     folder.id
-                   )}" title="Ordner verschieben">⇄</button>
-                   <button type="button" class="icon-btn ft-mini-btn ft-act-delete" data-folder="${escapeHtml(
-                     folder.id
-                   )}" title="Ordner löschen (Inhalte wandern eine Ebene hoch)">🗑️</button>`
+                ? `${renderIconButton({
+                    className: 'icon-btn ft-mini-btn ft-act-rename',
+                    icon: '✏️',
+                    label: `Ordner ${folder.name} umbenennen`,
+                    title: 'Ordner umbenennen',
+                    attrs: { 'data-folder': folder.id },
+                  })}
+                   ${renderIconButton({
+                     className: 'icon-btn ft-mini-btn ft-act-move',
+                     icon: '⇄',
+                     label: `Ordner ${folder.name} verschieben`,
+                     title: 'Ordner verschieben',
+                     attrs: { 'data-folder': folder.id },
+                   })}
+                   ${renderIconButton({
+                     className: 'icon-btn ft-mini-btn ft-act-delete',
+                     icon: '🗑️',
+                     label: `Ordner ${folder.name} löschen`,
+                     title: 'Ordner löschen (Inhalte wandern eine Ebene hoch)',
+                     attrs: { 'data-folder': folder.id },
+                   })}`
                 : ''
             }
           </div>
