@@ -13,6 +13,7 @@
 
 import { FRENCH_ABITUR_SEED_CARDS } from './french-abitur-data.js';
 import { stopAllAudio } from './ai-router.js';
+import { renderSrLabel } from './a11y-helpers.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -575,26 +576,29 @@ export function createVocabPodcastController({
               </select>
             </label>
 
-            <label class="input-group">
-              <span>Tempo (${speed.toFixed(2)}×) &amp; Denk-Pause (${pauseSec}s)</span>
+            <fieldset class="a11y-fieldset input-group-fieldset">
+              <legend class="input-group-legend">Tempo (${speed.toFixed(2)}×) &amp; Denk-Pause (${pauseSec}s)</legend>
               <div style="display:flex;gap:0.4rem;">
+                ${renderSrLabel('pod-speed-select', 'Wiedergabegeschwindigkeit')}
                 <select id="pod-speed-select" class="select-sm">
                   ${[0.85, 0.95, 1.0, 1.15, 1.3]
                     .map((v) => `<option value="${v}" ${speed === v ? 'selected' : ''}>${v}×</option>`)
                     .join('')}
                 </select>
+                ${renderSrLabel('pod-pause-select', 'Denk-Pause zwischen Vokabeln')}
                 <select id="pod-pause-select" class="select-sm">
                   ${[0, 1.5, 2.0, 3.0]
                     .map((v) => `<option value="${v}" ${pauseSec === v ? 'selected' : ''}>Pause ${v}s</option>`)
                     .join('')}
                 </select>
+                ${renderSrLabel('pod-limit-select', 'Maximale Anzahl Vokabeln im Podcast')}
                 <select id="pod-limit-select" class="select-sm">
                   ${[10, 20, 35, 50]
                     .map((v) => `<option value="${v}" ${maxWords === v ? 'selected' : ''}>Bis ${v} VOCs</option>`)
                     .join('')}
                 </select>
               </div>
-            </label>
+            </fieldset>
           </div>
         </div>
 

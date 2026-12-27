@@ -1360,7 +1360,8 @@ kbd {
 .search-input,
 .select-sm,
 .input-group input,
-.input-group select {
+.input-group select,
+.input-group-fieldset select {
   width: 100%;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -1602,7 +1603,9 @@ kbd {
   gap: 0.3rem;
 }
 
-.input-group span {
+.input-group span,
+.input-group label,
+.input-group-legend {
   font-size: 0.76rem;
   font-weight: 700;
   color: var(--text);
@@ -4767,3 +4770,43 @@ kbd {
   font-size: 0.88rem;
   line-height: 1.4;
 }
+
+/* ==================== ACCESSIBILITY UTILITIES ==================== */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.a11y-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.a11y-fieldset > .a11y-legend {
+  display: block;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+}
+
+.input-group-fieldset {
+  display: block;
+}
+
+.input-group-fieldset > .input-group-legend {
+  display: block;
+  width: 100%;
+  padding: 0;
+  margin: 0 0 0.3rem 0;
+}
+

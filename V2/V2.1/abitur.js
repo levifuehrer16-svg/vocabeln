@@ -1,4 +1,5 @@
 import { routeTTS, stopAllAudio } from './ai-router.js';
+import { renderIconButton, renderRadioFieldset } from './a11y-helpers.js';
 
 const ABITUR_STORAGE_KEY = 'oxford5000_abitur_progress_v1';
 
@@ -89,9 +90,19 @@ function renderGlossaryPopupHtml(gloss) {
           ${gloss.phonetic ? `<span class="muted" style="margin-left:0.25rem;">${escapeHtml(gloss.phonetic)}</span>` : ''}
         </div>
         <div class="btn-row">
-          <button type="button" class="btn btn-secondary btn-sm" id="abi-gloss-speak">🔊</button>
+          ${renderIconButton({
+            id: 'abi-gloss-speak',
+            className: 'btn btn-secondary btn-sm',
+            icon: '🔊',
+            label: `${gloss.word} vorlesen`,
+          })}
           <button type="button" class="btn btn-primary btn-sm" id="abi-gloss-queue">📌 Ins Tages-Deck</button>
-          <button type="button" class="link-btn" id="abi-gloss-close">✕</button>
+          ${renderIconButton({
+            id: 'abi-gloss-close',
+            className: 'link-btn',
+            icon: '✕',
+            label: 'Glossar schließen',
+          })}
         </div>
       </div>
       <p style="margin:0.3rem 0 0;font-weight:700;color:var(--primary);">${escapeHtml(gloss.translation)}</p>
@@ -573,43 +584,49 @@ export function createAbiturController({
       .map((q) => {
         const val = st.answers[q.id];
         const res = grading?.details?.[q.id];
+        const inputId = `abi-q-${q.id}`;
+        const ptsBadge = `<span class="abi-pts-pill">${
+          q.operator ? `${escapeHtml(q.operator)} · ` : ''
+        }${q.points} BE</span>`;
+        const bodyHtml =
+          q.type === 'mc'
+            ? renderRadioFieldset(
+                `<div class="abi-q-head"><strong>${escapeHtml(q.prompt)}</strong>${ptsBadge}</div>`,
+                `<div class="abi-mc-options">
+                   ${q.options
+                     .map(
+                       (opt, idx) => `
+                         <label class="abi-mc-opt ${
+                           grading && idx === q.correctIndex
+                             ? 'correct-opt'
+                             : grading && Number(val) === idx && idx !== q.correctIndex
+                               ? 'wrong-opt'
+                               : ''
+                         }">
+                           <input type="radio" name="q-${escapeHtml(q.id)}" value="${idx}" data-qid="${escapeHtml(
+                         q.id
+                       )}" ${String(val) === String(idx) ? 'checked' : ''} />
+                           <span>${escapeHtml(opt)}</span>
+                         </label>
+                       `
+                     )
+                     .join('')}
+                 </div>`
+              )
+            : `<div class="abi-q-head">
+                 <label for="${escapeHtml(inputId)}"><strong>${escapeHtml(q.prompt)}</strong></label>
+                 ${ptsBadge}
+               </div>
+               <textarea
+                 id="${escapeHtml(inputId)}"
+                 class="abi-short-input"
+                 rows="3"
+                 data-qid="${escapeHtml(q.id)}"
+                 placeholder="Deine Antwort auf Englisch (Stichpunkte oder ganze Sätze)..."
+               >${escapeHtml(val || '')}</textarea>`;
         return `
           <div class="abi-question ${res ? (res.ok ? 'is-ok' : 'is-wrong') : ''}">
-            <div class="abi-q-head">
-              <strong>${escapeHtml(q.prompt)}</strong>
-              <span class="abi-pts-pill">${
-                q.operator ? `${escapeHtml(q.operator)} · ` : ''
-              }${q.points} BE</span>
-            </div>
-            ${
-              q.type === 'mc'
-                ? `<div class="abi-mc-options">
-                     ${q.options
-                       .map(
-                         (opt, idx) => `
-                           <label class="abi-mc-opt ${
-                             grading && idx === q.correctIndex
-                               ? 'correct-opt'
-                               : grading && Number(val) === idx && idx !== q.correctIndex
-                                 ? 'wrong-opt'
-                                 : ''
-                           }">
-                             <input type="radio" name="q-${escapeHtml(q.id)}" value="${idx}" data-qid="${escapeHtml(
-                           q.id
-                         )}" ${String(val) === String(idx) ? 'checked' : ''} />
-                             <span>${escapeHtml(opt)}</span>
-                           </label>
-                         `
-                       )
-                       .join('')}
-                   </div>`
-                : `<textarea
-                     class="abi-short-input"
-                     rows="3"
-                     data-qid="${escapeHtml(q.id)}"
-                     placeholder="Deine Antwort auf Englisch (Stichpunkte oder ganze Sätze)..."
-                   >${escapeHtml(val || '')}</textarea>`
-            }
+            ${bodyHtml}
             ${
               res
                 ? `<div class="abi-feedback">
@@ -937,7 +954,7 @@ export function createAbiturController({
 
           <div class="abi-tasks-col">
             <div class="abi-editor-head">
-              <strong>Dein englischer Mediation-Text</strong>
+              <label for="abi-mediation-input"><strong>Dein englischer Mediation-Text</strong></label>
               <span class="abi-wc-pill" id="abi-wc-pill">Wörter: ${wc} (Ziel: ${escapeHtml(task.wordTarget)})</span>
             </div>
             <textarea

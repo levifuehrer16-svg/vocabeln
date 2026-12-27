@@ -4,6 +4,7 @@ const APP_SHELL = [
   './index.html',
   './style.css',
   './app.js',
+  './a11y-helpers.js',
   './folder-tree.js',
   './ai-router.js',
   './anti-shelf-help.js',
