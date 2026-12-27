@@ -844,21 +844,32 @@ export function createDopamineFeedController({
             const isUnknown = isWordHighlightedAsUnknown(tok, clip.language);
             const savedKey = `${clip.language}:${normalizeLemmaKey(tok.lemma || tok.surface)}`;
             const isSaved = store.userVocabStatus[savedKey]?.status === 'interesting_unknown';
-            return `<span class="df-word ${isUnknown ? 'df-word-unknown' : ''} ${
+            return `<button type="button" class="df-word ${isUnknown ? 'df-word-unknown' : ''} ${
               isSaved ? 'df-word-saved' : ''
             }" data-seg="${segIdx}" data-tok="${tokIdx}" data-lemma="${escapeHtml(
               tok.lemma
-            )}" data-surface="${escapeHtml(tok.surface)}">${escapeHtml(tok.surface)}</span>`;
+            )}" data-surface="${escapeHtml(tok.surface)}">${escapeHtml(tok.surface)}</button>`;
           })
           .join('');
 
         const revKey = `${clip.id}:${segIdx}`;
         const isRevealed = revealedSentences.has(revKey);
+        const transId = `df-sub-trans-${idx}-${segIdx}`;
 
         return `
           <div class="df-subtitle-line ${segIdx === 0 ? 'active' : ''}" data-seg-idx="${segIdx}">
-            <div class="df-subtitle-target">${tokensHtml}</div>
-            <div class="df-subtitle-translation ${isRevealed ? '' : 'hidden'}">${escapeHtml(
+            <div class="df-subtitle-row">
+              <div class="df-subtitle-target">${tokensHtml}</div>
+              <button
+                type="button"
+                class="df-subtitle-translate-btn"
+                aria-expanded="${isRevealed ? 'true' : 'false'}"
+                aria-controls="${transId}"
+                aria-label="${isRevealed ? 'Satzübersetzung ausblenden' : 'Ganzen Satz übersetzen'}"
+                title="${isRevealed ? 'Satzübersetzung ausblenden' : 'Ganzen Satz übersetzen'}"
+              >💬</button>
+            </div>
+            <div class="df-subtitle-translation ${isRevealed ? '' : 'hidden'}" id="${transId}">${escapeHtml(
           seg.translationDe
         )}</div>
           </div>
@@ -1068,24 +1079,45 @@ export function createDopamineFeedController({
       let longPressTriggered = false;
       const segIdx = Number(lineEl.dataset.segIdx);
 
-      const startPress = () => {
+      const translateBtn = lineEl.querySelector('.df-subtitle-translate-btn');
+
+      const toggleSentenceTranslation = ({ fromLongPress = false } = {}) => {
+        const revKey = `${clip.id}:${segIdx}`;
+        const transEl = lineEl.querySelector('.df-subtitle-translation');
+        const willReveal = !revealedSentences.has(revKey);
+        if (willReveal) {
+          revealedSentences.add(revKey);
+          transEl?.classList.remove('hidden');
+          if (activeSession && activeSession.clip.id === clip.id) {
+            activeSession.longPressTranslations += 1;
+          }
+          showToast?.(
+            fromLongPress ? '💬 Ganzer Satz übersetzt (Long-Press)' : '💬 Ganzer Satz übersetzt'
+          );
+        } else {
+          revealedSentences.delete(revKey);
+          transEl?.classList.add('hidden');
+        }
+        if (translateBtn) {
+          translateBtn.setAttribute('aria-expanded', willReveal ? 'true' : 'false');
+          const label = willReveal ? 'Satzübersetzung ausblenden' : 'Ganzen Satz übersetzen';
+          translateBtn.setAttribute('aria-label', label);
+          translateBtn.setAttribute('title', label);
+        }
+      };
+
+      translateBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleSentenceTranslation({ fromLongPress: false });
+      });
+
+      const startPress = (e) => {
+        if (e.target?.closest?.('.df-subtitle-translate-btn')) return;
         longPressTriggered = false;
         clearTimeout(pressTimer);
         pressTimer = setTimeout(() => {
           longPressTriggered = true;
-          const revKey = `${clip.id}:${segIdx}`;
-          const transEl = lineEl.querySelector('.df-subtitle-translation');
-          if (revealedSentences.has(revKey)) {
-            revealedSentences.delete(revKey);
-            transEl?.classList.add('hidden');
-          } else {
-            revealedSentences.add(revKey);
-            transEl?.classList.remove('hidden');
-            if (activeSession && activeSession.clip.id === clip.id) {
-              activeSession.longPressTranslations += 1;
-            }
-            showToast?.('💬 Ganzer Satz übersetzt (Long-Press)');
-          }
+          toggleSentenceTranslation({ fromLongPress: true });
         }, 420);
       };
 
@@ -1347,6 +1379,7 @@ export function createDopamineFeedController({
       e.preventDefault();
       scrollToCard(Math.max(0, activeIndex - 1));
     } else if (e.key === ' ') {
+      if (e.target?.closest?.('button, a')) return;
       e.preventDefault();
       if (isPaused) resumePlayback();
       else pausePlayback();
