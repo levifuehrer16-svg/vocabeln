@@ -25,6 +25,7 @@ import {
   analyzeTelemetryProfile,
   getNextFeedBatch,
 } from './feed-recommender.js';
+import { openDialog, closeDialog } from './dialog-manager.js';
 
 const CEFR_RANK = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 };
 
@@ -72,6 +73,8 @@ export function createDopamineFeedController({
   let audioNeedsUnlock = false;
   let isGeneratingClip = false;
   let activePopover = null; // { clipId, surface, lemma, translationDe, contextNote, cefr, isSlang }
+  let activePopoverTriggerEl = null;
+  let activePopoverDialogEl = null;
   let revealedSentences = new Set(); // Set<`${clipId}:${segIdx}`>
 
   // Active card telemetry tracker ("Sucht-Sensor")
@@ -475,7 +478,7 @@ export function createDopamineFeedController({
 
     activeIndex = index;
     activePopover = null;
-    renderPopoverOverlay();
+    renderPopoverOverlay({ restoreFocus: false });
 
     const clip = feedQueue[index];
     activeSession = {
@@ -846,7 +849,7 @@ export function createDopamineFeedController({
             const isSaved = store.userVocabStatus[savedKey]?.status === 'interesting_unknown';
             return `<span class="df-word ${isUnknown ? 'df-word-unknown' : ''} ${
               isSaved ? 'df-word-saved' : ''
-            }" data-seg="${segIdx}" data-tok="${tokIdx}" data-lemma="${escapeHtml(
+            }" role="button" tabindex="0" data-seg="${segIdx}" data-tok="${tokIdx}" data-lemma="${escapeHtml(
               tok.lemma
             )}" data-surface="${escapeHtml(tok.surface)}">${escapeHtml(tok.surface)}</span>`;
           })
@@ -952,13 +955,23 @@ export function createDopamineFeedController({
     `;
   }
 
-  function renderPopoverOverlay() {
+  function renderPopoverOverlay({ restoreFocus = true } = {}) {
     const slot = hostEl?.querySelector('#df-popover-slot');
     if (!slot) return;
     if (!activePopover) {
+      if (activePopoverDialogEl) {
+        const prevDialog = activePopoverDialogEl;
+        activePopoverDialogEl = null;
+        closeDialog(prevDialog, { restoreFocus, manageHiddenClass: false });
+      }
+      activePopoverTriggerEl = null;
       slot.innerHTML = '';
       slot.classList.add('hidden');
       return;
+    }
+    if (activePopoverDialogEl) {
+      closeDialog(activePopoverDialogEl, { restoreFocus: false, manageHiddenClass: false });
+      activePopoverDialogEl = null;
     }
     const p = activePopover;
     slot.classList.remove('hidden');
@@ -988,6 +1001,16 @@ export function createDopamineFeedController({
       e.stopPropagation();
       resumePlayback();
     });
+    activePopoverDialogEl = slot.querySelector('.df-word-popover');
+    if (activePopoverDialogEl) {
+      openDialog(activePopoverDialogEl, {
+        initialFocus: '#df-pop-resume-btn',
+        triggerEl: activePopoverTriggerEl,
+        inertBackground: false,
+        manageHiddenClass: false,
+        onEscape: () => resumePlayback(),
+      });
+    }
   }
 
   function renderAlgoHud() {
@@ -1100,12 +1123,20 @@ export function createDopamineFeedController({
 
       // Single word tap -> Pause + Instant Translation & Context + Save as interesting_unknown!
       lineEl.querySelectorAll('.df-word').forEach((wordEl) => {
+        wordEl.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            wordEl.click();
+          }
+        });
         wordEl.addEventListener('click', (e) => {
           e.stopPropagation();
           if (longPressTriggered) {
             longPressTriggered = false;
             return;
           }
+          activePopoverTriggerEl = wordEl;
           const sIdx = Number(wordEl.dataset.seg);
           const tIdx = Number(wordEl.dataset.tok);
           const seg = clip.segments?.[sIdx];
@@ -1338,6 +1369,14 @@ export function createDopamineFeedController({
 
   function handleKeyDown(e) {
     if (!hostEl || hostEl.closest('.hidden')) return;
+    if (e.isComposing || e.keyCode === 229) return;
+    if (activePopover) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        resumePlayback();
+      }
+      return;
+    }
     const tag = e.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (e.key === 'ArrowDown') {
@@ -1374,6 +1413,10 @@ export function createDopamineFeedController({
   function stop() {
     flushActiveTelemetry('leave_tab');
     stopPlaybackAudio();
+    if (activePopover || activePopoverDialogEl) {
+      activePopover = null;
+      renderPopoverOverlay({ restoreFocus: false });
+    }
     if (observer) {
       observer.disconnect();
       observer = null;

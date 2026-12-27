@@ -15,6 +15,7 @@ import { createVocabPodcastController } from './vocab-podcast.js';
 import { createBackupSyncController } from './backup-sync.js';
 import { initFirebaseApp } from './firebase-config.js';
 import { defaultSchedulerService } from './fsrs-scheduler.js';
+import { openDialog, closeDialog } from './dialog-manager.js';
 import {
   getRootFolderId,
   findDeepestFolderId,
@@ -2659,7 +2660,7 @@ function openSettingsModal() {
     storageEl.textContent = `${cachedImgCount} Merkbild(er) im lokalen Cache · ${customMnemCount} eigene Eselsbrücke(n) · ${getAllVocab().length} Vokabeln aktiv`;
   }
   document.getElementById('fallback-test-output').classList.add('hidden');
-  document.getElementById('settings-modal').classList.remove('hidden');
+  openDialog(document.getElementById('settings-modal'));
 }
 
 function saveSettingsFromModal() {
@@ -2904,7 +2905,7 @@ function openStatsModal() {
   `;
 
   body.querySelector('[data-launch-due-today]')?.addEventListener('click', () => {
-    modal.classList.add('hidden');
+    closeDialog(modal, { restoreFocus: false });
     ui.activeTab = 'daily';
     document.getElementById('practice-due-btn')?.click();
   });
@@ -2920,7 +2921,7 @@ function openStatsModal() {
       document.getElementById('manager-search').value = '';
       document.getElementById('manager-level-select').value = ui.managerLevel;
       document.getElementById('manager-pos-select').value = 'ALL';
-      modal.classList.add('hidden');
+      closeDialog(modal, { restoreFocus: false });
       renderAll();
     });
   });
@@ -2936,12 +2937,12 @@ function openStatsModal() {
       document.getElementById('manager-search').value = '';
       document.getElementById('manager-level-select').value = 'ALL';
       document.getElementById('manager-pos-select').value = ui.managerPos;
-      modal.classList.add('hidden');
+      closeDialog(modal, { restoreFocus: false });
       renderAll();
     });
   });
 
-  modal.classList.remove('hidden');
+  openDialog(modal);
 }
 
 // ============================================================================
@@ -3146,8 +3147,7 @@ function openFolderActionModal(mode, targetId) {
       .join('');
   }
 
-  modal.classList.remove('hidden');
-  if (mode !== 'move') nameInp.focus();
+  openDialog(modal, { initialFocus: mode === 'move' ? parentSel : nameInp });
 }
 
 function openVocabEditor(wordId = null, presetFolderId = null) {
@@ -3216,8 +3216,7 @@ function openVocabEditor(wordId = null, presetFolderId = null) {
   }
 
   document.getElementById('ed-delete-word-btn').classList.toggle('hidden', !existing);
-  modal.classList.remove('hidden');
-  document.getElementById('ed-word').focus();
+  openDialog(modal, { initialFocus: document.getElementById('ed-word') });
 }
 
 function openJsonEditor() {
@@ -3260,7 +3259,7 @@ function openJsonEditor() {
   if (statusEl) {
     statusEl.textContent = `✓ Gültiges JSON · ${mergedFolders.length} Ordner (${baseFolders.length} Softcode) · ${Object.keys(state.progress || {}).length} Lernstände`;
   }
-  modal.classList.remove('hidden');
+  openDialog(modal);
 }
 
 // ============================================================================
@@ -4136,7 +4135,7 @@ function wireStaticEvents() {
   const jsonEditorModal = document.getElementById('json-editor-modal');
   const folderActionModal = document.getElementById('folder-action-modal');
 
-  const closeVocabEditor = () => vocabEditorModal?.classList.add('hidden');
+  const closeVocabEditor = () => closeDialog(vocabEditorModal);
   document.getElementById('close-vocab-editor-btn')?.addEventListener('click', closeVocabEditor);
   document.getElementById('cancel-vocab-editor-btn')?.addEventListener('click', closeVocabEditor);
   vocabEditorModal?.addEventListener('click', (e) => {
@@ -4320,7 +4319,7 @@ function wireStaticEvents() {
   });
 
   // Live JSON Editor Modal Events
-  const closeJsonEditor = () => jsonEditorModal?.classList.add('hidden');
+  const closeJsonEditor = () => closeDialog(jsonEditorModal);
   document.getElementById('close-json-editor-btn')?.addEventListener('click', closeJsonEditor);
   document.getElementById('close-json-editor-footer-btn')?.addEventListener('click', closeJsonEditor);
   jsonEditorModal?.addEventListener('click', (e) => {
@@ -4397,7 +4396,7 @@ function wireStaticEvents() {
   });
 
   // Folder Action Modal (Erstellen / Umbenennen / Verschieben)
-  const closeFolderModal = () => folderActionModal?.classList.add('hidden');
+  const closeFolderModal = () => closeDialog(folderActionModal);
   document.getElementById('close-folder-modal-btn')?.addEventListener('click', closeFolderModal);
   document.getElementById('cancel-folder-modal-btn')?.addEventListener('click', closeFolderModal);
   folderActionModal?.addEventListener('click', (e) => {
@@ -4461,28 +4460,24 @@ function wireStaticEvents() {
   const modal = document.getElementById('settings-modal');
   const shortcutsModal = document.getElementById('shortcuts-modal');
   const statsModal = document.getElementById('stats-modal');
+  const openShortcutsModal = () => openDialog(shortcutsModal);
+  const closeShortcutsModal = () => closeDialog(shortcutsModal);
+  const closeStatsModal = () => closeDialog(statsModal);
+  const closeSettingsModal = () => closeDialog(modal);
   document.getElementById('mastery-chip')?.addEventListener('click', openStatsModal);
-  document.getElementById('close-stats-btn')?.addEventListener('click', () => {
-    statsModal?.classList.add('hidden');
-  });
+  document.getElementById('close-stats-btn')?.addEventListener('click', closeStatsModal);
   statsModal?.addEventListener('click', (e) => {
-    if (e.target === statsModal) statsModal.classList.add('hidden');
+    if (e.target === statsModal) closeStatsModal();
   });
-  document.getElementById('open-shortcuts-btn')?.addEventListener('click', () => {
-    shortcutsModal?.classList.remove('hidden');
-  });
-  document.getElementById('close-shortcuts-btn')?.addEventListener('click', () => {
-    shortcutsModal?.classList.add('hidden');
-  });
+  document.getElementById('open-shortcuts-btn')?.addEventListener('click', openShortcutsModal);
+  document.getElementById('close-shortcuts-btn')?.addEventListener('click', closeShortcutsModal);
   shortcutsModal?.addEventListener('click', (e) => {
-    if (e.target === shortcutsModal) shortcutsModal.classList.add('hidden');
+    if (e.target === shortcutsModal) closeShortcutsModal();
   });
   document.getElementById('settings-btn').addEventListener('click', openSettingsModal);
-  document.getElementById('close-settings-btn').addEventListener('click', () => {
-    modal.classList.add('hidden');
-  });
+  document.getElementById('close-settings-btn').addEventListener('click', closeSettingsModal);
   modal.addEventListener('click', (e) => {
-    if (e.target === modal) modal.classList.add('hidden');
+    if (e.target === modal) closeSettingsModal();
   });
   document.getElementById('setting-speech-rate').addEventListener('input', (e) => {
     document.getElementById('speech-rate-val').textContent = `${Number(e.target.value).toFixed(2)}×`;
@@ -4508,7 +4503,7 @@ function wireStaticEvents() {
   abiturController.init();
   document.getElementById('save-settings-btn').addEventListener('click', () => {
     saveSettingsFromModal();
-    modal.classList.add('hidden');
+    closeSettingsModal();
   });
   document.getElementById('run-fallback-test-btn').addEventListener('click', runFallbackDiagnostics);
 
@@ -4560,46 +4555,62 @@ function wireStaticEvents() {
     ensureDailyDeck(true);
     persistState();
     renderAll();
-    modal.classList.add('hidden');
+    closeSettingsModal();
   });
 
   // Global Keyboard Shortcuts
   window.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
     const tag = e.target?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (!modal.classList.contains('hidden')) {
-      if (e.key === 'Escape') modal.classList.add('hidden');
+    const isFormField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+    if (modal && !modal.classList.contains('hidden')) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeSettingsModal();
+      }
       return;
     }
     if (shortcutsModal && !shortcutsModal.classList.contains('hidden')) {
-      if (e.key === 'Escape' || e.key === '?') {
+      if (e.key === 'Escape' || (!isFormField && e.key === '?')) {
         e.preventDefault();
-        shortcutsModal.classList.add('hidden');
+        closeShortcutsModal();
       }
       return;
     }
     if (vocabEditorModal && !vocabEditorModal.classList.contains('hidden')) {
-      if (e.key === 'Escape') closeVocabEditor();
-      return;
-    }
-    if (jsonEditorModal && !jsonEditorModal.classList.contains('hidden')) {
-      if (e.key === 'Escape') closeJsonEditor();
-      return;
-    }
-    if (folderActionModal && !folderActionModal.classList.contains('hidden')) {
-      if (e.key === 'Escape') closeFolderModal();
-      return;
-    }
-    if (statsModal && !statsModal.classList.contains('hidden')) {
-      if (e.key === 'Escape' || e.key.toLowerCase() === 's') {
+      if (e.key === 'Escape') {
         e.preventDefault();
-        statsModal.classList.add('hidden');
+        closeVocabEditor();
       }
       return;
     }
+    if (jsonEditorModal && !jsonEditorModal.classList.contains('hidden')) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeJsonEditor();
+      }
+      return;
+    }
+    if (folderActionModal && !folderActionModal.classList.contains('hidden')) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeFolderModal();
+      }
+      return;
+    }
+    if (statsModal && !statsModal.classList.contains('hidden')) {
+      if (e.key === 'Escape' || (!isFormField && e.key.toLowerCase() === 's')) {
+        e.preventDefault();
+        closeStatsModal();
+      }
+      return;
+    }
+
+    if (isFormField) return;
     if (e.key === '?') {
       e.preventDefault();
-      shortcutsModal?.classList.remove('hidden');
+      openShortcutsModal();
       return;
     }
     if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 's') {
